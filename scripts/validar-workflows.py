@@ -245,6 +245,9 @@ def revisar_trabajo_con_azure(nombre, trabajo, resultados):
     sin_continuaciones = ejecuta.replace("\\\n", " ")
     if re.search(r"firewall-rule delete[^\n|;]*\s--yes\b", sin_continuaciones):
         resultados.append(f"FALLO [cortafuegos] {nombre}: «az sql server firewall-rule delete» no admite «--yes»; el comando falla y la regla queda abierta")
+    # «< <(az …)» esconde el fallo de az: el paso sigue en verde con una lista vacia (revision de seguridad de la 16C-2).
+    if any(re.search(r"<\s*<\(\s*az\s", linea) for p in pasos_de(trabajo) for linea in lineas_de_codigo(str(p.get("run", "")))):
+        resultados.append(f"FALLO [fallo-silencioso] {nombre}: la salida de «az» se lee con «< <(…)»: si az falla, el paso queda en verde. Guardela primero en una variable")
     nombres = nombres_de_pasos(trabajo)
     instalar = next((i for i, n in enumerate(nombres) if "Instalar sqlpackage" in n), None)
     iniciar = next((i for i, p in enumerate(pasos_de(trabajo)) if str(p.get("uses", "")).startswith("azure/login@")), None)
