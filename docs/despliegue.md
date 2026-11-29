@@ -76,7 +76,7 @@ Cambia el valor por defecto de 8 columnas de fecha (clientes, catálogo, cartel,
 
 ## 6. Pipeline de CI/CD (fase 16B, RNFO15)
 
-Tres workflows en `.github/workflows/`. Las reglas que cumplen (acciones fijadas por SHA, permisos mínimos, sin secretos, publicar solo si todo pasa) las comprueba `python scripts/validar-workflows.py` (57 pruebas de «fallo a propósito» en `scripts/test_validar_workflows.py`).
+Tres workflows en `.github/workflows/`. Las reglas que cumplen (acciones fijadas por SHA, permisos mínimos, sin secretos, publicar solo si todo pasa) las comprueba `python scripts/validar-workflows.py` (62 pruebas de «fallo a propósito» en `scripts/test_validar_workflows.py`).
 
 | Workflow | Cuándo corre | Qué hace |
 |---|---|---|
@@ -107,13 +107,18 @@ Secretos y variables (solo **nombres**; los valores los cargas tú y nunca pasan
 | `azure-sql-produccion` | `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`, `AZURE_SQL_MIGRACION_USUARIO`, `AZURE_SQL_MIGRACION_PASSWORD` | `AZURE_RESOURCE_GROUP`, `AZURE_SQL_SERVIDOR`, `AZURE_SQL_BASE`, `AZURE_STORAGE_ACCOUNT`, `SITIO_ORIGEN`, `SITIO_URL_PUBLICA` |
 | `azure-respaldo` | `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`, `AZURE_SQL_RESPALDO_USUARIO`, `AZURE_SQL_RESPALDO_PASSWORD` | `AZURE_RESOURCE_GROUP`, `AZURE_SQL_SERVIDOR`, `AZURE_SQL_BASE`, `AZURE_STORAGE_ACCOUNT` |
 
-Azure se inicia con **OIDC** (credencial federada, sin contraseña guardada) y Blob Storage con ese mismo inicio de sesión (`--auth-mode login`, sin llaves de cuenta). Los workflows de migración y respaldo **están escritos y validados de forma estática, pero no se han ejecutado**: su primera ejecución es de la 16C.
+Azure se inicia con **OIDC** (credencial federada, sin contraseña guardada) y Blob Storage con ese mismo inicio de sesión (`--auth-mode login`, sin llaves de cuenta). Los dos workflows **se ejecutaron de verdad en la 16C-2** (migración el 27-11-2026; respaldo a mano y programado el mismo día): `docs/evidencias/16c2-azure-2026-11-27.md`.
+
+Como el repositorio usa el formato **inmutable** del sujeto OIDC (repositorios creados después del 15-07-2026), la credencial federada de Azure debe llevar `repo:<dueño>@<id>/<repo>@<id>:environment:<entorno>`; el prefijo exacto lo informa `gh api repos/<dueño>/<repo>/actions/oidc/customization/sub`.
+
+**Respaldo programado:** el cron es 07:17 UTC, pero GitHub lo ha lanzado entre las 17:30 y las 19:19 UTC. Si el respaldo se atrasa o se detiene, la regla de ciclo de vida sigue borrando `respaldos/diario/` a los 30 días: conviene revisar cada semana que haya copias recientes.
 
 ### Cómo se usa la migración (16C)
 1. **El commit debe estar en `main`** (los workflows de migración y respaldo no corren desde otra rama: ni siquiera piden la aprobación) y la CI en verde sobre él, de modo que la imagen del migrador de ese commit ya esté en GHCR. El migrador comprueba que la imagen descargada esté construida con ese mismo commit (etiqueta `org.opencontainers.image.revision`).
 2. **Actions → Migrar la base de datos → Run workflow**, desde `main`; escribir el sha completo y `MIGRAR`.
 3. Aprobar el entorno cuando GitHub lo pida. Revisar en el resumen el respaldo guardado y la migración comprobada.
-4. Si algo sale mal: el respaldo previo está en `respaldos/premigracion/` y se restaura con `sqlpackage /Action:Import`.
+4. Si algo sale mal: el respaldo previo está en `respaldos/premigracion/` (ver «Restaurar un respaldo», sección 8). Conservar la copia de la **primera** ejecución: si se repite la migración, la nueva copia exporta el estado ya a medias.
+5. **Con la API ya desplegada**, suspenderla antes de migrar: lo que se escriba después de la copia se pierde al restaurar, y una exportación con escrituras en curso puede no ser consistente. No migrar cerca de la hora del respaldo programado.
 
 ### Verificación real de compose en un Codespace
 ```bash
@@ -154,6 +159,67 @@ Render gratuito **bloquea los puertos SMTP 25, 465 y 587**. Con `Correo__Modo=Ap
 - **Sitio.** Si el sitio recibe un 502, 503 o 504 **sin el formato de error de la API** (lo que responden Vercel o Render dormido), repite las **lecturas** solo (3, 4, 5, 6, 8 y 10 s…, unos 66 s en total) y muestra «El sistema está despertando» (región viva para lectores de pantalla). Los **envíos** (POST, PUT, PATCH, DELETE) no se repiten solos: no se sabe si el servidor alcanzó a procesarlos y podrían duplicarse. Un error de la API con su código (por ejemplo `google_no_disponible`) no se confunde con un servidor dormido.
 - **Pendiente de medir en la 16C-3**: el tiempo real del despertar (Render dormido + base en pausa) y si 512 MB de memoria alcanzan (D16).
 
-## 8. Pendiente de la 16C-2 y la 16C-3
+## 8. Azure (fase 16C-2): qué existe, cuánto gasta y cómo se borra
 
-**16C-2 (Azure):** presupuesto y alertas, SQL Database gratuita, Blob Storage (contenedores `archivos` y `respaldos`, ciclo de vida de 30 días), identidad de GitHub (OIDC), entornos de GitHub, primera ejecución de `migrar.yml` y `respaldo.yml` y restauración probada en `localhost\SQLEXPRESS`. **16C-3 (Render y Vercel):** crear los servicios desde `render.yaml`, enlaces (CORS, Google, correo), IP real del visitante con Vercel → Render, pruebas de humo, carga de 20 usuarios y Lighthouse contra la nube, tiempo de despertar medido, guía completa de despliegue e inventario de licencias.
+| Recurso | Nombre | Notas |
+|---|---|---|
+| Grupo de recursos | `synctime-rg` (East US) | Todo lo de Azure está aquí, salvo las identidades |
+| Servidor y base | `synctime-sql` y `synctime-db` (**Central US**: East US y East US 2 no tenían capacidad) | Oferta gratuita: 100.000 vCore-segundos y 32 GB al mes; al agotarse se **pausa hasta el mes siguiente** |
+| Almacenamiento | `synctimestore2026` (Central US, LRS) | Contenedores privados `archivos` y `respaldos`; borrado lógico 7 días; ciclo de vida de 30 días en `respaldos/diario/` |
+| Identidades | `synctime-gh-migracion` y `synctime-gh-respaldo` (Entra ID) | Sin secretos de cliente; **no** se borran con el grupo de recursos |
+| Rol propio | `synctime-firewall-sql` | Solo reglas de cortafuegos |
+| Presupuesto | `synctime-presupuesto-1usd` | Avisa; **no corta** el gasto |
+
+Usuarios de la base (viven dentro de ella; sin inicio de sesión en `master`):
+
+| Usuario | Permisos | Quién lo usa |
+|---|---|---|
+| `synctime_app` | `db_datareader`, `db_datawriter` | La API (16C-3) |
+| `synctime_migracion` | `db_owner` de `synctime-db` | `migrar.yml` |
+| `synctime_respaldo` | `db_datareader`, `VIEW DEFINITION` | `respaldo.yml` |
+
+- **Cortafuegos:** sin reglas fijas. Los workflows abren una para su propia IP y la cierran siempre. Para entrar a mano: agregar tu IP, trabajar y **borrarla** al terminar.
+- **Pausa automática:** 60 minutos. Con la oferta gratuita el portal no deja cambiarla sin quitar la oferta (que empezaría a cobrar): **no apagar «Free database offer»**.
+- **Cuota:** se mira en la base → Métricas → *Free amount remaining*. Cada vez que algo despierta la base, queda en línea al menos una hora a 0,5 vCore como mínimo.
+- **Borrar todo:** eliminar `synctime-rg` (antes, descargar los respaldos), borrar las dos aplicaciones en Entra ID y los entornos de GitHub.
+
+### Restaurar un respaldo (probado el 28-11-2026)
+
+Probado en `localhost\SQLEXPRESS` con `sqlpackage` (viene con Visual Studio). La base restaurada **siempre** con otro nombre; nunca sobre `LetreriaLosHerreraDB`.
+
+1. Descargar el `.bacpac` desde `synctimestore2026` → `respaldos` → `diario` (o `premigracion`). Lleva todos los datos: no copiarlo dentro del repositorio.
+2. Los usuarios de la base viven dentro de ella: en un SQL Server local hay que activar, **solo mientras se restaura**, `contained database authentication` (sin esto falla con `Msg 12824` y deja una base a medias que hay que borrar):
+   ```sql
+   EXEC sp_configure 'contained database authentication', 1; RECONFIGURE;
+   ```
+3. Importar (34 s con la base recién migrada; crecerá con los datos):
+   ```powershell
+   & "C:\Program Files\Microsoft Visual Studio\18\Insiders\Common7\IDE\Extensions\Microsoft\SQLDB\DAC\SqlPackage.exe" /Action:Import /SourceFile:"C:\ruta\synctime-FECHA.bacpac" /TargetServerName:"localhost\SQLEXPRESS" /TargetDatabaseName:"SyncTime_Restauracion" /TargetTrustServerCertificate:True
+   ```
+4. Comprobar: última fila de `__EFMigrationsHistory`, número de tablas, triggers y procedimientos, filas por tabla y `DBCC CHECKDB WITH NO_INFOMSGS`.
+5. Al terminar: borrar la base temporal y devolver el ajuste:
+   ```sql
+   EXEC sp_configure 'contained database authentication', 0; RECONFIGURE;
+   ```
+
+**Para restaurar en Azure** (**no probado**). Orden recomendado:
+
+1. **Apagar la purga antes de que la API toque una base restaurada o vacía:** `Privacidad__PurgaActiva=false`. A los 5 minutos de arrancar, la purga **borra del almacenamiento los adjuntos de más de 24 horas que no tengan registro en la base**: con una copia antigua se perderían los subidos después (solo quedaría el borrado lógico de 7 días). Conciliar archivos y base antes de volver a encenderla (apagada, tampoco se aplican los plazos de conservación de datos personales).
+2. Suspender la API.
+3. Probar primero la restauración a un momento reciente que ofrece Azure (botón «Restaurar» de la base).
+4. Si hay que usar el `.bacpac`: crear antes una base **nueva y vacía con la oferta gratuita** e importar en ella (si la crea `sqlpackage`, podría quedar con un nivel que cobra). Nunca sobre la base en uso.
+5. Poner claves nuevas a los tres usuarios (`ALTER USER [synctime_app] WITH PASSWORD = '…';`, la exportación no las lleva) y apuntar a la base nueva la variable `AZURE_SQL_BASE` y la cadena de conexión de la API.
+
+El `.bacpac` no incluye los archivos de los clientes (van aparte, en el contenedor `archivos`). Con la cuota gratuita agotada tampoco se hacen respaldos hasta el mes siguiente.
+
+## 9. Pendiente de la 16C-3
+
+**Antes de desplegar la API (bloqueante):**
+
+- La API consulta la base sola: tres consultas cada 5 segundos (exportaciones) y dos cada 30 (cola de correo, si el envío está configurado). Despierta, la base nunca se pausa y la cuota gratuita duraría **entre 1,7 y 2,3 días**, dejando el sitio sin base hasta el mes siguiente.
+- Cada pestaña pública abierta y visible consulta el estado del local cada 60 segundos, lo que también la mantiene despierta.
+- **No crear el monitor externo (D9) antes de corregirlo**, y nunca apuntarlo a `/salud/correo` (consulta la base).
+- Alargar los intervalos por configuración no basta: la espera tras un error usa el mismo intervalo y no atiende avisos, y las exportaciones pendientes más de una hora se dan por fallidas. Hace falta cambiar código (esperar la señal o el próximo vencimiento real) y volver a medir. Aun así, cada despertar aislado cuesta al menos 1.800 vCore-segundos: hay que **revisar D10** (si la oferta gratuita alcanza para el uso real).
+- Proteger los respaldos antes de cargar la clave de la cuenta en Render (la misma cuenta los guarda).
+
+**16C-3 (Render y Vercel):** crear los servicios desde `render.yaml`, enlaces (CORS, Google, correo), IP real del visitante con Vercel → Render, pruebas de humo, carga de 20 usuarios y Lighthouse contra la nube, tiempo de despertar medido, guía completa de despliegue e inventario de licencias.

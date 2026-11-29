@@ -278,6 +278,10 @@ class ValidadorDeWorkflows(unittest.TestCase):
         self.cambiar(RESPALDO, r"(firewall-rule delete [^\n]*?)(?: --yes)?( \\\n)", r"\1 --yes\2")
         self.assertDetecta("cortafuegos")
 
+    def test_el_respaldo_lee_a_az_con_sustitucion_de_proceso_y_su_fallo_se_pierde(self):
+        self.cambiar(RESPALDO, r"(\n(\s+)limite=)", r"\n\2mapfile -t otros < <(az storage blob list --output tsv)\1")
+        self.assertDetecta("fallo-silencioso")
+
     def test_la_autoprueba_acepta_cualquier_error_como_deteccion(self):
         self.cambiar(CI, r"--exit-code 42", "--exit-code 1")
         self.assertDetecta("autoprueba-exacta")

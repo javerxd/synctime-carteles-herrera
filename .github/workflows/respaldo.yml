@@ -120,7 +120,12 @@ jobs:
       - name: Borrar respaldos de mas de 30 dias (nunca bajar del mínimo a conservar)
         run: |
           limite="$(date -u -d "${RETENCION_DIAS} days ago" +%Y-%m-%d)"
-          mapfile -t existentes < <(az storage blob list --auth-mode login --account-name "$CUENTA_BLOB" --container-name "$CONTENEDOR" --prefix diario/ --query "[].name" --output tsv)
+          # El listado pasa por una variable: leido con «< <(az …)», un fallo de az no detendria el paso y quedaria en verde sin rotar.
+          listado="$(az storage blob list --auth-mode login --account-name "$CUENTA_BLOB" --container-name "$CONTENEDOR" --prefix diario/ --query "[].name" --output tsv)"
+          existentes=()
+          if [ -n "$listado" ]; then
+            mapfile -t existentes <<< "$listado"
+          fi
           total="${#existentes[@]}"
           borrados=0
           for nombre in "${existentes[@]}"; do
