@@ -1,6 +1,6 @@
 # Informe de la fase 16C-2 — Azure
 
-Fecha: 28-11-2026 · Estado: **construida, en revisión: esperando el visto bueno del usuario** · Evidencia: `docs/evidencias/16c2-azure-2026-11-27.md` · No se empezó la 16C-3.
+Fecha: 28-11-2026 · Estado: **APROBADA por el usuario el 29-11-2026** (fusionada en `main` por el PR 4, commit `ded655f`, con la CI en verde) · Evidencia: `docs/evidencias/16c2-azure-2026-11-27.md` · No se empezó la 16C-3.
 
 Requisitos tocados: **RNFP09** (respaldo diario fuera del servidor), **RNFP20** (respaldo y restauración documentados y probados), **RNFO15** (primera ejecución real de `migrar.yml` y `respaldo.yml`), **RNFP04** (la cuota gratuita pasa a ser un riesgo de disponibilidad).
 
@@ -37,11 +37,11 @@ Errores míos durante la fase, ya corregidos: copié mal el identificador de la 
 | Dato | Valor |
 |---|---|
 | Cuota gratuita restante antes del primer respaldo (27-11 07:02 UTC) | **97.420 de 100.000** vCore-segundos (≈ 2.580 gastados en crear, usuarios y migrar) |
-| Cuota restante después de los respaldos y la restauración | **Pendiente: captura del usuario** |
-| Costo del mes en «Análisis de costos» | **Pendiente: captura del usuario** |
+| Cuota restante después de los respaldos y la restauración (lectura del 29-11) | **94.420 de 100.000** |
+| Costo de noviembre en «Análisis de costos» (29-11) | **Menos de 0,01 USD** (almacenamiento; SQL 0,00 y ancho de banda 0,00), presupuesto de 1 USD |
 | Almacenamiento | Unos 66 KB en `respaldos` (tres copias al 27-11) |
 
-Estimación sin medir: el respaldo diario, con la pausa de 60 minutos, gastaría entre 56.000 y 76.000 vCore-segundos al mes.
+**Medido:** entre las dos lecturas, tres respaldos y la consulta de la restauración gastaron 3.000 vCore-segundos, unos 750 por despertar. Un respaldo diario ronda los 22.000 a 30.000 al mes. Mi estimación anterior (56.000 a 76.000) era demasiado alta.
 
 ## 4. Lo que no quedó verificado
 
@@ -64,8 +64,10 @@ Estimación sin medir: el respaldo diario, con la pausa de 60 minutos, gastaría
 
 ## 6. Lo que necesito de ti
 
-1. Subir la corrección de `respaldo.yml` y estos documentos y fusionar con la CI en verde.
-2. Dos capturas: *Free amount remaining* y «Análisis de costos» del mes.
-3. Tu visto bueno a la 16C-2, o lo que quieras corregir.
+**Hecho el 29-11-2026:** PR 4 fusionado, las dos capturas, el `.bacpac` borrado de Descargas (comprobado) y el visto bueno.
+
+**Decisiones del usuario al aprobar:** (1) subir el ciclo de vida a 90 días y poner vencimiento a `premigracion/`: aprobado, se aplica en el portal; (2, 3 y 4) revisarlas antes de configurar Render; D10: **corregir en código el sondeo** antes de la 16C-3 y documentar las opciones de pago para operar 24/7. Plan: `docs/plan/fase-16c-2b-plan.md`.
+
+La copia programada que prueba la corrección de `respaldo.yml` aún no había corrido al cerrar; corrió en verde el 29-11. **El 30-11 el usuario cambió el rumbo** (Azure SQL Basic, Cloudflare Pages y Render Free con cron): lo vigente está en `docs/plan/fase-16c-2b-plan.md`.
 
 **Antes de la 16C-3 (bloqueante):** la API consulta la base cada 5 y 30 segundos, y la portada cada 60: agotaría la cuota en unos dos días. Hay que cambiar código y revisar D10 (`docs/despliegue.md` sección 9).

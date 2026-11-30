@@ -179,8 +179,7 @@ Usuarios de la base (viven dentro de ella; sin inicio de sesión en `master`):
 | `synctime_respaldo` | `db_datareader`, `VIEW DEFINITION` | `respaldo.yml` |
 
 - **Cortafuegos:** sin reglas fijas. Los workflows abren una para su propia IP y la cierran siempre. Para entrar a mano: agregar tu IP, trabajar y **borrarla** al terminar.
-- **Pausa automática:** 60 minutos. Con la oferta gratuita el portal no deja cambiarla sin quitar la oferta (que empezaría a cobrar): **no apagar «Free database offer»**.
-- **Cuota:** se mira en la base → Métricas → *Free amount remaining*. Cada vez que algo despierta la base, queda en línea al menos una hora a 0,5 vCore como mínimo.
+- **Mientras siga en la oferta gratuita:** [la documentación dice que se pausa tras 15 minutos sin actividad](https://learn.microsoft.com/en-us/azure/azure-sql/database/free-offer-faq) (se observó eso, aunque el recurso muestre 60) y la cuota se mira en Métricas → *Free amount remaining*; cada despertar aislado gasta unos 750 vCore-segundos (medido). **Decidido el 30-11-2026:** pasar a **Basic** de pago; no hacerlo antes de la parada de `docs/plan/fase-16c-2b-plan.md` (sección 7). Esa base no puede volver a la oferta gratuita.
 - **Borrar todo:** eliminar `synctime-rg` (antes, descargar los respaldos), borrar las dos aplicaciones en Entra ID y los entornos de GitHub.
 
 ### Restaurar un respaldo (probado el 28-11-2026)
@@ -212,14 +211,13 @@ Probado en `localhost\SQLEXPRESS` con `sqlpackage` (viene con Visual Studio). La
 
 El `.bacpac` no incluye los archivos de los clientes (van aparte, en el contenedor `archivos`). Con la cuota gratuita agotada tampoco se hacen respaldos hasta el mes siguiente.
 
-## 9. Pendiente de la 16C-3
+## 9. Pendiente de la 16C-2b y la 16C-3
 
-**Antes de desplegar la API (bloqueante):**
+Rumbo decidido el 30-11-2026 (plan: `docs/plan/fase-16c-2b-plan.md`): base **Azure SQL Basic**, frontend en **Cloudflare Pages**, API en **Render Free** despierta con **cron-job.org** (cada 10 minutos contra `/salud`, salvo de 02:00 a 05:00, hora de Chile). Lo que las secciones anteriores dicen de Vercel queda reemplazado al construir la 16C-2b.
 
-- La API consulta la base sola: tres consultas cada 5 segundos (exportaciones) y dos cada 30 (cola de correo, si el envío está configurado). Despierta, la base nunca se pausa y la cuota gratuita duraría **entre 1,7 y 2,3 días**, dejando el sitio sin base hasta el mes siguiente.
-- Cada pestaña pública abierta y visible consulta el estado del local cada 60 segundos, lo que también la mantiene despierta.
-- **No crear el monitor externo (D9) antes de corregirlo**, y nunca apuntarlo a `/salud/correo` (consulta la base).
-- Alargar los intervalos por configuración no basta: la espera tras un error usa el mismo intervalo y no atiende avisos, y las exportaciones pendientes más de una hora se dan por fallidas. Hace falta cambiar código (esperar la señal o el próximo vencimiento real) y volver a medir. Aun así, cada despertar aislado cuesta al menos 1.800 vCore-segundos: hay que **revisar D10** (si la oferta gratuita alcanza para el uso real).
-- Proteger los respaldos antes de cargar la clave de la cuenta en Render (la misma cuenta los guarda).
+- **No desplegar la API contra la oferta gratuita:** consulta la base sola (cada 5 y 30 segundos) y agotaría la cuota en unos dos días. Con Basic no hay cuota; los intervalos se suben a 60 s.
+- Nunca apuntar el cron a `/salud/correo` ni a `/salud/lista` (consultan la base).
+- Proteger los respaldos antes de cargar la clave de la cuenta de almacenamiento en Render.
+- Render dice que su plan Free no es para producción: medir memoria y carga, con plan B.
 
-**16C-3 (Render y Vercel):** crear los servicios desde `render.yaml`, enlaces (CORS, Google, correo), IP real del visitante con Vercel → Render, pruebas de humo, carga de 20 usuarios y Lighthouse contra la nube, tiempo de despertar medido, guía completa de despliegue e inventario de licencias.
+**16C-3:** parada de Basic y presupuesto, Render desde `render.yaml`, Cloudflare Pages, origen de Google, cron-job.org, pruebas de humo, carga de 20 usuarios y Lighthouse, tiempo de despertar, guía completa e inventario de licencias.
