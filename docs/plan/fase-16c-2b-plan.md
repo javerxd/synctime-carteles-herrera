@@ -1,6 +1,6 @@
 # Plan de la fase 16C-2b — Ajustes para operar 24/7 y seguridad pendiente
 
-Fecha: 30-11-2026 · Estado: **propuesto, esperando tu aprobación; construcción sin iniciar** · Va antes de la 16C-3. Sustituye a la propuesta del 29-11 (pensada para la capa gratuita de la base).
+Fecha: 30-11-2026 · Estado: **APROBADO por el usuario el 30-11-2026** (D20 a D27 como se recomiendan; D24 (a); D25 (a)); construcción sin iniciar, en una sesión nueva · Va antes de la 16C-3. Sustituye a la propuesta del 29-11 (pensada para la capa gratuita de la base).
 
 Reglas: las de la 16C (pruebas primero; sin commit ni push; ninguna clave pasa por el asistente; **parada antes de cada creación, cambio o borrado en la nube**; revisiones de ECC e informe al cerrar).
 
@@ -10,12 +10,12 @@ Reglas: las de la 16C (pruebas primero; sin commit ni push; ninguna clave pasa p
 |---|---|---|
 | Base de datos | **Azure SQL Basic** (5 DTU), de pago, sin cuota ni pausa | D10 (pausar al agotar) |
 | Frontend | **Cloudflare Pages** | D2 y D11 (Vercel Hobby, que no permite uso comercial) |
-| Backend | **Render Free**, único servicio de la cuenta, despierto con **cron-job.org** cada 10 minutos contra `GET /salud`, salvo de 02:00 a 05:00 (hora de Chile) | D9 (monitor) |
+| Backend | **Render Free**, único servicio de la cuenta, despierto con **cron-job.org** cada 10 minutos contra `GET /salud`, salvo de **02:00 a 06:00** (hora de Chile; ajustado por ti al aprobar) | D9 (monitor) |
 
 ## 1. Lo que hay que saber (consultado en la documentación el 30-11)
 
 - **[Render Free](https://render.com/docs/free) dice que no se use en producción**: puede reiniciarse en cualquier momento, tiene 0,1 CPU y 512 MB, y puede suspender servicios con un tráfico saliente inusualmente alto, incluido el que va a una base externa. 750 horas al mes por espacio de trabajo. Sobre los avisos periódicos para que no se duerma no dice nada.
-- **Horas:** con el cron pausado de 02:00 a 05:00 son unas 21,25 al día, unas 660 al mes.
+- **Horas:** con el cron pausado de 02:00 a 06:00 son unas 20 al día, unas 625 en un mes de 31 días (margen de unas 125). Una visita durante la pausa despierta la API igual, con cerca de un minuto de espera. Ninguna tarea de la API tiene hora fija: la purga de datos corre 5 minutos después de cada arranque.
 - **Cloudflare Pages:** [`_redirects` no reenvía a otro dominio](https://developers.cloudflare.com/pages/configuration/redirects/), así que `/api` necesita una **Pages Function**; [`_headers` no se aplica a lo que responde una Function](https://developers.cloudflare.com/pages/configuration/headers/); sin `404.html` funciona como aplicación de una página; las Functions cuentan en las [100.000 solicitudes diarias](https://developers.cloudflare.com/pages/functions/pricing/) del plan gratuito.
 - **Uso comercial en Cloudflare:** en las condiciones leídas no encontré ni una prohibición ni una autorización expresa. Prohíben procesar datos de tarjetas en planes gratuitos (el sistema no lo hace).
 - **[Azure SQL Basic](https://learn.microsoft.com/en-us/azure/azure-sql/database/resource-limits-dtu-single-databases):** 5 DTU, 2 GB, 30 operaciones simultáneas, 300 sesiones, menos de un núcleo. Una base que sale de la [oferta gratuita no puede volver a ella](https://learn.microsoft.com/en-us/azure/azure-sql/database/free-offer-faq) (sí se puede crear otra gratuita). La documentación leída **no dice** si se puede pasar de esa oferta a Basic en la misma base: se comprueba en el portal antes de aplicar.
@@ -35,7 +35,7 @@ Reglas: las de la 16C (pruebas primero; sin commit ni push; ninguna clave pasa p
 | Frontend en Vercel | **Entra** la adaptación a Cloudflare Pages |
 | «No crear el monitor» | **Cambia:** cron-job.org se crea en la 16C-3 |
 
-## 3. Decisiones que necesito
+## 3. Decisiones (aprobadas el 30-11: la columna «Recomiendo»; en D24 y D25, la opción (a))
 
 | # | Decisión | Recomiendo |
 |---|---|---|
@@ -69,7 +69,7 @@ Reglas: las de la 16C (pruebas primero; sin commit ni push; ninguna clave pasa p
 Revisiones de ECC (`security-reviewer`, `database-reviewer`, `csharp-reviewer`, `react-reviewer`), informe `informes/fase-16c-2b.md`, trazabilidad (RNFP01, RNFP04, RNFP09, RNFE03), tablero, `desviaciones.md`, `despliegue.md`, el comentario de `respaldo.yml` sobre el ciclo de vida, y parada.
 
 ## 5. La 16C-3 queda así
-Basic y presupuesto (sección 7) → Render desde `render.yaml` → proyecto de Cloudflare Pages (carpeta raíz `frontend/synctimefront`, salida `dist`) → origen de Google → cron-job.org (cada 10 minutos, zona `America/Santiago`, todas las horas menos 2, 3 y 4; es esperable un fallo a las 05:00, cuando Render tarda cerca de un minuto en despertar) → pruebas de humo, **carga de 20 usuarios contra 5 DTU y 0,1 CPU**, Lighthouse y tiempo de despertar.
+Basic y presupuesto (sección 7) → Render desde `render.yaml` → proyecto de Cloudflare Pages (carpeta raíz `frontend/synctimefront`, salida `dist`) → origen de Google → cron-job.org (cada 10 minutos, zona `America/Santiago`, todas las horas menos 2, 3, 4 y 5; es esperable un fallo a las 06:00, cuando Render tarda cerca de un minuto en despertar) → pruebas de humo, **carga de 20 usuarios contra 5 DTU y 0,1 CPU**, Lighthouse y tiempo de despertar.
 
 **Planes B, según la medición** (precios sin verificar en la página oficial): si no alcanzan los 5 DTU, nivel S0; si Render Free no aguanta, Render Starter (≈ 7 USD) o un VPS con `compose.yaml` (≈ 5 a 10 USD; habría que cambiar `MSSQL_PID: Developer` por `Express`).
 
@@ -103,18 +103,16 @@ Se ejecuta **solo con tu «sí»** y cuando indique D24.
 7. Cuando exista, eliminar `synctime-presupuesto-1usd`.
 
 ## 8. Orden desde aquí
-1. **Ciclo de vida a 90 días** en el portal (ya aprobado).
-2. **Aprobar este plan** y las decisiones.
-3. **Subir los documentos** y fusionar con la CI en verde.
+1. **Ciclo de vida a 90 días** en el portal. **Hecho el 30-11.**
+2. **Aprobar este plan** y las decisiones. **Hecho el 30-11.**
+3. **Subir los documentos** y fusionar con la CI en verde. **Hecho el 30-11** (PR 5); falta subir la anotación de la aprobación.
 4. **Sesión nueva:** construir la 16C-2b (partes A, B y C).
-5. **16C-3, otra sesión:** primero la sección 7 y luego el despliegue.
-
-Si en D24 eliges (b), la sección 7 se hace entre el paso 3 y el 4.
+5. **16C-3, otra sesión:** primero la sección 7 (D24 (a)) y luego el despliegue.
 
 ## 9. Texto para la sesión nueva
 
 ```
 Proyecto SyncTime. Fase 16C-2b. Lee docs/plan/fase-16c-2b-plan.md, docs/plan/informes/fase-16c-2.md y docs/despliegue.md.
-Apruebo el plan con: D20 __, D21 __, D22 __, D24 __, D25 __, D26 __, D27 __.
-Empieza la construcción por las partes A y B, pruebas primero. Sin commit ni push; ninguna clave en el chat; para antes de cada creación, cambio o borrado en la nube. No empieces la 16C-3.
+El plan está aprobado (30-11) con D20 a D27 como se recomiendan: D24 (a) y D25 (a). La pausa del cron es de 02:00 a 06:00, hora de Chile.
+Empieza la construcción por las partes A y B, pruebas primero, y sigue con la C. Sin commit ni push; ninguna clave en el chat; para antes de cada creación, cambio o borrado en la nube. No empieces la 16C-3.
 ```
