@@ -150,6 +150,7 @@ jobs:
           echo "Respaldo guardado: respaldos/${nombre} (${remoto_bytes} bytes)"
           echo "- Respaldo de seguridad antes de migrar: \`respaldos/${nombre}\` (${remoto_bytes} bytes)" >> "$GITHUB_STEP_SUMMARY"
       - name: Aplicar las migraciones (con el migrador construido arriba)
+        id: aplicar
         env:
           SQL_USUARIO: ${{ secrets.AZURE_SQL_MIGRACION_USUARIO }}
           SQL_PASSWORD: ${{ secrets.AZURE_SQL_MIGRACION_PASSWORD }}
@@ -182,6 +183,27 @@ jobs:
             exit 1
           fi
           echo "- Migración aplicada y comprobada: \`${aplicada}\`" >> "$GITHUB_STEP_SUMMARY"
+      # 16C-2b: una migracion que vuelva a crear la bitacora o el historial borraria en silencio los permisos recortados de la API.
+      - name: Comprobar los permisos de la aplicación (synctime_app)
+        # Tambien si la migracion o la comprobacion anterior fallaron: pudo quedar una tabla ya recreada.
+        if: ${{ !cancelled() && steps.aplicar.outcome != 'skipped' }}
+        env:
+          SQL_USUARIO: ${{ secrets.AZURE_SQL_MIGRACION_USUARIO }}
+          SQL_PASSWORD: ${{ secrets.AZURE_SQL_MIGRACION_PASSWORD }}
+        run: |
+          export SQLCMDPASSWORD="$SQL_PASSWORD"
+          if ! problemas="$(docker run --rm --env SQLCMDPASSWORD --volume "$PWD/docs/base-de-datos:/guiones:ro" --entrypoint /opt/mssql-tools18/bin/sqlcmd \
+            mcr.microsoft.com/mssql/server:2022-CU28-ubuntu-22.04 \
+            -S "tcp:${SERVIDOR}.database.windows.net,1433" -d "$BASE" -U "$SQL_USUARIO" -b -h -1 -W -i /guiones/permisos-synctime-app-comprobar.sql)"; then
+            # sqlcmd escribe el error en su salida: sin esto, el trabajo quedaria en rojo sin explicacion.
+            echo "$problemas"
+            problemas="no se pudo comprobar"
+          fi
+          if [ "$problemas" != "0" ]; then
+            echo "::error::synctime_app no tiene los permisos recortados (resultado: ${problemas}). Revise arriba si la migración se aplicó y ejecute docs/base-de-datos/permisos-synctime-app.sql en la base."
+            exit 1
+          fi
+          echo "- Permisos recortados de synctime_app: correctos." >> "$GITHUB_STEP_SUMMARY"
       - name: Cerrar el cortafuegos de Azure SQL (siempre)
         if: always()
         run: |

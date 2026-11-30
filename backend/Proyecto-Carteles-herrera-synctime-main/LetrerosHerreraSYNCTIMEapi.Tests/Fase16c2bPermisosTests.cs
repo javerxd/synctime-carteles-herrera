@@ -145,6 +145,71 @@ public sealed class PermisosDeLaAplicacionTests(ApiFixture api)
         Assert.Equal(["ip"], editables);
     });
 
+    // El guion de solo lectura que ejecuta migrar.yml despues de cada migracion: cuantas cosas puede hacer synctime_app que no deberia.
+    private static async Task<int> ProblemasAsync(LetrerosHerreradbContext db)
+    {
+        await db.Database.OpenConnectionAsync();
+        await using var comando = db.Database.GetDbConnection().CreateCommand();
+        comando.CommandText = Guion("permisos-synctime-app-comprobar.sql");
+        return (int)(await comando.ExecuteScalarAsync())!;
+    }
+
+    [Fact]
+    public async Task LaComprobacionDeLaMigracion_DaCeroConLosPermisosRecortados_YAvisaSiSePierden()
+    {
+        await using var otra = api.ConEntorno("Development", new Dictionary<string, string>());
+        await using var ambito = otra.Services.CreateAsyncScope();
+        var db = ambito.ServiceProvider.GetRequiredService<LetrerosHerreradbContext>();
+        await PrepararUsuarioAsync(db);
+        Assert.Equal(0, await ProblemasAsync(db));
+
+        // Como si una migracion hubiera vuelto a crear la bitacora: se pierden sus DENY (1 DELETE y 9 columnas).
+        await db.Database.ExecuteSqlRawAsync($"""
+            REVOKE DELETE ON OBJECT::dbo.auditoria FROM [{Usuario}];
+            REVOKE UPDATE ON OBJECT::dbo.auditoria (id_auditoria, fecha, id_empleado, id_cliente, rol, entidad, id_entidad, accion, detalle) FROM [{Usuario}];
+            """);
+        Assert.Equal(10, await ProblemasAsync(db));
+
+        // Y si alguien le quita tambien la ip, la purga de los 90 dias dejaria de funcionar: tambien se avisa.
+        await EjecutarGuionAsync(db, "permisos-synctime-app.sql");
+        await db.Database.ExecuteSqlRawAsync($"DENY UPDATE ON OBJECT::dbo.auditoria (ip) TO [{Usuario}];");
+        Assert.Equal(1, await ProblemasAsync(db));
+        await db.Database.ExecuteSqlRawAsync($"REVOKE UPDATE ON OBJECT::dbo.auditoria (ip) FROM [{Usuario}];");
+        Assert.Equal(0, await ProblemasAsync(db));
+    }
+
+    // Caminos por los que synctime_app podria reescribir las tablas con los DENY todavia en su sitio.
+    [Fact]
+    public async Task LaComprobacionDeLaMigracion_TambienVe_Alter_ColumnasDelHistorial_YVistas()
+    {
+        await using var otra = api.ConEntorno("Development", new Dictionary<string, string>());
+        await using var ambito = otra.Services.CreateAsyncScope();
+        var db = ambito.ServiceProvider.GetRequiredService<LetrerosHerreradbContext>();
+        await PrepararUsuarioAsync(db);
+        Assert.Equal(0, await ProblemasAsync(db));
+
+        // Con ALTER se puede vaciar la bitacora o apagar su trigger.
+        await db.Database.ExecuteSqlRawAsync($"GRANT ALTER ON OBJECT::dbo.auditoria TO [{Usuario}];");
+        try { Assert.Equal(1, await ProblemasAsync(db)); }
+        finally { await db.Database.ExecuteSqlRawAsync($"REVOKE ALTER ON OBJECT::dbo.auditoria FROM [{Usuario}];"); }
+
+        // En SQL Server un GRANT de columna gana al DENY de la tabla.
+        await db.Database.ExecuteSqlRawAsync($"GRANT UPDATE ON OBJECT::dbo.__EFMigrationsHistory (ProductVersion) TO [{Usuario}];");
+        try { Assert.Equal(1, await ProblemasAsync(db)); }
+        finally
+        {
+            await db.Database.ExecuteSqlRawAsync($"REVOKE UPDATE ON OBJECT::dbo.__EFMigrationsHistory (ProductVersion) FROM [{Usuario}];");
+            await EjecutarGuionAsync(db, "permisos-synctime-app.sql");
+        }
+
+        // Una vista sobre la bitacora deja escribir en ella por encadenamiento de propiedad.
+        await db.Database.ExecuteSqlRawAsync("CREATE VIEW dbo.vw_prueba_bitacora AS SELECT id_auditoria, detalle FROM dbo.auditoria;");
+        try { Assert.Equal(1, await ProblemasAsync(db)); }
+        finally { await db.Database.ExecuteSqlRawAsync("DROP VIEW dbo.vw_prueba_bitacora;"); }
+
+        Assert.Equal(0, await ProblemasAsync(db));
+    }
+
     [Fact]
     public async Task ElGuionDeVuelta_DevuelveLosPermisos()
     {

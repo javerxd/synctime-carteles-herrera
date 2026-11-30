@@ -10,12 +10,14 @@
 # 90 dias (mas larga que esta rotacion a proposito: si los respaldos fallaran, quedan copias hasta que alguien lo note). La cuenta de
 # AZURE_STORAGE_ACCOUNT es solo para respaldos (16C-2b): los archivos de los clientes van en otra.
 #
-# Un workflow programado solo corre desde la rama por omision (main) y GitHub lo pausa si el repositorio queda 60 dias sin actividad.
+# Un workflow programado solo corre desde la rama por omision (main) y GitHub lo pausa si el repositorio queda 60 dias sin actividad:
+# para notarlo esta la alarma externa (secreto HEALTHCHECKS_URL), y fusionar cada mes el PR de Dependabot mantiene la actividad.
 # Si el respaldo falla, GitHub avisa por correo a quien lo programo por ultima vez.
 #
 # Secretos del entorno «azure-respaldo» (sin aprobacion: es automatico; los carga el usuario en la 16C):
 #   AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID (una identidad solo con: abrir/cerrar el cortafuegos del servidor SQL y
-#   «Storage Blob Data Contributor» en esa cuenta), AZURE_SQL_RESPALDO_USUARIO, AZURE_SQL_RESPALDO_PASSWORD (un usuario que solo lee).
+#   «Storage Blob Data Contributor» en esa cuenta), AZURE_SQL_RESPALDO_USUARIO, AZURE_SQL_RESPALDO_PASSWORD (un usuario que solo lee),
+#   HEALTHCHECKS_URL (la direccion de aviso de healthchecks.io; quien la tenga podria silenciar la alarma).
 # Variables del entorno: AZURE_RESOURCE_GROUP, AZURE_SQL_SERVIDOR, AZURE_SQL_BASE, AZURE_STORAGE_ACCOUNT
 name: Respaldo diario de la base de datos
 
@@ -119,6 +121,22 @@ jobs:
             exit 1
           fi
           echo "- Respaldo guardado: \`${CONTENEDOR}/${nombre}\` (${remoto_bytes} bytes)" >> "$GITHUB_STEP_SUMMARY"
+      # 16C-2b: si este aviso no llega en 36 horas (periodo de 1 dia y 12 de gracia en healthchecks.io), llega un correo. Cubre cualquier
+      # motivo: un fallo, un atraso de GitHub o que haya desactivado el workflow. Va despues de comprobar la copia subida y sin «if»:
+      # nunca avisa si algo anterior fallo. Un aviso que no sale no echa a perder un respaldo ya guardado.
+      - name: Avisar que el respaldo se guardó (alarma si faltan 36 horas)
+        env:
+          HEALTHCHECKS_URL: ${{ secrets.HEALTHCHECKS_URL }}
+        run: |
+          if [ -z "$HEALTHCHECKS_URL" ]; then
+            echo "::warning::Falta el secreto HEALTHCHECKS_URL en el entorno azure-respaldo: nadie avisará si los respaldos dejan de correr."
+            exit 0
+          fi
+          # healthchecks.io responde 200 tambien a una direccion que no existe («OK (not found)»): solo un «OK» exacto confirma el aviso.
+          respuesta="$(curl --fail --silent --proto '=https' --max-time 10 --retry 3 "$HEALTHCHECKS_URL")" || respuesta=""
+          if [ "$respuesta" != "OK" ]; then
+            echo "::warning::El respaldo se guardó, pero la alarma no confirmó el aviso. Revise HEALTHCHECKS_URL."
+          fi
       - name: Borrar respaldos de mas de 30 dias (nunca bajar del mínimo a conservar)
         run: |
           limite="$(date -u -d "${RETENCION_DIAS} days ago" +%Y-%m-%d)"

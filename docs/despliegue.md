@@ -111,13 +111,13 @@ Cambia el valor por defecto de 8 columnas de fecha (clientes, catálogo, cartel,
 
 ## 6. Pipeline de CI/CD (fase 16B, RNFO15)
 
-Tres workflows en `.github/workflows/`. Las reglas que cumplen (acciones fijadas por SHA, permisos mínimos, sin secretos, publicar solo si todo pasa) las comprueba `python scripts/validar-workflows.py` (70 pruebas de «fallo a propósito» en `scripts/test_validar_workflows.py`).
+Tres workflows en `.github/workflows/`. Las reglas que cumplen (acciones fijadas por SHA, permisos mínimos, sin secretos, publicar solo si todo pasa) las comprueba `python scripts/validar-workflows.py` (85 pruebas de «fallo a propósito» en `scripts/test_validar_workflows.py`).
 
 | Workflow | Cuándo corre | Qué hace |
 |---|---|---|
 | `ci.yml` | Cada subida de cualquier rama, etiquetas `v*` y a mano | `estatica` (validadores en Python), `backend` (compila, 749 unitarias y 768 de integración contra un SQL Server 2022 en contenedor con el reloj en UTC, vulnerabilidades de NuGet), `frontend` (lint, Vitest 981, build, presupuesto de peso, `npm audit`), `secretos` (gitleaks sobre todo el historial, con una autoprueba que planta un secreto), `imagenes` (construye API, migrador y frontend una sola vez, prueba lo básico y las analiza con Trivy), `compose` (`docker compose up` real con `verificar-compose.sh`) y `publicar` |
-| `migrar.yml` | **Solo a mano** y con aprobación de una persona | Exige la CI en verde en `main` para ese commit, construye el migrador con su propio código, respaldo exportado a Blob Storage y verificado, migración contra Azure SQL y comprobación de que la última migración del código es la de la base; el cortafuegos se cierra siempre |
-| `respaldo.yml` | Todos los días 07:17 UTC y a mano | Exporta la base (`.bacpac`), la verifica, la sube al contenedor privado `respaldos` y borra lo de más de 30 días (nunca baja de 7 copias) |
+| `migrar.yml` | **Solo a mano** y con aprobación de una persona | Exige la CI en verde en `main` para ese commit, construye el migrador con su propio código, respaldo exportado a Blob Storage y verificado, migración contra Azure SQL y comprobación de que la última migración del código es la de la base y de que `synctime_app` conserva sus permisos recortados; el cortafuegos se cierra siempre |
+| `respaldo.yml` | Todos los días 07:17 UTC y a mano | Exporta la base (`.bacpac`), la verifica, la sube al contenedor privado `respaldos`, avisa a healthchecks.io y borra lo de más de 30 días (nunca baja de 7 copias) |
 
 **`publicar` solo corre si los otros siete pasaron** y solo en `main`, en etiquetas `v*` o en una ejecución manual con `publicar` marcado. Sube las **mismas** imágenes que se analizaron, a `ghcr.io/<usuario>/synctime-{api,migrador,web}`, con la etiqueta `sha-<12 primeros del commit>` (y la versión si es una etiqueta `vX.Y.Z`). **Nunca `latest`.** Es el único job con permiso de escribir paquetes.
 
@@ -140,13 +140,29 @@ Secretos y variables (solo **nombres**; los valores los cargas tú y nunca pasan
 | Entorno | Secretos | Variables |
 |---|---|---|
 | `azure-sql-produccion` | `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`, `AZURE_SQL_MIGRACION_USUARIO`, `AZURE_SQL_MIGRACION_PASSWORD` | `AZURE_RESOURCE_GROUP`, `AZURE_SQL_SERVIDOR`, `AZURE_SQL_BASE`, `AZURE_STORAGE_ACCOUNT`, `SITIO_ORIGEN`, `SITIO_URL_PUBLICA` |
-| `azure-respaldo` | `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`, `AZURE_SQL_RESPALDO_USUARIO`, `AZURE_SQL_RESPALDO_PASSWORD` | `AZURE_RESOURCE_GROUP`, `AZURE_SQL_SERVIDOR`, `AZURE_SQL_BASE`, `AZURE_STORAGE_ACCOUNT` |
+| `azure-respaldo` | `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`, `AZURE_SQL_RESPALDO_USUARIO`, `AZURE_SQL_RESPALDO_PASSWORD`, `HEALTHCHECKS_URL` | `AZURE_RESOURCE_GROUP`, `AZURE_SQL_SERVIDOR`, `AZURE_SQL_BASE`, `AZURE_STORAGE_ACCOUNT` |
 
 Azure se inicia con **OIDC** (credencial federada, sin contraseña guardada) y Blob Storage con ese mismo inicio de sesión (`--auth-mode login`, sin llaves de cuenta). Los dos workflows **se ejecutaron de verdad en la 16C-2** (migración el 27-11-2026; respaldo a mano y programado el mismo día): `docs/evidencias/16c2-azure-2026-11-27.md`.
 
 Como el repositorio usa el formato **inmutable** del sujeto OIDC (repositorios creados después del 15-07-2026), la credencial federada de Azure debe llevar `repo:<dueño>@<id>/<repo>@<id>:environment:<entorno>`; el prefijo exacto lo informa `gh api repos/<dueño>/<repo>/actions/oidc/customization/sub`.
 
 **Respaldo programado:** el cron es 07:17 UTC, pero GitHub lo ha lanzado entre las 17:30 y las 19:19 UTC. Si el respaldo se atrasa o se detiene, la regla de ciclo de vida sigue borrando `respaldos/diario/` a los 90 días: conviene revisar cada semana que haya copias recientes. Además, [en un repositorio público GitHub desactiva solo los workflows programados tras 60 días sin actividad](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows): el respaldo dejaría de correr. Se reactiva en Actions → el workflow → *Enable workflow*, o con `gh workflow enable respaldo.yml`.
+
+### Alarma si faltan respaldos y rutina mensual (decidido el 30-11-2026)
+
+**Alarma (healthchecks.io).** Cuando la copia queda subida y comprobada, `respaldo.yml` visita una dirección secreta. Si pasan 36 horas sin esa visita, healthchecks.io avisa por correo. Cubre cualquier causa: un fallo, un atraso de GitHub o un workflow desactivado. Su plan gratuito (*Hobbyist*) admite 20 comprobaciones; [sus condiciones](https://healthchecks.io/terms/) no restringen el uso comercial, pero permiten cerrar la cuenta sin aviso y no garantizan el servicio.
+
+Se configura una vez, **lo haces tú**:
+
+1. Crear la cuenta en healthchecks.io.
+2. *Add Check*: nombre `respaldo synctime`, **Period 1 day**, **Grace Time 12 hours**; comprobar que la integración de correo esté activa.
+3. Copiar la dirección de aviso (`https://hc-ping.com/…`). Quien la tenga puede silenciar la alarma: no va al repositorio ni al chat.
+4. En GitHub: *Settings → Environments → azure-respaldo → Add environment secret*, nombre `HEALTHCHECKS_URL`.
+5. Con el cambio ya en `main`: *Actions → Respaldo diario → Run workflow*. En healthchecks.io la comprobación debe pasar de *New* a *Up*. **Hasta ese primer aviso la alarma no vigila nada.**
+
+Sin el secreto, el respaldo se hace igual y la ejecución muestra una advertencia. Para probar que el correo llega, bajar un momento el periodo y la gracia, esperar el aviso y volver a 1 día y 12 horas.
+
+**Rutina mensual (Dependabot).** Revisar y fusionar cada mes los PR que abre Dependabot (con la CI en verde). Actualiza las acciones e imágenes base y deja actividad en el repositorio, que es lo que evita (probablemente: GitHub no define qué cuenta como actividad) la desactivación a los 60 días. Si un mes no abre ninguno y la alarma salta, reactivar con `gh workflow enable respaldo.yml`.
 
 ### Cómo se usa la migración (16C)
 1. **El commit debe estar en `main`** (los workflows de migración y respaldo no corren desde otra rama: ni siquiera piden la aprobación) y **la CI en verde** sobre él: el workflow lo pregunta a GitHub y se detiene si no. El migrador se construye ahí mismo con ese código (16C-2b); ya no se baja de GHCR.
@@ -249,7 +265,7 @@ El `.bacpac` no incluye los archivos de los clientes (van aparte, en el contened
 
 ## 9. Pendiente de la 16C-2b y la 16C-3
 
-Rumbo decidido el 30-11-2026 (plan: `docs/plan/fase-16c-2b-plan.md`): base **Azure SQL Basic**, frontend en **Cloudflare Pages**, API en **Render Free** despierta con **cron-job.org** (cada 10 minutos contra `/salud`, salvo de 02:00 a 06:00, hora de Chile). El código de la 16C-2b ya está escrito (informe `docs/plan/informes/fase-16c-2b.md`). Faltan dos cambios en la nube, cada uno con su parada.
+Rumbo decidido el 30-11-2026 (plan: `docs/plan/fase-16c-2b-plan.md`): base **Azure SQL Basic**, frontend en **Cloudflare Pages**, API en **Render Free** despierta con **cron-job.org** (cada 10 minutos contra `/salud`, salvo de 02:00 a 05:00, hora de Chile, para que ya esté despierto antes de las 05:30). El código de la 16C-2b ya está escrito (informe `docs/plan/informes/fase-16c-2b.md`). Faltan dos cambios en la nube, cada uno con su parada.
 
 ### Cuenta de almacenamiento solo para respaldos (#3, D21) — sin hacer
 
@@ -271,7 +287,9 @@ Se deshace (antes del paso 5) devolviendo la variable a `synctimestore2026`. Cos
 2. Pegar y ejecutar el guion completo. La consulta del final debe dar **13 filas** `DENY`.
 3. **Quitar la regla del cortafuegos.**
 
-Se deshace con `permisos-synctime-app-deshacer.sql`. Una migración que **vuelva a crear** `auditoria` o `__EFMigrationsHistory` haría perder estos permisos: se vuelve a ejecutar el guion. Una columna nueva en `auditoria` quedaría editable: la prueba lo detecta.
+Se deshace con `permisos-synctime-app-deshacer.sql`. Una migración que **vuelva a crear** `auditoria` o `__EFMigrationsHistory`, o que agregue una columna a la bitácora, haría perder parte de estos permisos. `migrar.yml` lo comprueba después de cada migración con `permisos-synctime-app-comprobar.sql` (solo lee; lo correcto es **0**; también ve un `ALTER` o una vista sobre esas tablas) y queda en rojo: se vuelve a ejecutar el guion (con la columna nueva agregada, si la hay).
+
+**Aplicarlos antes de la próxima migración:** sin ellos, `migrar.yml` migra y después queda en rojo.
 
 ### Antes de la 16C-3
 

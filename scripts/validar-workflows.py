@@ -309,6 +309,19 @@ def revisar_migrar(nombre, texto, workflow, resultados):
         resultados.append(f"FALLO [migrar] {nombre}: el cortafuegos de Azure SQL debe cerrarse SIEMPRE («if: always()»), tambien si algo falla")
     if not any(str(p.get("uses", "")).startswith("azure/login@") for p in pasos_de(trabajo)):
         resultados.append(f"FALLO [migrar] {nombre}: falta el inicio de sesion en Azure (azure/login)")
+    # 16C-2b: despues de migrar se comprueba que la API siga con permisos recortados.
+    permisos = indice("Comprobar los permisos de la aplicación")
+    if permisos is None or aplicar is None or permisos < aplicar:
+        resultados.append(f"FALLO [migrar] {nombre}: despues de migrar hay que «Comprobar los permisos de la aplicación»")
+        return
+    paso = pasos_de(trabajo)[permisos]
+    codigo = str(paso.get("run", ""))
+    exigido = ("permisos-synctime-app-comprobar.sql", " -b ", '!= "0"', "exit 1")
+    if any(parte not in codigo for parte in exigido) or paso.get("continue-on-error"):
+        resultados.append(f"FALLO [migrar] {nombre}: la comprobacion de permisos debe usar el guion con «sqlcmd -b» y detener el trabajo si no da 0")
+    # Corre tambien si la migracion fallo a medias, y no admite otra condicion (un «if: false» la apagaria sin que se note).
+    if pasos_de(trabajo)[aplicar].get("id") != "aplicar" or paso.get("if") != "${{ !cancelled() && steps.aplicar.outcome != 'skipped' }}":
+        resultados.append(f"FALLO [migrar] {nombre}: la comprobacion de permisos debe correr siempre que la migracion haya empezado")
 
 
 def revisar_respaldo(nombre, texto, workflow, resultados):
@@ -338,6 +351,23 @@ def revisar_respaldo(nombre, texto, workflow, resultados):
             resultados.append(f"FALLO [respaldo] {nombre}: falta el paso «{parte}»")
     if not any(str(p.get("uses", "")).startswith("azure/login@") for p in pasos_de(trabajo)):
         resultados.append(f"FALLO [respaldo] {nombre}: falta el inicio de sesion en Azure (azure/login)")
+    # 16C-2b: la alarma de «no llego el respaldo» solo sirve si se avisa DESPUES de guardar la copia y nunca cuando algo fallo.
+    aviso = next((i for i, n in enumerate(nombres) if "Avisar que el respaldo se guardó" in n), None)
+    subir = next((i for i, n in enumerate(nombres) if "Subir el respaldo" in n), None)
+    if aviso is None or subir is None or aviso < subir:
+        resultados.append(f"FALLO [respaldo] {nombre}: despues de subir la copia hay que «Avisar que el respaldo se guardó»")
+        return
+    paso = pasos_de(trabajo)[aviso]
+    if "if" in paso:
+        resultados.append(f"FALLO [respaldo] {nombre}: el aviso no lleva «if»: no puede salir cuando algo anterior fallo")
+    codigo = "\n".join(lineas_de_codigo(str(paso.get("run", ""))))
+    if (paso.get("env") or {}).get("HEALTHCHECKS_URL") != "${{ secrets.HEALTHCHECKS_URL }}" or '"$HEALTHCHECKS_URL")' not in codigo or "https://" in codigo:
+        resultados.append(f"FALLO [respaldo] {nombre}: la direccion de la alarma sale del secreto HEALTHCHECKS_URL, nunca escrita")
+    if '!= "OK"' not in codigo:
+        resultados.append(f"FALLO [respaldo] {nombre}: solo la respuesta «OK» confirma el aviso (una direccion que no existe tambien responde 200)")
+    # Si un paso anterior pudiera fallar sin detener el trabajo, el aviso saldria sin que haya respaldo.
+    if any(p.get("continue-on-error") for p in pasos_de(trabajo)[:aviso]):
+        resultados.append(f"FALLO [respaldo] {nombre}: ningun paso anterior al aviso puede llevar «continue-on-error»")
 
 
 def revisar_escaneres(raiz, resultados):
@@ -406,6 +436,8 @@ def validar(raiz):
             if extra.name not in esperados:
                 resultados.append(f"FALLO [workflow] {extra.relative_to(raiz).as_posix()} no esta revisado por este validador; agreguelo a DISPARADORES y a las reglas")
     revisar_escaneres(raiz, resultados)
+    if leer(raiz, "docs/base-de-datos/permisos-synctime-app-comprobar.sql") is None:
+        resultados.append("FALLO [migrar] falta docs/base-de-datos/permisos-synctime-app-comprobar.sql: la migracion lo ejecuta")
     for relativo in (".github/dependabot.yml", ".gitleaks.toml", ".trivyignore", "scripts/ci-resumen.py"):
         texto = leer(raiz, relativo)
         if texto:

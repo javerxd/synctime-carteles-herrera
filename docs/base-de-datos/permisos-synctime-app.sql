@@ -4,9 +4,9 @@
 -- Se ejecuta en synctime-db con una cuenta administradora, todo junto (sin «GO»: el editor del portal no lo admite). Se deshace con
 -- permisos-synctime-app-deshacer.sql. Probado con LetrerosHerreraSYNCTIMEapi.Tests/Fase16c2bPermisosTests.cs.
 --
--- HAY QUE VOLVER A EJECUTARLO despues de restaurar la base y despues de una migracion que vuelva a crear alguna de las dos tablas: se
--- perderian estos permisos y la prueba no lo detecta (aplica el guion despues de migrar). Una columna nueva en la bitacora quedaria
--- editable: eso si lo detecta la prueba, y obliga a agregarla aqui y volver a ejecutarlo.
+-- HAY QUE VOLVER A EJECUTARLO despues de restaurar la base y despues de una migracion que vuelva a crear alguna de las dos tablas (se
+-- perderian estos permisos). Una columna nueva en la bitacora quedaria editable: hay que agregarla aqui y volver a ejecutarlo.
+-- migrar.yml comprueba ambas cosas despues de cada migracion con permisos-synctime-app-comprobar.sql.
 
 DENY INSERT, UPDATE, DELETE ON OBJECT::dbo.__EFMigrationsHistory TO synctime_app;
 
