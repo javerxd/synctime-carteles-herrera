@@ -10,7 +10,7 @@
 # La base de datos y la API no son accesibles desde fuera. Los datos viven en volumenes: «docker compose down -v» los borra.
 #
 # Este entorno es de DEMOSTRACION y evaluacion: la base se llama «..._Demo» y recibe datos inventados. La produccion
-# (Render + Azure SQL + Vercel) se describe en render.yaml, vercel.json y docs/despliegue.
+# (Render + Azure SQL + Cloudflare Pages) se describe en render.yaml, frontend/synctimefront/functions y docs/despliegue.
 
 name: synctime
 

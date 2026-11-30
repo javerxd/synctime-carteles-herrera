@@ -1,0 +1,20 @@
+# Fase 16C-2b: cabeceras del sitio en Cloudflare Pages. Mantener iguales a nginx/cabeceras-seguridad.conf (compose): lo comprueban
+# fase16aContenedores.test.js y scripts/validar-contenedores.py. NO se aplican a /api (lo responde una Function; las pone la API).
+# NO se envía «Cross-Origin-Opener-Policy: same-origin»: bloquearía la ventana de «Continuar con Google».
+/*
+  Content-Security-Policy: default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; font-src 'self'; img-src 'self' data: blob: https://tile.openstreetmap.org; frame-src https://www.google.com https://accounts.google.com/gsi/; worker-src 'self' blob:; connect-src 'self' https://accounts.google.com/gsi/; base-uri 'self'; form-action 'self'; object-src 'none'; frame-ancestors 'none'
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(self), geolocation=(), microphone=(), payment=(), usb=()
+  Strict-Transport-Security: max-age=63072000; includeSubDomains
+
+# Archivos con huella en el nombre (Vite): el contenido nunca cambia bajo el mismo nombre.
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/
+  Cache-Control: no-cache
+
+/index.html
+  Cache-Control: no-cache

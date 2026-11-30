@@ -255,14 +255,34 @@ def revisar_trabajo_con_azure(nombre, trabajo, resultados):
         resultados.append(f"FALLO [secretos-por-paso] {nombre}: sqlpackage se instala DESPUES de iniciar sesion en Azure; instale primero lo que baja codigo de internet")
 
 
+def revisar_origen_del_migrador(nombre, trabajo, resultados):
+    """16C-2b (#2): el migrador corre con db_owner, asi que se construye con el codigo de la propia ejecucion y no se baja de ningun registro."""
+    pasos = pasos_de(trabajo)
+    codigos = ["\n".join(lineas_de_codigo(str(p.get("run", "")))).replace("\\\n", " ") for p in pasos]
+    iniciar = next((i for i, p in enumerate(pasos) if str(p.get("uses", "")).startswith("azure/login@")), len(pasos))
+    construir = next((i for i, c in enumerate(codigos) if re.search(r"docker build [^\n]*--target migrador [^\n]*synctime-migrador:local", c)), None)
+    if construir is None or construir > iniciar:
+        resultados.append(f"FALLO [migrar] {nombre}: el migrador se construye aqui («docker build --target migrador») y antes de iniciar sesion en Azure")
+    if any(re.search(r"docker\s+(pull|login)|ghcr\.io", c) for c in codigos):
+        resultados.append(f"FALLO [migrar] {nombre}: no se baja ni se usa una imagen de un registro: otra rama podria haberla publicado")
+    if not any(re.search(r"docker run [^\n]*--pull never [^\n]*synctime-migrador:local", c) for c in codigos):
+        resultados.append(f"FALLO [migrar] {nombre}: la migracion debe ejecutar la imagen construida aqui (synctime-migrador:local, --pull never)")
+    if "packages" in (trabajo.get("permissions") or {}):
+        resultados.append(f"FALLO [migrar] {nombre}: el job no necesita ningun permiso sobre paquetes")
+    if any("ref" in (p.get("with") or {}) for p in pasos if str(p.get("uses", "")).startswith("actions/checkout@")):
+        resultados.append(f"FALLO [migrar] {nombre}: el checkout no puede elegir otra referencia que la de la ejecucion")
+    ci = next((i for i, c in enumerate(codigos) if "actions/workflows/ci.yml/runs?head_sha=" in c), None)
+    if ci is None or ci > iniciar or "&status=success" not in codigos[ci] or "&branch=main" not in codigos[ci] or "exit 1" not in codigos[ci]:
+        resultados.append(f"FALLO [migrar] {nombre}: antes de tocar Azure hay que exigir la CI en verde en main para este commit (y detenerse si no)")
+
+
 def revisar_migrar(nombre, texto, workflow, resultados):
     trabajo = (workflow.get("jobs") or {}).get("migrar")
     if trabajo is None:
         resultados.append(f"FALLO [migrar] {nombre}: falta el job «migrar»")
         return
     revisar_trabajo_con_azure(nombre, trabajo, resultados)
-    if "org.opencontainers.image.revision" not in texto:
-        resultados.append(f"FALLO [migrar] {nombre}: antes de migrar hay que comprobar que la imagen descargada sea del commit pedido (etiqueta org.opencontainers.image.revision)")
+    revisar_origen_del_migrador(nombre, trabajo, resultados)
     if not trabajo.get("environment"):
         resultados.append(f"FALLO [migrar] {nombre}: el job debe usar un «environment» protegido (pide la aprobacion de una persona)")
     entradas = ((workflow.get("on") or {}).get("workflow_dispatch") or {}).get("inputs") or {}
@@ -289,6 +309,19 @@ def revisar_migrar(nombre, texto, workflow, resultados):
         resultados.append(f"FALLO [migrar] {nombre}: el cortafuegos de Azure SQL debe cerrarse SIEMPRE («if: always()»), tambien si algo falla")
     if not any(str(p.get("uses", "")).startswith("azure/login@") for p in pasos_de(trabajo)):
         resultados.append(f"FALLO [migrar] {nombre}: falta el inicio de sesion en Azure (azure/login)")
+    # 16C-2b: despues de migrar se comprueba que la API siga con permisos recortados.
+    permisos = indice("Comprobar los permisos de la aplicación")
+    if permisos is None or aplicar is None or permisos < aplicar:
+        resultados.append(f"FALLO [migrar] {nombre}: despues de migrar hay que «Comprobar los permisos de la aplicación»")
+        return
+    paso = pasos_de(trabajo)[permisos]
+    codigo = str(paso.get("run", ""))
+    exigido = ("permisos-synctime-app-comprobar.sql", " -b ", '!= "0"', "exit 1")
+    if any(parte not in codigo for parte in exigido) or paso.get("continue-on-error"):
+        resultados.append(f"FALLO [migrar] {nombre}: la comprobacion de permisos debe usar el guion con «sqlcmd -b» y detener el trabajo si no da 0")
+    # Corre tambien si la migracion fallo a medias, y no admite otra condicion (un «if: false» la apagaria sin que se note).
+    if pasos_de(trabajo)[aplicar].get("id") != "aplicar" or paso.get("if") != "${{ !cancelled() && steps.aplicar.outcome != 'skipped' }}":
+        resultados.append(f"FALLO [migrar] {nombre}: la comprobacion de permisos debe correr siempre que la migracion haya empezado")
 
 
 def revisar_respaldo(nombre, texto, workflow, resultados):
@@ -318,6 +351,23 @@ def revisar_respaldo(nombre, texto, workflow, resultados):
             resultados.append(f"FALLO [respaldo] {nombre}: falta el paso «{parte}»")
     if not any(str(p.get("uses", "")).startswith("azure/login@") for p in pasos_de(trabajo)):
         resultados.append(f"FALLO [respaldo] {nombre}: falta el inicio de sesion en Azure (azure/login)")
+    # 16C-2b: la alarma de «no llego el respaldo» solo sirve si se avisa DESPUES de guardar la copia y nunca cuando algo fallo.
+    aviso = next((i for i, n in enumerate(nombres) if "Avisar que el respaldo se guardó" in n), None)
+    subir = next((i for i, n in enumerate(nombres) if "Subir el respaldo" in n), None)
+    if aviso is None or subir is None or aviso < subir:
+        resultados.append(f"FALLO [respaldo] {nombre}: despues de subir la copia hay que «Avisar que el respaldo se guardó»")
+        return
+    paso = pasos_de(trabajo)[aviso]
+    if "if" in paso:
+        resultados.append(f"FALLO [respaldo] {nombre}: el aviso no lleva «if»: no puede salir cuando algo anterior fallo")
+    codigo = "\n".join(lineas_de_codigo(str(paso.get("run", ""))))
+    if (paso.get("env") or {}).get("HEALTHCHECKS_URL") != "${{ secrets.HEALTHCHECKS_URL }}" or '"$HEALTHCHECKS_URL")' not in codigo or "https://" in codigo:
+        resultados.append(f"FALLO [respaldo] {nombre}: la direccion de la alarma sale del secreto HEALTHCHECKS_URL, nunca escrita")
+    if '!= "OK"' not in codigo:
+        resultados.append(f"FALLO [respaldo] {nombre}: solo la respuesta «OK» confirma el aviso (una direccion que no existe tambien responde 200)")
+    # Si un paso anterior pudiera fallar sin detener el trabajo, el aviso saldria sin que haya respaldo.
+    if any(p.get("continue-on-error") for p in pasos_de(trabajo)[:aviso]):
+        resultados.append(f"FALLO [respaldo] {nombre}: ningun paso anterior al aviso puede llevar «continue-on-error»")
 
 
 def revisar_escaneres(raiz, resultados):
@@ -386,6 +436,8 @@ def validar(raiz):
             if extra.name not in esperados:
                 resultados.append(f"FALLO [workflow] {extra.relative_to(raiz).as_posix()} no esta revisado por este validador; agreguelo a DISPARADORES y a las reglas")
     revisar_escaneres(raiz, resultados)
+    if leer(raiz, "docs/base-de-datos/permisos-synctime-app-comprobar.sql") is None:
+        resultados.append("FALLO [migrar] falta docs/base-de-datos/permisos-synctime-app-comprobar.sql: la migracion lo ejecuta")
     for relativo in (".github/dependabot.yml", ".gitleaks.toml", ".trivyignore", "scripts/ci-resumen.py"):
         texto = leer(raiz, relativo)
         if texto:

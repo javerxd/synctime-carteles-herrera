@@ -10,7 +10,8 @@
 # Reglas de este archivo:
 #  - Ningun secreto ni valor propio del despliegue: los que dependen de la cuenta se declaran con `sync: false` (Render pide el valor
 #    al crear el Blueprint y nunca lo guarda aqui). Lo que es publico y fijo (entorno, hora, reintentos) va con su valor.
-#  - El frontend NO esta aqui: va en Vercel (frontend/synctimefront/vercel.json), que reenvia /api a este servicio.
+#  - El frontend NO esta aqui: va en Cloudflare Pages (frontend/synctimefront). Su Function functions/api/[[path]].js reenvia /api a este
+#    servicio y le dice la IP del visitante, protegida con la clave Proxy__Clave (PROXY_CLAVE en Cloudflare).
 #  - La base de datos NO esta aqui: es Azure SQL Database (cadena de conexion en ConnectionStrings__DefaultConnection).
 #  - Las migraciones NO corren al desplegar (a proposito): se aplican a mano, con respaldo, con el migrador (docs/despliegue).
 
@@ -52,13 +53,21 @@ services:
         value: Api
       - key: Correo__Api__Proveedor
         value: Brevo
+      # Fase 16C-2b (D26): las colas de exportaciones y de correo revisan la base cada 60 s en vez de 5 y 30. Un correo o un reporte nuevo
+      # despierta al trabajador al instante; esto solo baja el trafico hacia la base, que Render vigila en su plan gratuito. Salvo tras un
+      # error de la base: el primer reintento espera este mismo intervalo (y se duplica hasta 5 minutos).
+      - key: Reportes__IntervaloSegundos
+        value: "60"
+      - key: Correo__Cola__IntervaloSegundos
+        value: "60"
       # Los archivos van a Azure Blob Storage (contenedor privado). El modo se declara siempre: sin el, la API no arranca.
       - key: Almacen__Modo
         value: Blob
       - key: Almacen__Blob__Contenedor
         value: archivos
-      # La API ve a Render y a Vercel como proxies: lee la IP y el protocolo reales solo de ellos. PROVISIONAL: la 16C mide que
-      # direcciones y cuantos saltos llegan de verdad (ingresar desde el sitio y mirar la IP guardada en Auditoria) y ajusta estas dos.
+      # La API esta detras del proxy de Render: lee el protocolo (y la IP de quien llama directo) solo de el. La IP de quien entra por el
+      # sitio llega aparte, con Proxy__Clave (D25). PROVISIONAL: la 16C-3 mide que direcciones llegan de verdad (ingresar desde el sitio y
+      # directo a Render, y mirar la IP guardada en Auditoria) y ajusta estas dos.
       - key: ForwardedHeaders__Habilitado
         value: "true"
       - key: ForwardedHeaders__RedesDeConfianza__0
@@ -66,7 +75,7 @@ services:
       - key: ForwardedHeaders__LimiteDeSaltos
         value: "1"
       # --- Los carga el usuario en el panel de Render (no son secretos, pero dependen de su cuenta y de la fase 16C) ---
-      - key: Cors__AllowedOrigins__0      # origen del sitio en Vercel, sin barra final: https://...vercel.app
+      - key: Cors__AllowedOrigins__0      # origen del sitio en Cloudflare Pages, sin barra final: https://...pages.dev
         sync: false
       - key: Sitio__UrlPublica            # direccion del sitio para los enlaces de los correos y el QR
         sync: false
@@ -80,6 +89,8 @@ services:
       - key: ConnectionStrings__DefaultConnection   # Azure SQL; con «Connect Timeout=60» para la pausa automatica
         sync: false
       - key: Jwt__Key
+        sync: false
+      - key: Proxy__Clave                 # la misma que PROXY_CLAVE en Cloudflare Pages; 32 caracteres o mas, al azar
         sync: false
       - key: RostroFacial__ClaveCifrado
         sync: false

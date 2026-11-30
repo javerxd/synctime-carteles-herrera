@@ -553,6 +553,22 @@ Pendientes que quedan para después de la fase 11:
   5. En GitHub: revisión obligatoria y `CODEOWNERS` para `.github/`; el rol de cortafuegos no limita rangos de IP.
 - **Anotado y no hecho:** limpiar al empezar cada job las reglas de cortafuegos huérfanas (`always()` no cubre un ejecutor perdido); `Command Timeout` en la conexión del migrador; fijar por resumen la imagen de `sqlcmd`; `db_owner` de migración sin probar con menos; la regla de `--yes` solo mira el paso de cierre; los registros públicos muestran los nombres del servidor, la base, la cuenta y la IP del ejecutor.
 
+## Decisiones y pendientes de la fase 16C-2b (30-11-2026)
+
+- **Añadido sin estar en el plan: `migrar.yml` exige la CI en verde.** Antes solo corría la imagen que la CI publicaba (si todo pasaba). Al construir el migrador en el propio workflow esa exigencia se perdía; ahora se pregunta a GitHub (permiso `actions: read`) y se detiene si la CI de ese commit no quedó en verde en `main`.
+- **Otros cambios necesarios:** `public/assets/404.html` (sin él, Cloudflare entregaba `index.html` en lugar de un archivo de `/assets/` que falta); la Function responde 503 `proxy_sin_configurar` si le faltan sus variables; `src/test/setup.js` admite pruebas sin ventana; `vercel.json` borrado (D27).
+- **Sin probar de verdad:** la Function y `_headers` en Cloudflare (solo pruebas con `fetch` simulado), `migrar.yml` nuevo (no hay Docker aquí), la IP real a través de Cloudflare y Render, y los permisos en Azure.
+- **Decidido por el usuario al revisar (30-11):** agregar antes de la 16C-3 el bloque /64 en los límites y la comprobación de permisos en `migrar.yml`; contra la desactivación del respaldo, **alarma en healthchecks.io a las 36 horas y fusionar Dependabot cada mes**; la pausa del cron **vuelve a 02:00 a 05:00** (reemplaza las 06:00 aprobadas antes).
+- **Corrección de una revisión:** la regla contra solicitudes falsas **ya** agrupaba una IPv6 por /64 (`HuellaIp`, fase 7); solo faltaba en los límites de peticiones. Ahora todos usan esa misma función.
+- **La comprobación de permisos mira los permisos efectivos**, no las 13 filas: así detecta también una columna nueva en la bitácora o un permiso dado por otra vía. Hasta aplicar los `DENY` en Azure, una migración terminaría en rojo (después de migrar).
+- **Límites aceptados o por decidir (revisiones de ECC, ninguno crítico ni alto):**
+  1. **IPv6:** corregido (ver arriba).
+  2. **Bitácora (baja):** `synctime_app` puede **insertar** filas con la fecha que quiera. El trigger no cubre `INSERT`.
+  3. **Los `DENY` perdidos** ya los detecta `migrar.yml`; entre migraciones (por ejemplo, tras restaurar a mano) hay que ejecutar la comprobación a mano.
+  4. **La exigencia de CI evita descuidos, no a quien pueda cambiar `main`:** faltan la protección de rama y `CODEOWNERS` (pendiente 5 de la 16C-2). El migrador construido no es la misma imagen que analizó Trivy, y las imágenes base van por etiqueta, no por resumen.
+  5. Un error 520 a 524 de Cloudflare no se reintenta como «despertando»; se verá al medir.
+  6. Tras un error de la base, las colas esperan 60 s (antes 5 y 30) en el primer reintento.
+
 ## Restricciones del equipo de desarrollo
 
 | Tema | Situación | Consecuencia |

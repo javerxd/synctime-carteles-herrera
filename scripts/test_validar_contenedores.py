@@ -19,12 +19,17 @@ ARCHIVOS = [
     "backend/Proyecto-Carteles-herrera-synctime-main/construir-bundle.sh",
     "frontend/synctimefront/Dockerfile",
     "frontend/synctimefront/.dockerignore",
-    "frontend/synctimefront/vercel.json",
+    "frontend/synctimefront/public/_headers",
+    "frontend/synctimefront/public/assets/404.html",
+    "frontend/synctimefront/functions/api/[[path]].js",
+    "backend/Proyecto-Carteles-herrera-synctime-main/LetrerosHerreraSYNCTIMEapi/Api/ProxyDelSitio.cs",
     "frontend/synctimefront/nginx/default.conf.template",
     "frontend/synctimefront/nginx/cabeceras-seguridad.conf",
 ]
 API = "backend/Proyecto-Carteles-herrera-synctime-main"
 WEB = "frontend/synctimefront"
+FUNCION = f"{WEB}/functions/api/[[path]].js"
+CABECERAS = f"{WEB}/public/_headers"
 
 
 def cargar_validador():
@@ -225,25 +230,86 @@ class ValidadorDeContenedores(unittest.TestCase):
         self.estropear("render.yaml", "      - key: Correo__Api__Clave", "      - key: Correo__Smtp__Password\n        sync: false\n      - key: Correo__Api__Clave")
         self.assertDetecta("render")
 
-    # --- vercel.json y nginx ---
-    def test_vercel_con_cross_origin_opener_policy(self):
-        self.estropear(f"{WEB}/vercel.json", '{ "key": "X-Frame-Options", "value": "DENY" },',
-                       '{ "key": "X-Frame-Options", "value": "DENY" },\n        { "key": "Cross-Origin-Opener-Policy", "value": "same-origin" },')
+    # --- Fase 16C-2b, parte A: sondeo a 60 s y clave del proxy del sitio ---
+    def test_render_con_la_cola_de_reportes_cada_5_segundos(self):
+        self.estropear("render.yaml", '      - key: Reportes__IntervaloSegundos\n        value: "60"', '      - key: Reportes__IntervaloSegundos\n        value: "5"')
+        self.assertDetecta("render-intervalo")
+
+    def test_render_sin_el_intervalo_de_la_cola_de_correo(self):
+        self.estropear("render.yaml", '      - key: Correo__Cola__IntervaloSegundos\n        value: "60"\n', "")
+        self.assertDetecta("render-intervalo")
+
+    def test_render_sin_la_clave_del_proxy(self):
+        self.estropear("render.yaml", "      - key: Proxy__Clave", "      - key: Otra__Cosa")
+        self.assertDetecta("render")
+
+    def test_render_con_la_clave_del_proxy_escrita(self):
+        self.estropear("render.yaml", "      - key: Proxy__Clave", "      - key: Proxy__Clave\n        value: una-clave-escrita-a-mano")
+        self.assertDetecta("render-secretos")
+
+    # --- Fase 16C-2b, parte B: Cloudflare Pages (_headers y la Function que reenvia /api) y nginx ---
+    def test_vuelve_a_aparecer_vercel_json(self):
+        (self.carpeta / WEB / "vercel.json").write_text("{}", encoding="utf-8")
+        self.assertDetecta("vercel")
+
+    def test_sin_el_archivo_de_cabeceras(self):
+        (self.carpeta / CABECERAS).unlink()
+        self.assertDetecta("cloudflare")
+
+    def test_sin_la_funcion_que_reenvia_la_api(self):
+        (self.carpeta / FUNCION).unlink()
+        self.assertDetecta("cloudflare")
+
+    def test_sin_el_404_de_assets(self):
+        # Sin el, un archivo de /assets/ que ya no existe devolveria index.html con la cache de un ano.
+        (self.carpeta / WEB / "public/assets/404.html").unlink()
+        self.assertDetecta("cloudflare")
+
+    def test_con_un_404_en_la_raiz_se_pierden_las_rutas_de_la_aplicacion(self):
+        (self.carpeta / WEB / "public/404.html").write_text("no", encoding="utf-8")
+        self.assertDetecta("cloudflare")
+
+    def test_cabeceras_con_cross_origin_opener_policy(self):
+        self.estropear(CABECERAS, "  X-Frame-Options: DENY\n", "  X-Frame-Options: DENY\n  Cross-Origin-Opener-Policy: same-origin\n")
         self.assertDetecta("coop")
 
-    def test_vercel_sin_cache_larga_en_assets(self):
-        self.estropear(f"{WEB}/vercel.json", "public, max-age=31536000, immutable", "public, max-age=60")
+    def test_cabeceras_sin_cache_larga_en_assets(self):
+        self.estropear(CABECERAS, "public, max-age=31536000, immutable", "public, max-age=60")
         self.assertDetecta("cache")
 
-    def test_vercel_sin_reescritura_de_la_api(self):
-        self.estropear(f"{WEB}/vercel.json", '"source": "/api/:path*"', '"source": "/otra/:path*"')
-        self.assertDetecta("reescritura")
+    def test_cabeceras_con_cache_larga_fuera_de_assets(self):
+        self.estropear(CABECERAS, "/index.html\n  Cache-Control: no-cache", "/index.html\n  Cache-Control: public, max-age=31536000, immutable")
+        self.assertDetecta("cache")
+
+    def test_cabeceras_sin_x_content_type_options(self):
+        self.estropear(CABECERAS, "  X-Content-Type-Options: nosniff\n", "")
+        self.assertDetecta("cabeceras-igual")
+
+    def test_cabeceras_sin_hsts(self):
+        self.estropear(CABECERAS, "  Strict-Transport-Security:", "  X-Otra:")
+        self.assertDetecta("cabeceras-igual")
+
+    def test_la_funcion_sigue_las_redirecciones(self):
+        self.estropear(FUNCION, "redirect: 'manual'", "redirect: 'follow'")
+        self.assertDetecta("proxy")
+
+    def test_la_funcion_guarda_en_cache(self):
+        self.estropear(FUNCION, "cache: 'no-store'", "cache: 'force-cache'")
+        self.assertDetecta("proxy")
+
+    def test_la_funcion_con_la_clave_escrita(self):
+        self.estropear(FUNCION, "env.PROXY_CLAVE", "'una-clave-escrita-a-mano-de-treinta-y-dos'")
+        self.assertDetecta("proxy")
+
+    def test_la_funcion_y_la_api_usan_cabeceras_distintas(self):
+        self.estropear(FUNCION, "X-SyncTime-IP-Visitante", "X-Otra-IP")
+        self.assertDetecta("proxy")
 
     def test_nginx_sin_cache_larga_en_assets(self):
         self.estropear(f"{WEB}/nginx/default.conf.template", "max-age=31536000, immutable", "max-age=60")
         self.assertDetecta("cache")
 
-    def test_nginx_cambia_el_csp_y_deja_de_coincidir_con_vercel(self):
+    def test_nginx_cambia_el_csp_y_deja_de_coincidir_con_el_sitio(self):
         self.estropear(f"{WEB}/nginx/cabeceras-seguridad.conf", "object-src 'none'", "object-src 'self'")
         self.assertDetecta("csp-igual")
 

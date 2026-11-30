@@ -21,7 +21,7 @@ server {
 
     include /etc/nginx/snippets/cabeceras-seguridad.conf;
 
-    # La API, en el mismo origen que el sitio (como lo hace la reescritura de Vercel): la cookie de renovacion de la
+    # La API, en el mismo origen que el sitio (como lo hace la Function de Cloudflare Pages): la cookie de renovacion de la
     # sesion viaja sin CORS. Docker resuelve «api» con su DNS interno; con una variable, nginx vuelve a resolver el
     # nombre y no falla al arrancar si la API aun no esta lista.
     location ^~ /api/ {

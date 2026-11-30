@@ -3,13 +3,12 @@
 
 En el equipo de desarrollo no hay Docker, asi que esto comprueba lo que se puede comprobar sin construir nada: que los YAML y JSON se
 lean, que las imagenes tengan version fija, que nada corra como root ni publique la base de datos, que ningun secreto este escrito en un
-archivo y que el sitio (nginx) y Vercel lleven las mismas cabeceras. La verificacion REAL (construir y levantar) es la de la fase 16B,
+archivo y que el sitio lleve las mismas cabeceras en nginx (compose) y en Cloudflare Pages (nube). La verificacion REAL (construir y levantar) es la de la fase 16B,
 en un Codespace y en GitHub Actions (scripts/verificar-compose.sh).
 
 Uso:  python scripts/validar-contenedores.py [raiz]        (necesita PyYAML: pip install pyyaml)
 Sale con codigo 1 si hay algun FALLO. Las pruebas de este validador son scripts/test_validar_contenedores.py.
 """
-import json
 import re
 import sys
 from pathlib import Path
@@ -46,15 +45,9 @@ def referencia_variable(valor):
     return isinstance(valor, str) and re.search(r"\$\{[A-Za-z_][A-Za-z0-9_]*(:?[-?][^}]*)?\}", valor) is not None
 
 
-def csp_de(texto, formato):
-    if formato == "nginx":
-        m = re.search(r'add_header Content-Security-Policy "([^"]*)"', texto)
-        return m.group(1) if m else None
-    for bloque in json.loads(texto).get("headers", []):
-        for cabecera in bloque.get("headers", []):
-            if cabecera["key"].lower() == "content-security-policy":
-                return cabecera["value"]
-    return None
+def csp_de(texto):
+    m = re.search(r'add_header Content-Security-Policy "([^"]*)"', texto)
+    return m.group(1) if m else None
 
 
 # --------------------------------------------------------------------------------------------------------------------
@@ -255,6 +248,13 @@ def revisar_render(raiz, resultados):
     # Render gratuito bloquea el SMTP (puertos 25, 465 y 587): el correo sale por HTTPS.
     if variables_con_valor.get("Correo__Modo") != "Api":
         resultados.append("FALLO [render] Correo__Modo debe ser Api: Render gratuito bloquea el SMTP (puertos 25, 465 y 587)")
+    # Fase 16C-2b (D26): sondear la base cada 5 y 30 segundos es trafico innecesario hacia fuera de Render.
+    for clave in ("Reportes__IntervaloSegundos", "Correo__Cola__IntervaloSegundos"):
+        if variables_con_valor.get(clave) != "60":
+            resultados.append(f"FALLO [render-intervalo] {clave} debe declararse con valor \"60\"")
+    # Fase 16C-2b (D25): sin la clave del proxy, todos los visitantes del sitio compartirian el limite de intentos.
+    if not any(v.get("key") == "Proxy__Clave" for v in api.get("envVars") or []):
+        resultados.append("FALLO [render] falta Proxy__Clave: la IP del visitante llega del sitio protegida con esa clave")
     for variable in api.get("envVars") or []:
         clave = variable.get("key", "")
         if clave.startswith("Correo__Smtp__"):
@@ -264,30 +264,76 @@ def revisar_render(raiz, resultados):
                 resultados.append(f"FALLO [render-secretos] render.yaml: {clave} debe declararse con sync: false y sin valor")
 
 
+def reglas_de_cloudflare(texto):
+    """El formato de _headers: una linea sin sangria es la ruta; las sangradas, «Nombre: valor» (nombres en minusculas)."""
+    reglas, actual = {}, None
+    for linea in texto.splitlines():
+        if not linea.strip() or linea.strip().startswith("#"):
+            continue
+        if not linea[0].isspace():
+            actual = reglas.setdefault(linea.strip(), {})
+        elif actual is not None and ":" in linea:
+            nombre, valor = linea.split(":", 1)
+            actual[nombre.strip().lower()] = valor.strip()
+    return reglas
+
+
+def revisar_proxy(raiz, funcion, resultados):
+    """La Function que reenvia /api (D25): sin seguir redirecciones, sin cache, sin valores escritos y con las cabeceras que lee la API."""
+    codigo = "\n".join(l for l in funcion.splitlines() if not l.lstrip().startswith("//"))
+    for exigido, motivo in (("redirect: 'manual'", "no debe seguir redirecciones"), ("cache: 'no-store'", "no debe guardar en cache"),
+                            ("env.API_ORIGEN", "la direccion de la API sale de la variable API_ORIGEN"),
+                            ("env.PROXY_CLAVE", "la clave sale de la variable secreta PROXY_CLAVE"),
+                            ("CF-Connecting-IP", "la IP del visitante sale de CF-Connecting-IP")):
+        if exigido not in codigo:
+            resultados.append(f"FALLO [proxy] functions/api: {motivo} (no aparece «{exigido}»)")
+    api = leer(raiz, f"{API}/LetrerosHerreraSYNCTIMEapi/Api/ProxyDelSitio.cs") or ""
+    for constante in ("CabeceraIp", "CabeceraClave"):
+        m = re.search(rf'const string {constante} = "([^"]+)"', api)
+        if not m or f"'{m.group(1)}'" not in codigo:
+            resultados.append(f"FALLO [proxy] la Function y la API (ProxyDelSitio.{constante}) deben usar la misma cabecera")
+
+
 def revisar_sitio(raiz, resultados):
-    vercel_texto = leer(raiz, f"{WEB}/vercel.json")
+    """Fase 16C-2b: el sitio en la nube es Cloudflare Pages (public/_headers y functions/api) y en compose, nginx: deben coincidir."""
+    if (raiz / WEB / "vercel.json").exists():
+        resultados.append("FALLO [vercel] vercel.json ya no se usa (D27): dos configuraciones del sitio se desincronizan")
+    cloudflare_texto = leer(raiz, f"{WEB}/public/_headers")
+    funcion = leer(raiz, f"{WEB}/functions/api/[[path]].js")
     cabeceras = leer(raiz, f"{WEB}/nginx/cabeceras-seguridad.conf")
     plantilla = leer(raiz, f"{WEB}/nginx/default.conf.template")
-    if vercel_texto is None or cabeceras is None or plantilla is None:
-        resultados.append("FALLO [vercel] faltan vercel.json o los archivos de nginx")
+    if cloudflare_texto is None or funcion is None:
+        resultados.append("FALLO [cloudflare] faltan public/_headers o functions/api/[[path]].js")
         return
-    try:
-        vercel = json.loads(vercel_texto)
-    except json.JSONDecodeError as error:
-        resultados.append(f"FALLO [yaml] vercel.json no es JSON valido: {error}")
+    if cabeceras is None or plantilla is None:
+        resultados.append("FALLO [nginx] faltan los archivos de nginx")
         return
-    reescrituras = vercel.get("rewrites") or []
-    api = next((r for r in reescrituras if r.get("source", "").startswith("/api/")), None)
-    if not api or not str(api.get("destination", "")).startswith("https://"):
-        resultados.append("FALLO [reescritura] vercel.json debe reescribir /api/:path* hacia la API por https")
-    if re.search(r"cross-origin-opener-policy", vercel_texto, re.IGNORECASE) and "same-origin" in vercel_texto:
-        resultados.append("FALLO [coop] vercel.json envia Cross-Origin-Opener-Policy same-origin: bloquearia la ventana de Google")
+    # Cloudflare entrega index.html en cualquier ruta solo si NO hay 404.html en la raiz; el de /assets/ evita que un archivo que falta sea HTML.
+    if (raiz / WEB / "public/404.html").exists():
+        resultados.append("FALLO [cloudflare] public/404.html en la raiz apaga el modo de una sola pagina: las rutas de la aplicacion darian 404")
+    if not (raiz / WEB / "public/assets/404.html").exists():
+        resultados.append("FALLO [cloudflare] falta public/assets/404.html: un archivo de /assets/ que no existe devolveria index.html")
+    if any(len(linea) > 2000 for linea in cloudflare_texto.splitlines()):
+        resultados.append("FALLO [cloudflare] _headers tiene una linea de mas de 2.000 caracteres (limite de Cloudflare)")
+    revisar_proxy(raiz, funcion, resultados)
+
+    reglas = reglas_de_cloudflare(cloudflare_texto)
+    sitio = reglas.get("/*", {})
+    if any("cross-origin-opener-policy" in regla for regla in reglas.values()):
+        resultados.append("FALLO [coop] _headers envia Cross-Origin-Opener-Policy: bloquearia la ventana de Google")
     if re.search(r"add_header\s+Cross-Origin-Opener-Policy", cabeceras, re.IGNORECASE):
         resultados.append("FALLO [coop] nginx envia Cross-Origin-Opener-Policy: bloquearia la ventana de Google")
+    for nombre in ("X-Content-Type-Options", "X-Frame-Options", "Referrer-Policy", "Permissions-Policy"):
+        m = re.search(rf'add_header {nombre} "([^"]*)"', cabeceras)
+        if not m or sitio.get(nombre.lower()) != m.group(1):
+            resultados.append(f"FALLO [cabeceras-igual] {nombre} debe ser igual en _headers y en nginx")
+    if "max-age=" not in sitio.get("strict-transport-security", ""):
+        resultados.append("FALLO [cabeceras-igual] _headers debe enviar Strict-Transport-Security")
     inmutable = "public, max-age=31536000, immutable"
-    assets_vercel = [b for b in vercel.get("headers", []) if b.get("source", "").startswith("/assets/")]
-    if not any(c["value"] == inmutable for b in assets_vercel for c in b["headers"] if c["key"] == "Cache-Control"):
-        resultados.append("FALLO [cache] vercel.json no guarda /assets/ un ano (immutable)")
+    if reglas.get("/assets/*", {}).get("cache-control") != inmutable:
+        resultados.append("FALLO [cache] _headers no guarda /assets/ un ano (immutable)")
+    if any(ruta != "/assets/*" and "immutable" in regla.get("cache-control", "") for ruta, regla in reglas.items()):
+        resultados.append("FALLO [cache] _headers usa la cache larga fuera de /assets/")
     if inmutable not in plantilla:
         resultados.append("FALLO [cache] nginx no guarda /assets/ un ano (immutable)")
     if not re.search(r"location = /index\.html \{[^}]*no-cache", plantilla):
@@ -295,12 +341,12 @@ def revisar_sitio(raiz, resultados):
     for exigido in ("gzip on;", "try_files $uri /index.html;", "location ^~ /api/", "proxy_pass"):
         if exigido not in plantilla:
             resultados.append(f"FALLO [nginx] la plantilla no contiene «{exigido}»")
-    csp_vercel, csp_nginx = csp_de(vercel_texto, "vercel"), csp_de(cabeceras, "nginx")
-    if not csp_vercel or not csp_nginx:
-        resultados.append("FALLO [csp-igual] falta la politica de contenido en vercel.json o en nginx")
-    elif csp_vercel != csp_nginx:
-        resultados.append("FALLO [csp-igual] la politica de contenido de nginx y la de vercel.json no coinciden")
-    elif "frame-ancestors 'none'" not in csp_vercel or "object-src 'none'" not in csp_vercel:
+    csp_sitio, csp_nginx = sitio.get("content-security-policy"), csp_de(cabeceras)
+    if not csp_sitio or not csp_nginx:
+        resultados.append("FALLO [csp-igual] falta la politica de contenido en _headers o en nginx")
+    elif csp_sitio != csp_nginx:
+        resultados.append("FALLO [csp-igual] la politica de contenido de nginx y la de _headers no coinciden")
+    elif "frame-ancestors 'none'" not in csp_sitio or "object-src 'none'" not in csp_sitio:
         resultados.append("FALLO [csp-igual] la politica de contenido debe llevar frame-ancestors 'none' y object-src 'none'")
 
 
@@ -314,7 +360,7 @@ def revisar_secretos(raiz, resultados):
         (re.compile(r"\b[0-9]{6,}-[a-z0-9]{20,}\.apps\.googleusercontent\.com\b"), "un ID de cliente de Google"),
     ]
     archivos = ["compose.yaml", "render.yaml", ".env.example", f"{API}/Dockerfile", f"{API}/entrada.sh", f"{API}/construir-bundle.sh", f"{WEB}/Dockerfile",
-                f"{WEB}/vercel.json", f"{WEB}/nginx/default.conf.template", f"{WEB}/nginx/cabeceras-seguridad.conf"]
+                f"{WEB}/public/_headers", f"{WEB}/functions/api/[[path]].js", f"{WEB}/nginx/default.conf.template", f"{WEB}/nginx/cabeceras-seguridad.conf"]
     for relativo in archivos:
         texto = leer(raiz, relativo)
         if texto is None:

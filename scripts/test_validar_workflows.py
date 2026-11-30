@@ -16,7 +16,8 @@ API = "backend/Proyecto-Carteles-herrera-synctime-main"
 CI = ".github/workflows/ci.yml"
 MIGRAR = ".github/workflows/migrar.yml"
 RESPALDO = ".github/workflows/respaldo.yml"
-ARCHIVOS = [CI, MIGRAR, RESPALDO, ".github/dependabot.yml", ".gitleaks.toml", ".trivyignore", "scripts/ci-resumen.py"]
+COMPROBAR = "docs/base-de-datos/permisos-synctime-app-comprobar.sql"
+ARCHIVOS = [CI, MIGRAR, RESPALDO, COMPROBAR, ".github/dependabot.yml", ".gitleaks.toml", ".trivyignore", "scripts/ci-resumen.py"]
 # Una prueba de integracion cualquiera, para la regla de «sin DateTime.Now».
 PRUEBA_BACKEND = f"{API}/LetrerosHerreraSYNCTIMEapi.Tests/FlujoNegocioTests.cs"
 
@@ -97,7 +98,7 @@ class ValidadorDeWorkflows(unittest.TestCase):
         self.assertDetecta("permisos")
 
     def test_el_trabajo_de_migracion_pide_mas_que_id_token(self):
-        self.cambiar(MIGRAR, r"(permissions:\n      id-token: write)", r"\1\n      actions: write")
+        self.cambiar(MIGRAR, r"(permissions:\n      id-token: write)", r"\1\n      deployments: write")
         self.assertDetecta("permisos")
 
     # --- Disparadores ---
@@ -294,8 +295,55 @@ class ValidadorDeWorkflows(unittest.TestCase):
         self.cambiar(RESPALDO, r"(    env:\n      GRUPO:[^\n]*\n)", r"\1      SQL_PASSWORD: ${{ secrets.AZURE_SQL_RESPALDO_PASSWORD }}\n")
         self.assertDetecta("secretos-por-paso")
 
-    def test_el_migrador_se_usa_sin_comprobar_que_sea_del_commit(self):
-        self.cambiar(MIGRAR, r"org\.opencontainers\.image\.revision", "otra.etiqueta")
+    # --- 16C-2b (#2): el migrador se construye aqui, con el codigo de esta ejecucion; no se baja de un registro que otra rama puede reescribir ---
+    def test_la_migracion_no_construye_su_propio_migrador(self):
+        self.cambiar(MIGRAR, r"--target migrador", "--target api")
+        self.assertDetecta("migrar")
+
+    def test_la_migracion_baja_una_imagen_de_un_registro(self):
+        self.cambiar(MIGRAR, r"(  migrar:\n.*?    steps:\n)", r"\1      - run: docker pull ghcr.io/x/synctime-migrador:sha-1\n")
+        self.assertDetecta("migrar")
+
+    def test_la_migracion_ejecuta_otra_imagen_que_la_construida(self):
+        self.cambiar(MIGRAR, r"(--env Sitio__UrlPublica) synctime-migrador:local", r"\1 otra-imagen:1")
+        self.assertDetecta("migrar")
+
+    def test_la_migracion_pide_leer_paquetes(self):
+        self.cambiar(MIGRAR, r"(      id-token: write\n)", r"\1      packages: read\n")
+        self.assertDetecta("migrar")
+
+    def test_la_migracion_construye_el_migrador_despues_de_iniciar_sesion_en_azure(self):
+        self.cambiar(MIGRAR, r"(      - name: Construir el migrador)", r"      - uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0\n\1")
+        self.assertDetecta("migrar")
+
+    def test_la_migracion_construye_el_codigo_de_otra_referencia(self):
+        self.cambiar(MIGRAR, r"(          persist-credentials: false\n)", r"\1          ref: otra-rama\n")
+        self.assertDetecta("migrar")
+
+    # Al dejar de usar la imagen publicada se perdia, sin querer, la exigencia de que la CI estuviera en verde para ese commit.
+    def test_la_migracion_no_exige_la_ci_en_verde(self):
+        self.cambiar(MIGRAR, r"actions/workflows/ci\.yml/runs", "actions/runs")
+        self.assertDetecta("migrar")
+
+    # 16C-2b: una migracion que vuelva a crear la bitacora borraria los DENY de synctime_app sin que nadie lo note.
+    def test_la_migracion_no_comprueba_los_permisos_de_la_aplicacion(self):
+        self.cambiar(MIGRAR, r"Comprobar los permisos de la aplicación", "Otra cosa")
+        self.assertDetecta("migrar")
+
+    def test_la_comprobacion_de_permisos_no_detiene_el_trabajo(self):
+        self.cambiar(MIGRAR, r"(no tiene los permisos recortados[^\n]*\n\s+)exit 1", r"\1true")
+        self.assertDetecta("migrar")
+
+    def test_la_comprobacion_de_permisos_ignora_un_error_de_sql(self):
+        self.cambiar(MIGRAR, r"-b -h -1", "-h -1")
+        self.assertDetecta("migrar")
+
+    def test_falta_el_guion_que_comprueba_los_permisos(self):
+        (self.carpeta / COMPROBAR).unlink()
+        self.assertDetecta("migrar")
+
+    def test_la_migracion_acepta_una_ci_que_no_paso(self):
+        self.cambiar(MIGRAR, r"&status=success", "")
         self.assertDetecta("migrar")
 
     def test_la_publicacion_puede_cancelarse_a_la_mitad(self):
@@ -314,6 +362,53 @@ class ValidadorDeWorkflows(unittest.TestCase):
     def test_respaldo_sin_limpiar_el_cortafuegos(self):
         self.cambiar(RESPALDO, r"(Cerrar el cortafuegos[^\n]*\n\s+if: )always\(\)", r"\1success()")
         self.assertDetecta("respaldo")
+
+    # --- 16C-2b (opcion A): alarma si pasan 36 horas sin respaldo. El aviso sale solo despues de guardar la copia ---
+    def test_el_respaldo_no_avisa_que_se_guardo(self):
+        self.cambiar(RESPALDO, r"Avisar que el respaldo se guardó", "Otra cosa")
+        self.assertDetecta("respaldo")
+
+    def test_el_respaldo_avisa_aunque_haya_fallado(self):
+        self.cambiar(RESPALDO, r"(      - name: Avisar que el respaldo se guardó[^\n]*?\n)", r"\1        if: always()\n")
+        self.assertDetecta("respaldo")
+
+    def test_el_respaldo_avisa_antes_de_guardar_la_copia(self):
+        self.cambiar(RESPALDO, r"(      - name: Subir el respaldo)", r"      - name: Avisar que el respaldo se guardó\n        run: echo\n\1")
+        self.assertDetecta("respaldo")
+
+    def test_la_direccion_de_la_alarma_escrita_en_el_workflow(self):
+        self.cambiar(RESPALDO, r"\$\{\{ secrets\.HEALTHCHECKS_URL \}\}", "https://hc-ping.com/ejemplo")
+        self.assertDetecta("respaldo")
+
+    def test_la_direccion_de_la_alarma_en_el_entorno_de_todo_el_job(self):
+        self.cambiar(RESPALDO, r"(    env:\n      GRUPO:[^\n]*\n)", r"\1      HEALTHCHECKS_URL: ${{ secrets.HEALTHCHECKS_URL }}\n")
+        self.assertDetecta("secretos-por-paso")
+
+    # Revision de seguridad: formas de desactivar la alarma o la comprobacion que pasaban sin que el validador lo notara.
+    def test_la_exportacion_que_falla_no_detiene_el_respaldo(self):
+        self.cambiar(RESPALDO, r"(      - name: Exportar la base[^\n]*?\n)", r"\1        continue-on-error: true\n")
+        self.assertDetecta("respaldo")
+
+    def test_la_subida_que_falla_no_detiene_el_respaldo(self):
+        self.cambiar(RESPALDO, r"(      - name: Subir el respaldo[^\n]*?\n)", r"\1        continue-on-error: true\n")
+        self.assertDetecta("respaldo")
+
+    def test_la_alarma_visita_una_direccion_escrita(self):
+        self.cambiar(RESPALDO, r'"\$HEALTHCHECKS_URL"\)', '"https://hc-ping.com/ejemplo")')
+        self.assertDetecta("respaldo")
+
+    def test_la_alarma_da_por_buena_cualquier_respuesta(self):
+        # healthchecks.io responde 200 tambien a una direccion que no existe: solo «OK» confirma el aviso.
+        self.cambiar(RESPALDO, r'!= "OK"', '!= ""')
+        self.assertDetecta("respaldo")
+
+    def test_la_comprobacion_de_permisos_desactivada(self):
+        self.cambiar(MIGRAR, r"if: \$\{\{ !cancelled\(\) && steps\.aplicar\.outcome != 'skipped' \}\}", "if: false")
+        self.assertDetecta("migrar")
+
+    def test_la_comprobacion_de_permisos_se_salta_si_la_migracion_falla_a_medias(self):
+        self.cambiar(MIGRAR, r"        if: \$\{\{ !cancelled\(\) && steps\.aplicar\.outcome != 'skipped' \}\}\n", "")
+        self.assertDetecta("migrar")
 
     # --- Escaneres ---
     def test_trivyignore_sin_fecha_de_vencimiento(self):
