@@ -66,7 +66,7 @@ Errores míos durante la fase, ya corregidos: copié mal el identificador de la 
 
 **Hecho el 29-11-2026:** PR 4 fusionado, las dos capturas, el `.bacpac` borrado de Descargas (comprobado) y el visto bueno.
 
-**Decisiones del usuario al aprobar:** (1) subir el ciclo de vida a 90 días y poner vencimiento a `premigracion/`: aprobado, se aplica en el portal; (2, 3 y 4) revisarlas antes de configurar Render; D10: **corregir en código el sondeo** antes de la 16C-3 y documentar las opciones de pago para operar 24/7. Plan: `docs/plan/fase-16c-2b-plan.md`.
+**Decisiones del usuario al aprobar:** (1) subir el ciclo de vida a 90 días y poner vencimiento a `premigracion/`: aprobado y **aplicado el 30-11-2026** (evidencia, sección 6); (2, 3 y 4) revisarlas antes de configurar Render; D10: **corregir en código el sondeo** antes de la 16C-3 y documentar las opciones de pago para operar 24/7. Plan: `docs/plan/fase-16c-2b-plan.md`.
 
 La copia programada que prueba la corrección de `respaldo.yml` aún no había corrido al cerrar; corrió en verde el 29-11. **El 30-11 el usuario cambió el rumbo** (Azure SQL Basic, Cloudflare Pages y Render Free con cron): lo vigente está en `docs/plan/fase-16c-2b-plan.md`.
 

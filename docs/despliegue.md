@@ -111,7 +111,7 @@ Azure se inicia con **OIDC** (credencial federada, sin contraseña guardada) y B
 
 Como el repositorio usa el formato **inmutable** del sujeto OIDC (repositorios creados después del 15-07-2026), la credencial federada de Azure debe llevar `repo:<dueño>@<id>/<repo>@<id>:environment:<entorno>`; el prefijo exacto lo informa `gh api repos/<dueño>/<repo>/actions/oidc/customization/sub`.
 
-**Respaldo programado:** el cron es 07:17 UTC, pero GitHub lo ha lanzado entre las 17:30 y las 19:19 UTC. Si el respaldo se atrasa o se detiene, la regla de ciclo de vida sigue borrando `respaldos/diario/` a los 30 días: conviene revisar cada semana que haya copias recientes.
+**Respaldo programado:** el cron es 07:17 UTC, pero GitHub lo ha lanzado entre las 17:30 y las 19:19 UTC. Si el respaldo se atrasa o se detiene, la regla de ciclo de vida sigue borrando `respaldos/diario/` a los 90 días: conviene revisar cada semana que haya copias recientes. Además, [en un repositorio público GitHub desactiva solo los workflows programados tras 60 días sin actividad](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows): el respaldo dejaría de correr. Se reactiva en Actions → el workflow → *Enable workflow*, o con `gh workflow enable respaldo.yml`.
 
 ### Cómo se usa la migración (16C)
 1. **El commit debe estar en `main`** (los workflows de migración y respaldo no corren desde otra rama: ni siquiera piden la aprobación) y la CI en verde sobre él, de modo que la imagen del migrador de ese commit ya esté en GHCR. El migrador comprueba que la imagen descargada esté construida con ese mismo commit (etiqueta `org.opencontainers.image.revision`).
@@ -165,7 +165,7 @@ Render gratuito **bloquea los puertos SMTP 25, 465 y 587**. Con `Correo__Modo=Ap
 |---|---|---|
 | Grupo de recursos | `synctime-rg` (East US) | Todo lo de Azure está aquí, salvo las identidades |
 | Servidor y base | `synctime-sql` y `synctime-db` (**Central US**: East US y East US 2 no tenían capacidad) | Oferta gratuita: 100.000 vCore-segundos y 32 GB al mes; al agotarse se **pausa hasta el mes siguiente** |
-| Almacenamiento | `synctimestore2026` (Central US, LRS) | Contenedores privados `archivos` y `respaldos`; borrado lógico 7 días; ciclo de vida de 30 días en `respaldos/diario/` |
+| Almacenamiento | `synctimestore2026` (Central US, LRS) | Contenedores privados `archivos` y `respaldos`; borrado lógico 7 días; ciclo de vida de 90 días en `respaldos/diario/` y en `respaldos/premigracion/` (desde el 30-11-2026) |
 | Identidades | `synctime-gh-migracion` y `synctime-gh-respaldo` (Entra ID) | Sin secretos de cliente; **no** se borran con el grupo de recursos |
 | Rol propio | `synctime-firewall-sql` | Solo reglas de cortafuegos |
 | Presupuesto | `synctime-presupuesto-1usd` | Avisa; **no corta** el gasto |
@@ -213,7 +213,7 @@ El `.bacpac` no incluye los archivos de los clientes (van aparte, en el contened
 
 ## 9. Pendiente de la 16C-2b y la 16C-3
 
-Rumbo decidido el 30-11-2026 (plan: `docs/plan/fase-16c-2b-plan.md`): base **Azure SQL Basic**, frontend en **Cloudflare Pages**, API en **Render Free** despierta con **cron-job.org** (cada 10 minutos contra `/salud`, salvo de 02:00 a 05:00, hora de Chile). Lo que las secciones anteriores dicen de Vercel queda reemplazado al construir la 16C-2b.
+Rumbo decidido el 30-11-2026 (plan: `docs/plan/fase-16c-2b-plan.md`): base **Azure SQL Basic**, frontend en **Cloudflare Pages**, API en **Render Free** despierta con **cron-job.org** (cada 10 minutos contra `/salud`, salvo de 02:00 a 06:00, hora de Chile). Lo que las secciones anteriores dicen de Vercel queda reemplazado al construir la 16C-2b.
 
 - **No desplegar la API contra la oferta gratuita:** consulta la base sola (cada 5 y 30 segundos) y agotaría la cuota en unos dos días. Con Basic no hay cuota; los intervalos se suben a 60 s.
 - Nunca apuntar el cron a `/salud/correo` ni a `/salud/lista` (consultan la base).
