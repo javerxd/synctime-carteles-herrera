@@ -122,7 +122,7 @@ public static class ConfiguracionDespliegue
             if (entorno.IsDevelopment())
                 return ["https://localhost:3000"];
             throw new InvalidOperationException(
-                "Falta Cors:AllowedOrigins: declare el origen del sitio, por ejemplo Cors__AllowedOrigins__0=https://synctime.vercel.app (sin barra final).");
+                "Falta Cors:AllowedOrigins: declare el origen del sitio, por ejemplo Cors__AllowedOrigins__0=https://synctime.pages.dev (sin barra final).");
         }
         foreach (var origen in origenes)
         {
@@ -141,7 +141,7 @@ public static class ConfiguracionDespliegue
             return;
         var url = configuracion["Sitio:UrlPublica"];
         if (string.IsNullOrWhiteSpace(url))
-            throw new InvalidOperationException("Falta Sitio:UrlPublica: es la direccion del sitio que llevan los enlaces de los correos, por ejemplo https://synctime.vercel.app.");
+            throw new InvalidOperationException("Falta Sitio:UrlPublica: es la direccion del sitio que llevan los enlaces de los correos, por ejemplo https://synctime.pages.dev.");
         var problema = ProblemaDeOrigen(url);
         if (problema is not null)
             throw new InvalidOperationException($"Sitio:UrlPublica es invalida («{url}»): {problema}");
@@ -153,7 +153,7 @@ public static class ConfiguracionDespliegue
         if (origen.Contains('*'))
             return "no admite comodines.";
         if (!Uri.TryCreate(origen, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https"))
-            return "debe ser una direccion completa que empiece con https:// (por ejemplo https://synctime.vercel.app).";
+            return "debe ser una direccion completa que empiece con https:// (por ejemplo https://synctime.pages.dev).";
         if (!string.Equals(uri.GetLeftPart(UriPartial.Authority), origen, StringComparison.Ordinal) || !string.IsNullOrEmpty(uri.UserInfo))
             return "debe ser solo el origen: sin barra final, sin ruta, sin usuario y en minusculas.";
         if (uri.Scheme == "http" && !uri.IsLoopback)

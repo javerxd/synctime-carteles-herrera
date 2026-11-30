@@ -97,7 +97,7 @@ class ValidadorDeWorkflows(unittest.TestCase):
         self.assertDetecta("permisos")
 
     def test_el_trabajo_de_migracion_pide_mas_que_id_token(self):
-        self.cambiar(MIGRAR, r"(permissions:\n      id-token: write)", r"\1\n      actions: write")
+        self.cambiar(MIGRAR, r"(permissions:\n      id-token: write)", r"\1\n      deployments: write")
         self.assertDetecta("permisos")
 
     # --- Disparadores ---
@@ -294,8 +294,38 @@ class ValidadorDeWorkflows(unittest.TestCase):
         self.cambiar(RESPALDO, r"(    env:\n      GRUPO:[^\n]*\n)", r"\1      SQL_PASSWORD: ${{ secrets.AZURE_SQL_RESPALDO_PASSWORD }}\n")
         self.assertDetecta("secretos-por-paso")
 
-    def test_el_migrador_se_usa_sin_comprobar_que_sea_del_commit(self):
-        self.cambiar(MIGRAR, r"org\.opencontainers\.image\.revision", "otra.etiqueta")
+    # --- 16C-2b (#2): el migrador se construye aqui, con el codigo de esta ejecucion; no se baja de un registro que otra rama puede reescribir ---
+    def test_la_migracion_no_construye_su_propio_migrador(self):
+        self.cambiar(MIGRAR, r"--target migrador", "--target api")
+        self.assertDetecta("migrar")
+
+    def test_la_migracion_baja_una_imagen_de_un_registro(self):
+        self.cambiar(MIGRAR, r"(  migrar:\n.*?    steps:\n)", r"\1      - run: docker pull ghcr.io/x/synctime-migrador:sha-1\n")
+        self.assertDetecta("migrar")
+
+    def test_la_migracion_ejecuta_otra_imagen_que_la_construida(self):
+        self.cambiar(MIGRAR, r"(--env Sitio__UrlPublica) synctime-migrador:local", r"\1 otra-imagen:1")
+        self.assertDetecta("migrar")
+
+    def test_la_migracion_pide_leer_paquetes(self):
+        self.cambiar(MIGRAR, r"(      id-token: write\n)", r"\1      packages: read\n")
+        self.assertDetecta("migrar")
+
+    def test_la_migracion_construye_el_migrador_despues_de_iniciar_sesion_en_azure(self):
+        self.cambiar(MIGRAR, r"(      - name: Construir el migrador)", r"      - uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0\n\1")
+        self.assertDetecta("migrar")
+
+    def test_la_migracion_construye_el_codigo_de_otra_referencia(self):
+        self.cambiar(MIGRAR, r"(          persist-credentials: false\n)", r"\1          ref: otra-rama\n")
+        self.assertDetecta("migrar")
+
+    # Al dejar de usar la imagen publicada se perdia, sin querer, la exigencia de que la CI estuviera en verde para ese commit.
+    def test_la_migracion_no_exige_la_ci_en_verde(self):
+        self.cambiar(MIGRAR, r"actions/workflows/ci\.yml/runs", "actions/runs")
+        self.assertDetecta("migrar")
+
+    def test_la_migracion_acepta_una_ci_que_no_paso(self):
+        self.cambiar(MIGRAR, r"&status=success", "")
         self.assertDetecta("migrar")
 
     def test_la_publicacion_puede_cancelarse_a_la_mitad(self):

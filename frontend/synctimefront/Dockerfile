@@ -15,7 +15,7 @@ RUN npm ci --ignore-scripts --no-audit --no-fund
 FROM dependencias AS construir
 # VITE_* se incorporan al JavaScript publicado: aqui NUNCA va un secreto. El ID de cliente de Google no es secreto, pero tampoco se
 # escribe en el repositorio: llega como argumento de construccion (compose lo toma del .env). VITE_API_URL queda vacia a proposito:
-# la API se llama en el mismo origen (/api), que nginx (o la reescritura de Vercel) reenvia.
+# la API se llama en el mismo origen (/api), que nginx (o la Function de Cloudflare Pages) reenvia.
 ARG VITE_GOOGLE_CLIENT_ID=""
 ARG VITE_URL_PORTAL=""
 ENV VITE_GOOGLE_CLIENT_ID=${VITE_GOOGLE_CLIENT_ID} \

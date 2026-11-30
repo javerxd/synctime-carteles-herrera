@@ -56,6 +56,8 @@ builder.Services.AddDbContext<LetrerosHerreradbContext>((servicios, options) =>
 // Fase 16A: detras de un proxy (Render, nginx de compose) la IP y el protocolo del visitante vienen en X-Forwarded-*.
 // Solo se leen si se declaran los proxies de confianza (ForwardedHeaders:*): de otro modo cualquiera podria falsearlas.
 var opcionesDeReenvio = LetrerosHerreraSYNCTIMEapi.Api.ConfiguracionDespliegue.OpcionesDeReenvio(builder.Configuration);
+// Fase 16C-2b (D25): detras de Cloudflare Pages, la IP del visitante llega en una cabecera propia protegida con Proxy:Clave.
+var huellaDeLaClaveDelProxy = ProxyDelSitio.HuellaDeLaClave(builder.Configuration);
 // Fuera de desarrollo, el sitio publico y los origenes CORS son obligatorios y se revisan al arrancar.
 LetrerosHerreraSYNCTIMEapi.Api.ConfiguracionDespliegue.ValidarUrlPublica(builder.Configuration, builder.Environment);
 var origenesCors = LetrerosHerreraSYNCTIMEapi.Api.ConfiguracionDespliegue.OrigenesCors(builder.Configuration, builder.Environment);
@@ -419,6 +421,9 @@ if (app.Environment.IsDevelopment())
         await AdminBootstrapper.CrearPrimerAdministradorAsync(app.Services, app.Configuration, app.Logger);
 }
 
+if (huellaDeLaClaveDelProxy is null && !app.Environment.IsDevelopment())
+    app.Logger.LogWarning(ProxyDelSitio.AvisoSinClave);
+
 if (!app.Services.GetRequiredService<RostroFacialService>().Configurado)
     app.Logger.LogWarning("RostroFacial:ClaveCifrado falta o no es valida: el login facial queda deshabilitado.");
 
@@ -427,6 +432,8 @@ if (!app.Services.GetRequiredService<RostroFacialService>().Configurado)
 // la regla contra solicitudes falsas leen la conexion, y detras de un proxy esta trae la del proxy.
 if (opcionesDeReenvio is not null)
     app.UseForwardedHeaders(opcionesDeReenvio);
+if (huellaDeLaClaveDelProxy is not null)
+    app.UseIpDelVisitante(huellaDeLaClaveDelProxy);
 app.UseResponseCompression();
 app.UseCabecerasDeSeguridad(politicaDeContenidoEstricta: !app.Environment.IsDevelopment());
 // Los errores tambien deben llevar las cabeceras de CORS, o el navegador no dejaria que el frontend

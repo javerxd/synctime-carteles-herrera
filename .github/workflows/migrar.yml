@@ -10,19 +10,21 @@
 #   4. Orden fijo: respaldo exportado y verificado en Blob Storage, migracion, comprobacion; si un paso falla, los siguientes no corren.
 #   5. El cortafuegos de Azure SQL se abre solo para la IP de esta ejecucion y se cierra siempre, aunque algo falle.
 #   6. Sin llaves: Azure se inicia con OIDC (sin contrasena guardada) y Blob Storage se usa con ese mismo inicio de sesion.
+#   7. El migrador se construye AQUI, con el codigo de esta ejecucion (16C-2b): una imagen bajada de un registro podria haberla publicado
+#      otra rama, y correria con db_owner. A cambio, antes se comprueba que la CI quedo en verde en main para este mismo commit.
 #
 # Secretos del entorno (los carga el usuario en la 16C; sus valores nunca pasan por el repositorio):
 #   AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID, AZURE_SQL_MIGRACION_USUARIO, AZURE_SQL_MIGRACION_PASSWORD
 # Variables del entorno (no secretas):
 #   AZURE_RESOURCE_GROUP, AZURE_SQL_SERVIDOR (solo el nombre, sin .database.windows.net), AZURE_SQL_BASE, AZURE_STORAGE_ACCOUNT,
-#   SITIO_ORIGEN (https://...vercel.app, para el arranque de la herramienta), SITIO_URL_PUBLICA
+#   SITIO_ORIGEN (https://...pages.dev, para el arranque de la herramienta), SITIO_URL_PUBLICA
 name: Migrar la base de datos (manual, con aprobación)
 
 on:
   workflow_dispatch:
     inputs:
       sha:
-        description: "Commit EXACTO (40 caracteres) cuya imagen del migrador ya se publico en GHCR; debe ser el commit de esta ejecucion"
+        description: "Commit EXACTO (40 caracteres) de main con la CI en verde; debe ser el commit de esta ejecucion"
         required: true
         type: string
       confirmar:
@@ -48,7 +50,8 @@ jobs:
     permissions:
       id-token: write
       contents: read
-      packages: read
+      # Solo para leer el resultado de la CI de este commit.
+      actions: read
     env:
       API_DIR: backend/Proyecto-Carteles-herrera-synctime-main
       SHA_PEDIDO: ${{ inputs.sha }}
@@ -59,9 +62,8 @@ jobs:
       CUENTA_BLOB: ${{ vars.AZURE_STORAGE_ACCOUNT }}
       ORIGEN_DEL_SITIO: ${{ vars.SITIO_ORIGEN }}
       URL_PUBLICA: ${{ vars.SITIO_URL_PUBLICA }}
-      USUARIO_GITHUB: ${{ github.actor }}
       COMMIT_DE_LA_EJECUCION: ${{ github.sha }}
-    # Los secretos (usuario y clave de SQL, token del registro) NO van en el env de todo el job: solo en los pasos que los usan.
+    # Los secretos (usuario y clave de SQL) NO van en el env de todo el job: solo en los pasos que los usan.
     steps:
       - name: Comprobar lo que se pidió (confirmación y commit)
         env:
@@ -86,6 +88,15 @@ jobs:
               exit 1
             fi
           done
+      - name: Comprobar que la CI quedó en verde para este commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          verdes="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?head_sha=${COMMIT_DE_LA_EJECUCION}&branch=main&status=success&per_page=1" --jq .total_count)"
+          if ! [[ "$verdes" =~ ^[1-9][0-9]*$ ]]; then
+            echo "::error::La CI no ha quedado en verde en main para este commit. Espere a que termine bien y vuelva a lanzar la migración."
+            exit 1
+          fi
       - name: Descargar el código
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -98,6 +109,8 @@ jobs:
         run: |
           dotnet tool install --global microsoft.sqlpackage --version 170.5.96
           echo "$HOME/.dotnet/tools" >> "$GITHUB_PATH"
+      - name: Construir el migrador con el código de este commit (antes de iniciar sesión, para que no vea credenciales)
+        run: docker build --pull --target migrador --tag synctime-migrador:local "$API_DIR"
       - name: Iniciar sesión en Azure (OIDC, sin contraseña guardada)
         uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
         with:
@@ -136,22 +149,11 @@ jobs:
           fi
           echo "Respaldo guardado: respaldos/${nombre} (${remoto_bytes} bytes)"
           echo "- Respaldo de seguridad antes de migrar: \`respaldos/${nombre}\` (${remoto_bytes} bytes)" >> "$GITHUB_STEP_SUMMARY"
-      - name: Aplicar las migraciones (imagen del migrador publicada por la CI para este commit)
+      - name: Aplicar las migraciones (con el migrador construido arriba)
         env:
           SQL_USUARIO: ${{ secrets.AZURE_SQL_MIGRACION_USUARIO }}
           SQL_PASSWORD: ${{ secrets.AZURE_SQL_MIGRACION_PASSWORD }}
-          TOKEN_DE_GITHUB: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          propietario="${GITHUB_REPOSITORY_OWNER,,}"
-          imagen="ghcr.io/${propietario}/synctime-migrador:sha-${COMMIT_DE_LA_EJECUCION:0:12}"
-          printf '%s' "$TOKEN_DE_GITHUB" | docker login ghcr.io --username "$USUARIO_GITHUB" --password-stdin
-          # La etiqueta sha-... puede reescribirse: antes de usar la imagen se comprueba que de verdad se construyo con ESTE commit.
-          docker pull "$imagen" > /dev/null
-          revision="$(docker inspect --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}' "$imagen")"
-          if [ "$revision" != "$COMMIT_DE_LA_EJECUCION" ]; then
-            echo "::error::La imagen ${imagen} no se construyó con el commit pedido (revisión: ${revision:-ninguna}). No se migra."
-            exit 1
-          fi
           # La herramienta de EF arma la aplicacion para conocer el contexto, asi que pide las mismas variables que la API. La clave
           # de las sesiones NO se usa para migrar: se genera una al azar y se descarta (la real nunca llega a GitHub).
           clave_descartable="$(openssl rand -base64 48)"
@@ -161,7 +163,7 @@ jobs:
           export Cors__AllowedOrigins__0="$ORIGEN_DEL_SITIO" Sitio__UrlPublica="$URL_PUBLICA"
           docker run --rm --pull never \
             --env ConnectionStrings__DefaultConnection --env Jwt__Key --env Jwt__Issuer --env Jwt__Audience \
-            --env Cors__AllowedOrigins__0 --env Sitio__UrlPublica "$imagen"
+            --env Cors__AllowedOrigins__0 --env Sitio__UrlPublica synctime-migrador:local
       - name: Comprobación posterior (la última migración del código es la última de la base)
         env:
           SQL_USUARIO: ${{ secrets.AZURE_SQL_MIGRACION_USUARIO }}
@@ -185,6 +187,3 @@ jobs:
         run: |
           az sql server firewall-rule delete --resource-group "$GRUPO" --server "$SERVIDOR" --name "migracion-${GITHUB_RUN_ID}" \
             || { echo "::error::No se pudo borrar la regla migracion-${GITHUB_RUN_ID}: la IP de esta máquina sigue autorizada. Bórrela a mano en Azure YA."; exit 1; }
-      - name: Cerrar la sesión del registro
-        if: always()
-        run: docker logout ghcr.io || true

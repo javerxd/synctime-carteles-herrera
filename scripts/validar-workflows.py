@@ -255,14 +255,34 @@ def revisar_trabajo_con_azure(nombre, trabajo, resultados):
         resultados.append(f"FALLO [secretos-por-paso] {nombre}: sqlpackage se instala DESPUES de iniciar sesion en Azure; instale primero lo que baja codigo de internet")
 
 
+def revisar_origen_del_migrador(nombre, trabajo, resultados):
+    """16C-2b (#2): el migrador corre con db_owner, asi que se construye con el codigo de la propia ejecucion y no se baja de ningun registro."""
+    pasos = pasos_de(trabajo)
+    codigos = ["\n".join(lineas_de_codigo(str(p.get("run", "")))).replace("\\\n", " ") for p in pasos]
+    iniciar = next((i for i, p in enumerate(pasos) if str(p.get("uses", "")).startswith("azure/login@")), len(pasos))
+    construir = next((i for i, c in enumerate(codigos) if re.search(r"docker build [^\n]*--target migrador [^\n]*synctime-migrador:local", c)), None)
+    if construir is None or construir > iniciar:
+        resultados.append(f"FALLO [migrar] {nombre}: el migrador se construye aqui («docker build --target migrador») y antes de iniciar sesion en Azure")
+    if any(re.search(r"docker\s+(pull|login)|ghcr\.io", c) for c in codigos):
+        resultados.append(f"FALLO [migrar] {nombre}: no se baja ni se usa una imagen de un registro: otra rama podria haberla publicado")
+    if not any(re.search(r"docker run [^\n]*--pull never [^\n]*synctime-migrador:local", c) for c in codigos):
+        resultados.append(f"FALLO [migrar] {nombre}: la migracion debe ejecutar la imagen construida aqui (synctime-migrador:local, --pull never)")
+    if "packages" in (trabajo.get("permissions") or {}):
+        resultados.append(f"FALLO [migrar] {nombre}: el job no necesita ningun permiso sobre paquetes")
+    if any("ref" in (p.get("with") or {}) for p in pasos if str(p.get("uses", "")).startswith("actions/checkout@")):
+        resultados.append(f"FALLO [migrar] {nombre}: el checkout no puede elegir otra referencia que la de la ejecucion")
+    ci = next((i for i, c in enumerate(codigos) if "actions/workflows/ci.yml/runs?head_sha=" in c), None)
+    if ci is None or ci > iniciar or "&status=success" not in codigos[ci] or "&branch=main" not in codigos[ci] or "exit 1" not in codigos[ci]:
+        resultados.append(f"FALLO [migrar] {nombre}: antes de tocar Azure hay que exigir la CI en verde en main para este commit (y detenerse si no)")
+
+
 def revisar_migrar(nombre, texto, workflow, resultados):
     trabajo = (workflow.get("jobs") or {}).get("migrar")
     if trabajo is None:
         resultados.append(f"FALLO [migrar] {nombre}: falta el job «migrar»")
         return
     revisar_trabajo_con_azure(nombre, trabajo, resultados)
-    if "org.opencontainers.image.revision" not in texto:
-        resultados.append(f"FALLO [migrar] {nombre}: antes de migrar hay que comprobar que la imagen descargada sea del commit pedido (etiqueta org.opencontainers.image.revision)")
+    revisar_origen_del_migrador(nombre, trabajo, resultados)
     if not trabajo.get("environment"):
         resultados.append(f"FALLO [migrar] {nombre}: el job debe usar un «environment» protegido (pide la aprobacion de una persona)")
     entradas = ((workflow.get("on") or {}).get("workflow_dispatch") or {}).get("inputs") or {}

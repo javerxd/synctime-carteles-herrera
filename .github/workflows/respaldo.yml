@@ -6,7 +6,9 @@
 # «respaldos» (sin acceso publico) y borra los de mas de 30 dias. La exportacion es de la base en uso: si alguien escribe mientras se
 # exporta, el archivo puede no ser transaccionalmente consistente. Con el trafico de un taller es un riesgo aceptado y esta anotado en
 # docs/despliegue.md; la 16C prueba una restauracion real en localhost\SQLEXPRESS.
-# Defensa en profundidad: ademas de este borrado, la cuenta de almacenamiento debe tener una regla de ciclo de vida que borre a los 30 dias.
+# Defensa en profundidad: la cuenta de almacenamiento tiene ademas una regla de ciclo de vida que borra «diario/» y «premigracion/» a los
+# 90 dias (mas larga que esta rotacion a proposito: si los respaldos fallaran, quedan copias hasta que alguien lo note). La cuenta de
+# AZURE_STORAGE_ACCOUNT es solo para respaldos (16C-2b): los archivos de los clientes van en otra.
 #
 # Un workflow programado solo corre desde la rama por omision (main) y GitHub lo pausa si el repositorio queda 60 dias sin actividad.
 # Si el respaldo falla, GitHub avisa por correo a quien lo programo por ultima vez.

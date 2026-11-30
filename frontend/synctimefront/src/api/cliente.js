@@ -80,7 +80,7 @@ function errorOcupado() {
 }
 
 // Fase 16C-1 (H13, H14): Render gratuito se duerme tras ~15 minutos sin tráfico y despertar tarda cerca de un minuto (y la base de Azure SQL
-// gratuita también se pausa). Mientras tanto, el proxy (Vercel) o Render responde 502, 503 o 504 SIN el formato de error de la API. Una lectura
+// gratuita también se pausa). Mientras tanto, el proxy del sitio (Cloudflare Pages) o Render responde 502, 503 o 504 SIN el formato de error de la API. Una lectura
 // que recibe eso se repite sola, con espera creciente (~66 s en total), mostrando «el sistema está despertando». Un error de la API (que siempre
 // trae su `codigo`, como google_no_disponible) NO se repite, y un envío (POST, PUT, PATCH, DELETE) tampoco: no se sabe si el servidor alcanzó a
 // procesarlo antes de caer, y repetirlo podría duplicarlo.

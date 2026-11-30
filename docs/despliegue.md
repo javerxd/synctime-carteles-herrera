@@ -27,7 +27,7 @@ Los nombres son los de .NET (`__` separa niveles). Los valores **nunca** se escr
 |---|---|---|
 | `ConnectionStrings__DefaultConnection` | Cadena de conexión. En Azure SQL: `Encrypt=True;Connect Timeout=60` (la base gratuita se pausa sola) | sí |
 | `Jwt__Key`, `Jwt__Issuer`, `Jwt__Audience` | Firma de las sesiones | sí |
-| `Cors__AllowedOrigins__0` | Origen del sitio, sin barra final, en minúsculas (`https://….vercel.app`) | sí fuera de desarrollo |
+| `Cors__AllowedOrigins__0` | Origen del sitio, sin barra final, en minúsculas (`https://….pages.dev`) | sí fuera de desarrollo |
 | `Sitio__UrlPublica` | Dirección del sitio para los enlaces de los correos y el QR | sí fuera de desarrollo |
 | `ForwardedHeaders__Habilitado`, `…__RedesDeConfianza__0`, `…__ProxiesDeConfianza__0`, `…__LimiteDeSaltos` | Qué proxies pueden decir la IP y el protocolo reales (ver 3) | sí detrás de un proxy |
 | `BaseDeDatos__ReintentosMaximos` (5), `…__RetardoMaximoSegundos` (30) | Reintentos ante fallos transitorios de Azure SQL; `0` los apaga | no |
@@ -45,11 +45,46 @@ Fuera de desarrollo, la API **no arranca** si falta `Cors__AllowedOrigins__0`, `
 
 ## 3. Detrás de un proxy: IP y protocolo reales
 
-Render, Vercel y el nginx de compose terminan el HTTPS y hablan HTTP con la API. Sin leer `X-Forwarded-For` y `X-Forwarded-Proto`, todos los visitantes comparten la IP del proxy (y su cupo de peticiones) y la redirección a HTTPS entra en bucle. Esas cabeceras las escribe cualquiera, así que solo se leen si vienen de un proxy **declarado**:
+Render y el nginx de compose terminan el HTTPS y hablan HTTP con la API. Sin leer `X-Forwarded-For` y `X-Forwarded-Proto`, todos los visitantes comparten la IP del proxy (y su cupo de peticiones) y la redirección a HTTPS entra en bucle. Esas cabeceras las escribe cualquiera, así que solo se leen si vienen de un proxy **declarado**:
 
 - `ForwardedHeaders__Habilitado=true` exige al menos un proxy o red de confianza; una red más ancha que `/8` o una dirección mal escrita impide arrancar.
 - `LimiteDeSaltos` es cuántos proxies hay en la cadena (1 por omisión).
-- **Pendiente de la 16C (medir, no suponer):** lo que llega a la API cuando se entra por Vercel → Render. Se comprueba entrando al sitio de Vercel y mirando la IP que guardó Auditoría: debe ser la del visitante, no la de Vercel ni la de Render. Si no lo es, se ajustan las redes y los saltos (los valores de `render.yaml` son provisionales).
+
+### En la nube: Cloudflare Pages delante de Render (16C-2b, D25)
+
+El sitio reenvía `/api/*` a la API con una Pages Function (`frontend/synctimefront/functions/api/[[path]].js`). Para la API quien conecta es la red de Cloudflare, así que la Function envía la IP del visitante (`X-SyncTime-IP-Visitante`) junto con una clave compartida (`X-SyncTime-Clave-Proxy`), descarta las que mande el navegador, no sigue redirecciones y no guarda en caché. La API usa esa IP **solo** si la clave coincide; sin clave, o sin `Proxy__Clave`, se comporta como antes.
+
+| Dónde | Variable | Valor |
+|---|---|---|
+| Cloudflare Pages | `API_ORIGEN` | `https://<servicio>.onrender.com`, sin ruta ni barra final |
+| Cloudflare Pages | `PROXY_CLAVE` (secreta, cifrada) | la misma que en Render |
+| Render | `Proxy__Clave` | la misma que en Cloudflare |
+
+La clave la generas y la pegas tú en los dos paneles; nunca va al repositorio ni al chat. En PowerShell, esto la deja en el portapapeles sin mostrarla:
+
+```powershell
+$b = New-Object byte[] 36; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); Set-Clipboard ([Convert]::ToBase64String($b))
+```
+
+Si la Function no tiene `API_ORIGEN` o `PROXY_CLAVE`, responde 503 con el código `proxy_sin_configurar` (falla a la vista, no en silencio). Del lado de la API, el registro de Render avisa al arrancar si falta `Proxy__Clave` y, como mucho cada 10 minutos, si llega una clave que no coincide. **Rotar la clave:** cambiarla en Render y en Cloudflare y volver a desplegar ambos; entre uno y otro, todos los visitantes comparten el límite de intentos.
+
+- **Pendiente de la 16C-3 (medir, no suponer):** entrar por el sitio y comprobar en Auditoría que la IP guardada es la del visitante; luego llamar directo a Render con una cabecera `X-SyncTime-IP-Visitante` inventada y sin clave, y comprobar que **no** se guarda. Los valores `ForwardedHeaders` de `render.yaml` siguen provisionales.
+- El plan gratuito de Cloudflare permite 100.000 solicitudes de Functions al día; solo `/api` las usa.
+
+**Al crear el proyecto de Cloudflare Pages (16C-3):**
+
+| Ajuste | Valor | Por qué |
+|---|---|---|
+| Carpeta raíz y salida | `frontend/synctimefront`, `dist` | |
+| Orden de construcción | `npm ci --ignore-scripts && npm run build` | Como hacía antes la configuración de Vercel: los paquetes no ejecutan guiones al instalarse |
+| `SKIP_DEPENDENCY_INSTALL` | `true` | Si no, Cloudflare instala por su cuenta antes de la orden |
+| `NODE_VERSION` | `24.22.3` | La misma del `Dockerfile` |
+| `API_ORIGEN` y `PROXY_CLAVE` | **solo en Production**, nunca en Preview | Cualquier rama genera una vista previa; con las variables ahí, una rama podría hacer que la Function revele la clave, y escribiría en la API de verdad |
+| Fecha de compatibilidad | la del día en que se crea | Con una anterior a 11-11-2024, `cache: 'no-store'` falla y todo `/api` respondería 502 (fecha sin confirmar en la documentación) |
+| «Fail open / closed», si aparece | **Fail closed** | Agotada la cuota diaria, en «open» `/api` devolvería la página principal con estado 200 (no pude confirmarlo en la documentación) |
+
+**Comprobar en la 16C-3:** `curl -I https://<sitio>/assets/no-existe.js` debe responder 404 y **no** traer `max-age=31536000`. Si lo trae, un archivo que faltó durante un despliegue quedaría roto un año en ese navegador y hay que cambiar `_headers`.
+- `public/_headers` pone las cabeceras de seguridad del sitio (no se aplica a `/api`, que las pone la API) y `public/assets/404.html` evita que un archivo de `/assets/` que ya no existe se entregue como la página principal. **No** agregar un `404.html` en la raíz: se perderían las rutas de la aplicación.
 
 ## 4. Migraciones
 
@@ -76,12 +111,12 @@ Cambia el valor por defecto de 8 columnas de fecha (clientes, catálogo, cartel,
 
 ## 6. Pipeline de CI/CD (fase 16B, RNFO15)
 
-Tres workflows en `.github/workflows/`. Las reglas que cumplen (acciones fijadas por SHA, permisos mínimos, sin secretos, publicar solo si todo pasa) las comprueba `python scripts/validar-workflows.py` (62 pruebas de «fallo a propósito» en `scripts/test_validar_workflows.py`).
+Tres workflows en `.github/workflows/`. Las reglas que cumplen (acciones fijadas por SHA, permisos mínimos, sin secretos, publicar solo si todo pasa) las comprueba `python scripts/validar-workflows.py` (70 pruebas de «fallo a propósito» en `scripts/test_validar_workflows.py`).
 
 | Workflow | Cuándo corre | Qué hace |
 |---|---|---|
 | `ci.yml` | Cada subida de cualquier rama, etiquetas `v*` y a mano | `estatica` (validadores en Python), `backend` (compila, 749 unitarias y 768 de integración contra un SQL Server 2022 en contenedor con el reloj en UTC, vulnerabilidades de NuGet), `frontend` (lint, Vitest 981, build, presupuesto de peso, `npm audit`), `secretos` (gitleaks sobre todo el historial, con una autoprueba que planta un secreto), `imagenes` (construye API, migrador y frontend una sola vez, prueba lo básico y las analiza con Trivy), `compose` (`docker compose up` real con `verificar-compose.sh`) y `publicar` |
-| `migrar.yml` | **Solo a mano** y con aprobación de una persona | Respaldo exportado a Blob Storage y verificado, migrador contra Azure SQL, comprobación de que la última migración del código es la de la base; el cortafuegos se cierra siempre |
+| `migrar.yml` | **Solo a mano** y con aprobación de una persona | Exige la CI en verde en `main` para ese commit, construye el migrador con su propio código, respaldo exportado a Blob Storage y verificado, migración contra Azure SQL y comprobación de que la última migración del código es la de la base; el cortafuegos se cierra siempre |
 | `respaldo.yml` | Todos los días 07:17 UTC y a mano | Exporta la base (`.bacpac`), la verifica, la sube al contenedor privado `respaldos` y borra lo de más de 30 días (nunca baja de 7 copias) |
 
 **`publicar` solo corre si los otros siete pasaron** y solo en `main`, en etiquetas `v*` o en una ejecución manual con `publicar` marcado. Sube las **mismas** imágenes que se analizaron, a `ghcr.io/<usuario>/synctime-{api,migrador,web}`, con la etiqueta `sha-<12 primeros del commit>` (y la versión si es una etiqueta `vX.Y.Z`). **Nunca `latest`.** Es el único job con permiso de escribir paquetes.
@@ -114,7 +149,7 @@ Como el repositorio usa el formato **inmutable** del sujeto OIDC (repositorios c
 **Respaldo programado:** el cron es 07:17 UTC, pero GitHub lo ha lanzado entre las 17:30 y las 19:19 UTC. Si el respaldo se atrasa o se detiene, la regla de ciclo de vida sigue borrando `respaldos/diario/` a los 90 días: conviene revisar cada semana que haya copias recientes. Además, [en un repositorio público GitHub desactiva solo los workflows programados tras 60 días sin actividad](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows): el respaldo dejaría de correr. Se reactiva en Actions → el workflow → *Enable workflow*, o con `gh workflow enable respaldo.yml`.
 
 ### Cómo se usa la migración (16C)
-1. **El commit debe estar en `main`** (los workflows de migración y respaldo no corren desde otra rama: ni siquiera piden la aprobación) y la CI en verde sobre él, de modo que la imagen del migrador de ese commit ya esté en GHCR. El migrador comprueba que la imagen descargada esté construida con ese mismo commit (etiqueta `org.opencontainers.image.revision`).
+1. **El commit debe estar en `main`** (los workflows de migración y respaldo no corren desde otra rama: ni siquiera piden la aprobación) y **la CI en verde** sobre él: el workflow lo pregunta a GitHub y se detiene si no. El migrador se construye ahí mismo con ese código (16C-2b); ya no se baja de GHCR.
 2. **Actions → Migrar la base de datos → Run workflow**, desde `main`; escribir el sha completo y `MIGRAR`.
 3. Aprobar el entorno cuando GitHub lo pida. Revisar en el resumen el respaldo guardado y la migración comprobada.
 4. Si algo sale mal: el respaldo previo está en `respaldos/premigracion/` (ver «Restaurar un respaldo», sección 8). Conservar la copia de la **primera** ejecución: si se repite la migración, la nueva copia exporta el estado ya a medias.
@@ -156,7 +191,7 @@ Render gratuito **bloquea los puertos SMTP 25, 465 y 587**. Con `Correo__Modo=Ap
 
 - Azure SQL gratuita se **pausa sola** (y, al agotar la cuota, hasta el mes siguiente: D10). Render gratuito **se duerme tras ~15 minutos sin tráfico y despertar tarda cerca de un minuto**, y mientras duerme no corren la cola de correo, las exportaciones ni las purgas. **Límite documentado de RNFP04** (99 % de disponibilidad): no se cumple con un servicio que duerme; D9 propone un monitor externo gratuito (se crea en la 16C-3, con permiso) que lo despierte cada 5 a 10 minutos y que **no** despierta la base (`/salud` no la consulta).
 - **Arranque tolerante.** Antes, la API se conectaba a la base al arrancar y con la base dormida no levantaba. Ahora, fuera de desarrollo, la revisión de migraciones pendientes, la lectura de los destinatarios de los avisos y la creación del primer administrador corren **en segundo plano**: el puerto se abre de inmediato, `/salud` responde y `/salud/lista` (que sí consulta la base) la despierta. Los pasos reintentan con espera creciente (5, 10, 20, 40 y 60 s) hasta `BaseDeDatos__ArranqueMinutosMaximos` (30); si no despierta, lo registra (solo el tipo del error) y la API **sigue en pie**. Una configuración inválida (por ejemplo la clave del primer administrador) sigue impidiendo arrancar, porque no necesita la base para saberlo.
-- **Sitio.** Si el sitio recibe un 502, 503 o 504 **sin el formato de error de la API** (lo que responden Vercel o Render dormido), repite las **lecturas** solo (3, 4, 5, 6, 8 y 10 s…, unos 66 s en total) y muestra «El sistema está despertando» (región viva para lectores de pantalla). Los **envíos** (POST, PUT, PATCH, DELETE) no se repiten solos: no se sabe si el servidor alcanzó a procesarlos y podrían duplicarse. Un error de la API con su código (por ejemplo `google_no_disponible`) no se confunde con un servidor dormido.
+- **Sitio.** Si el sitio recibe un 502, 503 o 504 **sin el formato de error de la API** (lo que responden la Function de Cloudflare o Render dormido), repite las **lecturas** solo (3, 4, 5, 6, 8 y 10 s…, unos 66 s en total) y muestra «El sistema está despertando» (región viva para lectores de pantalla). Los **envíos** (POST, PUT, PATCH, DELETE) no se repiten solos: no se sabe si el servidor alcanzó a procesarlos y podrían duplicarse. Un error de la API con su código (por ejemplo `google_no_disponible`) no se confunde con un servidor dormido.
 - **Pendiente de medir en la 16C-3**: el tiempo real del despertar (Render dormido + base en pausa) y si 512 MB de memoria alcanzan (D16).
 
 ## 8. Azure (fase 16C-2): qué existe, cuánto gasta y cómo se borra
@@ -174,7 +209,7 @@ Usuarios de la base (viven dentro de ella; sin inicio de sesión en `master`):
 
 | Usuario | Permisos | Quién lo usa |
 |---|---|---|
-| `synctime_app` | `db_datareader`, `db_datawriter` | La API (16C-3) |
+| `synctime_app` | `db_datareader`, `db_datawriter`; con los `DENY` de la sección 9 una vez aplicados | La API (16C-3) |
 | `synctime_migracion` | `db_owner` de `synctime-db` | `migrar.yml` |
 | `synctime_respaldo` | `db_datareader`, `VIEW DEFINITION` | `respaldo.yml` |
 
@@ -208,16 +243,41 @@ Probado en `localhost\SQLEXPRESS` con `sqlpackage` (viene con Visual Studio). La
 3. Probar primero la restauración a un momento reciente que ofrece Azure (botón «Restaurar» de la base).
 4. Si hay que usar el `.bacpac`: crear antes una base **nueva y vacía con la oferta gratuita** e importar en ella (si la crea `sqlpackage`, podría quedar con un nivel que cobra). Nunca sobre la base en uso.
 5. Poner claves nuevas a los tres usuarios (`ALTER USER [synctime_app] WITH PASSWORD = '…';`, la exportación no las lleva) y apuntar a la base nueva la variable `AZURE_SQL_BASE` y la cadena de conexión de la API.
+6. Comprobar los permisos recortados de `synctime_app` (la consulta del final de `docs/base-de-datos/permisos-synctime-app.sql` debe dar 13 filas); si faltan, volver a ejecutar el guion.
 
 El `.bacpac` no incluye los archivos de los clientes (van aparte, en el contenedor `archivos`). Con la cuota gratuita agotada tampoco se hacen respaldos hasta el mes siguiente.
 
 ## 9. Pendiente de la 16C-2b y la 16C-3
 
-Rumbo decidido el 30-11-2026 (plan: `docs/plan/fase-16c-2b-plan.md`): base **Azure SQL Basic**, frontend en **Cloudflare Pages**, API en **Render Free** despierta con **cron-job.org** (cada 10 minutos contra `/salud`, salvo de 02:00 a 06:00, hora de Chile). Lo que las secciones anteriores dicen de Vercel queda reemplazado al construir la 16C-2b.
+Rumbo decidido el 30-11-2026 (plan: `docs/plan/fase-16c-2b-plan.md`): base **Azure SQL Basic**, frontend en **Cloudflare Pages**, API en **Render Free** despierta con **cron-job.org** (cada 10 minutos contra `/salud`, salvo de 02:00 a 06:00, hora de Chile). El código de la 16C-2b ya está escrito (informe `docs/plan/informes/fase-16c-2b.md`). Faltan dos cambios en la nube, cada uno con su parada.
 
-- **No desplegar la API contra la oferta gratuita:** consulta la base sola (cada 5 y 30 segundos) y agotaría la cuota en unos dos días. Con Basic no hay cuota; los intervalos se suben a 60 s.
+### Cuenta de almacenamiento solo para respaldos (#3, D21) — sin hacer
+
+Hoy la clave de `synctimestore2026` (que usará la API en Render) alcanza también los respaldos.
+
+1. **Crear** la cuenta (nombre propuesto `synctimerespaldos2026`) en `synctime-rg`, **Central US**, Standard **LRS**, con **acceso anónimo desactivado** y **acceso con clave de cuenta desactivado**; borrado lógico 7 días.
+2. Contenedor privado `respaldos`. Regla de ciclo de vida: borrar `respaldos/diario/` y `respaldos/premigracion/` a los 90 días.
+3. Permisos, solo en ese contenedor: «Colaborador de datos de Storage Blob» para `synctime-gh-migracion` y `synctime-gh-respaldo`; «Lector de datos de Storage Blob» para ti (para descargar un respaldo; en el portal, método de autenticación «cuenta de Microsoft Entra»).
+4. Cambiar la variable `AZURE_STORAGE_ACCOUNT` en los entornos `azure-sql-produccion` y `azure-respaldo`. Lanzar `respaldo.yml` a mano y comprobar la copia en la cuenta nueva.
+5. **Otra parada:** solo cuando haya copias en la nueva, borrar el contenedor `respaldos` de `synctimestore2026` (antes, descargar las copias que quieras conservar) y quitar las asignaciones antiguas.
+
+Se deshace (antes del paso 5) devolviendo la variable a `synctimestore2026`. Costo: centavos al mes.
+
+### Permisos recortados para `synctime_app` (#4, D22) — sin aplicar
+
+`docs/base-de-datos/permisos-synctime-app.sql`: la aplicación no puede reescribir `__EFMigrationsHistory`, ni borrar la bitácora, ni cambiar nada de ella salvo la IP (la purga de los 90 días). Probado en una base temporal local (`Fase16c2bPermisosTests.cs`).
+
+1. Entrar a `synctime-db` (editor de consultas del portal) con la cuenta administradora, agregando tu IP al cortafuegos.
+2. Pegar y ejecutar el guion completo. La consulta del final debe dar **13 filas** `DENY`.
+3. **Quitar la regla del cortafuegos.**
+
+Se deshace con `permisos-synctime-app-deshacer.sql`. Una migración que **vuelva a crear** `auditoria` o `__EFMigrationsHistory` haría perder estos permisos: se vuelve a ejecutar el guion. Una columna nueva en `auditoria` quedaría editable: la prueba lo detecta.
+
+### Antes de la 16C-3
+
+- **No desplegar la API contra la oferta gratuita:** consulta la base sola (ahora cada 60 s) y la mantendría despierta. Primero, pasar a Basic (`fase-16c-2b-plan.md`, sección 7).
 - Nunca apuntar el cron a `/salud/correo` ni a `/salud/lista` (consultan la base).
-- Proteger los respaldos antes de cargar la clave de la cuenta de almacenamiento en Render.
+- Hacer los dos cambios de arriba antes de cargar la clave de la cuenta de almacenamiento y la cadena de conexión en Render.
 - Render dice que su plan Free no es para producción: medir memoria y carga, con plan B.
 
-**16C-3:** parada de Basic y presupuesto, Render desde `render.yaml`, Cloudflare Pages, origen de Google, cron-job.org, pruebas de humo, carga de 20 usuarios y Lighthouse, tiempo de despertar, guía completa e inventario de licencias.
+**16C-3:** parada de Basic y presupuesto, Render desde `render.yaml`, Cloudflare Pages (carpeta raíz `frontend/synctimefront`, salida `dist`, variables de la sección 3), origen de Google, cron-job.org, pruebas de humo, carga de 20 usuarios y Lighthouse, tiempo de despertar, guía completa e inventario de licencias.

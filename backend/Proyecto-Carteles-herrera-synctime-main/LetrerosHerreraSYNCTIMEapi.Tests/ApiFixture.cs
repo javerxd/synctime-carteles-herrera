@@ -286,7 +286,7 @@ public sealed class ApiFixture : IAsyncLifetime
     // Fase 16A: otra API sobre la misma base, en el entorno indicado (por ejemplo «Production») y con la IP elegida por la cabecera
     // X-Prueba-Ip, como la API principal de las pruebas. Es lo que permite probar lo que cambia segun el entorno: el CORS, la URL
     // publica y la lectura de las cabeceras de un proxy.
-    public ApiTemporal ConEntorno(string entorno, IReadOnlyDictionary<string, string> variables)
+    public ApiTemporal ConEntorno(string entorno, IReadOnlyDictionary<string, string> variables, ILoggerProvider? logs = null)
     {
         var anteriores = variables.Keys.ToDictionary(v => v, Environment.GetEnvironmentVariable);
         foreach (var (variable, valor) in variables)
@@ -295,6 +295,9 @@ public sealed class ApiFixture : IAsyncLifetime
         var otra = new WebApplicationFactory<Program>().WithWebHostBuilder(host =>
         {
             host.UseEnvironment(entorno);
+            // Fase 16C-2b: con un proveedor, los logs de esta API se entregan a la prueba.
+            if (logs is not null)
+                host.ConfigureLogging(logging => logging.AddProvider(logs));
             host.ConfigureServices(services =>
             {
                 services.AddTransient<IStartupFilter, IpDePrueba>();
