@@ -7,8 +7,11 @@ archivos reales pasan. Uso:  python scripts/test_validar_workflows.py   (necesit
 import importlib.util
 import re
 import shutil
+import subprocess
+import sys
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parent.parent
@@ -410,6 +413,27 @@ class ValidadorDeWorkflows(unittest.TestCase):
         self.cambiar(MIGRAR, r"        if: \$\{\{ !cancelled\(\) && steps\.aplicar\.outcome != 'skipped' \}\}\n", "")
         self.assertDetecta("migrar")
 
+    # --- El respaldo tiene que traer datos (decidido el 1-12-2026) ---
+    def test_el_respaldo_deja_de_exigir_datos_de_productos(self):
+        self.cambiar(RESPALDO, r'(TABLAS_CON_DATOS: "[^"\n]*?) productos\b', r"\1")
+        self.assertDetecta("respaldo")
+
+    def test_la_verificacion_que_falla_se_ignora(self):
+        self.cambiar(RESPALDO, r"<<'PY'\n", "<<'PY' || true\n")
+        self.assertDetecta("respaldo")
+
+    def test_la_verificacion_no_recibe_las_tablas(self):
+        self.cambiar(RESPALDO, r' \$TABLAS_CON_DATOS <<', " <<")
+        self.assertDetecta("respaldo")
+
+    def test_la_verificacion_del_respaldo_desactivada(self):
+        self.cambiar(RESPALDO, r"(      - name: Verificar el respaldo[^\n]*?\n)", r"\1        if: false\n")
+        self.assertDetecta("respaldo")
+
+    def test_el_respaldo_se_sube_antes_de_verificarlo(self):
+        self.cambiar(RESPALDO, r"(      - name: Verificar el respaldo)", r"      - name: Subir el respaldo antes\n        run: echo\n\1")
+        self.assertDetecta("respaldo")
+
     # --- Escaneres ---
     def test_trivyignore_sin_fecha_de_vencimiento(self):
         self.agregar(".trivyignore", "\nCVE-2099-0001\n")
@@ -423,6 +447,66 @@ class ValidadorDeWorkflows(unittest.TestCase):
     def test_prueba_del_backend_con_datetime_now(self):
         self.agregar(PRUEBA_BACKEND, "\n// var ahora = DateTime.Now;\nclass Mala { object o = DateTime.Now; }\n")
         self.assertDetecta("hora-de-pruebas")
+
+
+class VerificacionDelRespaldo(unittest.TestCase):
+    """Ejecuta el guion REAL del paso «Verificar el respaldo» contra copias inventadas con la forma de un .bacpac de sqlpackage:
+    los datos de cada tabla con filas van en «Data/dbo.<tabla>/TableData-*.BCP» y una tabla vacia no aparece (visto en una copia real)."""
+
+    @classmethod
+    def setUpClass(cls):
+        workflow = cargar_validador().cargar_workflow((RAIZ / RESPALDO).read_text(encoding="utf-8"))
+        paso = next(p for p in workflow["jobs"]["respaldar"]["steps"] if "Verificar el respaldo" in p.get("name", ""))
+        guion = re.search(r"<<'PY'\n(.*?)\nPY\b", paso["run"], flags=re.DOTALL)
+        cls.guion = guion.group(1) if guion else None
+        cls.tablas = str(workflow.get("env", {}).get("TABLAS_CON_DATOS", "")).split()
+
+    def setUp(self):
+        self.assertIsNotNone(self.guion, "el paso de verificacion ya no trae su guion de Python entre <<'PY' y PY")
+        self.carpeta = Path(tempfile.mkdtemp(prefix="verificar-respaldo-"))
+
+    def tearDown(self):
+        shutil.rmtree(self.carpeta, ignore_errors=True)
+
+    def verificar(self, con_datos, tablas=None, modelo=True, contenido=b"fila"):
+        copia = self.carpeta / "respaldo.bacpac"
+        with zipfile.ZipFile(copia, "w") as archivo:
+            if modelo:
+                archivo.writestr("model.xml", "<modelo/>")
+            for tabla in con_datos:
+                archivo.writestr(f"Data/dbo.{tabla}/TableData-000-00000.BCP", contenido)
+        return subprocess.run(
+            [sys.executable, "-X", "utf8", "-", str(copia), *(self.tablas if tablas is None else tablas)],
+            input=self.guion, capture_output=True, text=True, encoding="utf-8")
+
+    def test_se_exigen_las_tablas_que_siembran_las_migraciones(self):
+        self.assertLessEqual({"__EFMigrationsHistory", "categorias", "productos"}, set(self.tablas))
+
+    def test_una_copia_con_datos_pasa(self):
+        resultado = self.verificar([*self.tablas, "materiales"])
+        self.assertEqual(0, resultado.returncode, resultado.stdout + resultado.stderr)
+
+    def test_sin_datos_de_productos_falla_y_lo_nombra(self):
+        resultado = self.verificar([t for t in self.tablas if t != "productos"])
+        self.assertEqual(1, resultado.returncode, resultado.stdout + resultado.stderr)
+        self.assertIn("::error::", resultado.stdout)
+        self.assertIn("productos", resultado.stdout)
+
+    def test_una_base_sin_filas_falla(self):
+        self.assertEqual(1, self.verificar([]).returncode)
+
+    def test_una_tabla_de_nombre_parecido_no_cuenta(self):
+        otras = [t for t in self.tablas if t != "productos"]
+        self.assertEqual(1, self.verificar([*otras, "productos_antiguos"]).returncode)
+
+    def test_un_archivo_de_datos_vacio_no_cuenta(self):
+        self.assertEqual(1, self.verificar(self.tablas, contenido=b"").returncode)
+
+    def test_sin_el_modelo_falla(self):
+        self.assertEqual(1, self.verificar(self.tablas, modelo=False).returncode)
+
+    def test_sin_tablas_que_exigir_falla(self):
+        self.assertEqual(1, self.verificar(["productos"], tablas=[]).returncode)
 
 
 if __name__ == "__main__":
