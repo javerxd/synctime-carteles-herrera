@@ -99,4 +99,14 @@ La CI de `main` quedó en verde (874 unitarias, 829 de integración, 1028 de Vit
 | Permisos `DENY` de `synctime_app` | Aplicados en Azure; comprobación en 0 |
 | Contenedor antiguo de respaldos | **Pendiente**, con su propia parada, antes de cargar la clave en Render |
 
-Sin comprobar: restaurar desde la cuenta nueva, un respaldo programado en ella, y `migrar.yml` (copia previa y paso de permisos) hasta la próxima migración. Siguen sin decidir los tres puntos de la sección 3.
+Sin comprobar: restaurar desde la cuenta nueva, un respaldo programado en ella, y `migrar.yml` (copia previa y paso de permisos) hasta la próxima migración.
+
+### Decisiones sobre los tres puntos de la sección 3 (1-12)
+
+| Punto | Decisión | Estado |
+|---|---|---|
+| El respaldo no comprueba que traiga datos | Agregar una comprobación simple | `respaldo.yml` exige filas en `__EFMigrationsHistory`, `categorias` y `productos` antes de subir, avisar y rotar. Ensayado con el guion real del paso sobre dos copias exportadas en este equipo: con las filas de las migraciones pasa; sin productos falla. **Sin ejecutar contra Azure** |
+| Protección de `main` | Exigir PR y CI en verde, sin revisor ni `CODEOWNERS` | Sin activar |
+| `INSERT` en la bitácora con fecha antigua | **Aceptado como límite**, sin trigger ni código | Cerrado |
+
+Alcance de la comprobación: esas tablas las llenan las migraciones, así que detecta una base vacía o equivocada, **no** la pérdida de clientes o pedidos. `empleados` se agrega cuando exista el primer administrador. La copia previa de `migrar.yml` no cambió: antes de la primera migración de una base no hay datos que exigir.

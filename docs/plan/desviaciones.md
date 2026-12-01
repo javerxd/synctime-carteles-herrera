@@ -562,9 +562,10 @@ Pendientes que quedan para después de la fase 11:
 - **Corrección de una revisión:** la regla contra solicitudes falsas **ya** agrupaba una IPv6 por /64 (`HuellaIp`, fase 7); solo faltaba en los límites de peticiones. Ahora todos usan esa misma función.
 - **La comprobación de permisos mira los permisos efectivos**, no las 13 filas: así detecta también una columna nueva en la bitácora o un permiso dado por otra vía. Hasta aplicar los `DENY` en Azure, una migración terminaría en rojo (después de migrar).
 - **Paradas hechas (30-11):** cuenta solo para respaldos `synctimerespaldos2026` (sin clave de cuenta), alarma en healthchecks.io activa y `DENY` aplicados en `synctime-db` (13 filas, comprobación en 0). Evidencia: `docs/evidencias/16c2b-paradas-2026-11-30.md`. **Queda** borrar el contenedor antiguo de respaldos (otra parada, antes de Render): hasta entonces las copias antiguas siguen al alcance de la clave de `synctimestore2026`.
+- **Decidido el 1-12:** el respaldo diario exige filas en `__EFMigrationsHistory`, `categorias` y `productos` (las llenan las migraciones: no detecta la pérdida de clientes o pedidos; agregar `empleados` cuando exista el administrador), y `main` exigirá PR y CI en verde, sin revisor ni `CODEOWNERS` (sin activar).
 - **Límites aceptados o por decidir (revisiones de ECC, ninguno crítico ni alto):**
   1. **IPv6:** corregido (ver arriba).
-  2. **Bitácora (baja):** `synctime_app` puede **insertar** filas con la fecha que quiera. El trigger no cubre `INSERT`.
+  2. **Bitácora (baja):** `synctime_app` puede **insertar** filas con la fecha que quiera. El trigger no cubre `INSERT`. **Aceptado como límite (usuario, 1-12-2026):** sin trigger ni código.
   3. **Los `DENY` perdidos** ya los detecta `migrar.yml`; entre migraciones (por ejemplo, tras restaurar a mano) hay que ejecutar la comprobación a mano.
   4. **La exigencia de CI evita descuidos, no a quien pueda cambiar `main`:** faltan la protección de rama y `CODEOWNERS` (pendiente 5 de la 16C-2). El migrador construido no es la misma imagen que analizó Trivy, y las imágenes base van por etiqueta, no por resumen.
   5. Un error 520 a 524 de Cloudflare no se reintenta como «despertando»; se verá al medir.

@@ -351,6 +351,19 @@ def revisar_respaldo(nombre, texto, workflow, resultados):
             resultados.append(f"FALLO [respaldo] {nombre}: falta el paso «{parte}»")
     if not any(str(p.get("uses", "")).startswith("azure/login@") for p in pasos_de(trabajo)):
         resultados.append(f"FALLO [respaldo] {nombre}: falta el inicio de sesion en Azure (azure/login)")
+    # 1-12-2026: una copia «valida» pero sin filas no sirve. La verificacion exige datos, corre antes de subir y no puede saltarse.
+    exigidas = set(str(entorno.get("TABLAS_CON_DATOS", "")).split())
+    if not {"__EFMigrationsHistory", "categorias", "productos"} <= exigidas:
+        resultados.append(f"FALLO [respaldo] {nombre}: TABLAS_CON_DATOS debe exigir «__EFMigrationsHistory», «categorias» y «productos»")
+    verificar = next((i for i, n in enumerate(nombres) if "Verificar el respaldo" in n), None)
+    primera_subida = next((i for i, n in enumerate(nombres) if "Subir el respaldo" in n), None)
+    if verificar is None or primera_subida is None or verificar > primera_subida:
+        resultados.append(f"FALLO [respaldo] {nombre}: la copia se verifica ANTES de subirla")
+    else:
+        paso_verificar = pasos_de(trabajo)[verificar]
+        lanzamiento = [l for l in lineas_de_codigo(str(paso_verificar.get("run", ""))) if "python3 -" in l]
+        if "if" in paso_verificar or not any(" $TABLAS_CON_DATOS <<" in l and "||" not in l for l in lanzamiento):
+            resultados.append(f"FALLO [respaldo] {nombre}: la verificacion de los datos recibe $TABLAS_CON_DATOS y no puede saltarse ni ignorar su fallo")
     # 16C-2b: la alarma de «no llego el respaldo» solo sirve si se avisa DESPUES de guardar la copia y nunca cuando algo fallo.
     aviso = next((i for i, n in enumerate(nombres) if "Avisar que el respaldo se guardó" in n), None)
     subir = next((i for i, n in enumerate(nombres) if "Subir el respaldo" in n), None)

@@ -2,7 +2,7 @@
 #
 # Esta fase (16B) solo ESCRIBE este archivo. No se ejecuta hasta la 16C, cuando existan Azure SQL, Blob Storage y los secretos.
 #
-# Como funciona: exporta la base completa como .bacpac (esquema y datos), comprueba que el archivo sea valido, lo sube al contenedor PRIVADO
+# Como funciona: exporta la base completa como .bacpac (esquema y datos), comprueba que sea valido y traiga datos, lo sube al contenedor PRIVADO
 # «respaldos» (sin acceso publico) y borra los de mas de 30 dias. La exportacion es de la base en uso: si alguien escribe mientras se
 # exporta, el archivo puede no ser transaccionalmente consistente. Con el trafico de un taller es un riesgo aceptado y esta anotado en
 # docs/despliegue.md; la 16C prueba una restauracion real en localhost\SQLEXPRESS.
@@ -36,6 +36,9 @@ concurrency:
 env:
   RETENCION_DIAS: "30"
   CONTENEDOR: respaldos
+  # Tablas que las propias migraciones llenan: si la copia no trae sus filas, la base esta vacia o no es la de SyncTime. No prueba que
+  # esten los clientes ni los pedidos. Cuando exista el primer administrador (16C-3), agregar «empleados».
+  TABLAS_CON_DATOS: "__EFMigrationsHistory categorias productos"
   # Con menos de este numero de respaldos, el borrado no elimina nada (si los respaldos fallaran, no se pierden los ultimos buenos).
   MINIMO_A_CONSERVAR: "7"
 
@@ -100,14 +103,38 @@ jobs:
           sqlpackage /Action:Export /SourceServerName:"tcp:${SERVIDOR}.database.windows.net,1433" /SourceDatabaseName:"$BASE" \
             /SourceUser:"$SQL_USUARIO" /SourcePassword:"$SQL_PASSWORD" /SourceEncryptConnection:True /SourceTrustServerCertificate:False \
             /SourceTimeout:120 /TargetFile:"$RUNNER_TEMP/respaldo.bacpac" /Quiet:True
-      - name: Verificar el respaldo (archivo válido y con contenido)
+      - name: Verificar el respaldo (archivo válido y con datos)
         run: |
           tamano="$(stat -c %s "$RUNNER_TEMP/respaldo.bacpac")"
           if [ "$tamano" -lt 2048 ]; then
             echo "::error::El respaldo pesa ${tamano} bytes: es demasiado pequeño para ser real. No se sube ni se rota nada."
             exit 1
           fi
-          python3 -c "import sys,zipfile; z=zipfile.ZipFile(sys.argv[1]); assert z.testzip() is None; assert any(n.lower()=='model.xml' for n in z.namelist()), 'sin Model.xml'" "$RUNNER_TEMP/respaldo.bacpac"
+          # En un .bacpac, cada tabla con filas trae «Data/dbo.<tabla>/TableData-*.BCP»; una tabla vacia no aparece.
+          # TABLAS_CON_DATOS va sin comillas a proposito: una palabra por tabla.
+          python3 - "$RUNNER_TEMP/respaldo.bacpac" $TABLAS_CON_DATOS <<'PY'
+          import sys
+          import zipfile
+
+          def fallar(motivo):
+              print(f"::error::{motivo} No se sube ni se rota nada.")
+              sys.exit(1)
+
+          ruta, tablas = sys.argv[1], sys.argv[2:]
+          if not tablas:
+              fallar("TABLAS_CON_DATOS está vacía: no hay datos que exigir.")
+          with zipfile.ZipFile(ruta) as copia:
+              if copia.testzip() is not None:
+                  fallar("El respaldo está dañado.")
+              entradas = copia.infolist()
+          if not any(e.filename.lower() == "model.xml" for e in entradas):
+              fallar("El respaldo no trae Model.xml.")
+          sin_datos = [t for t in tablas
+                       if not any(e.filename.startswith(f"Data/dbo.{t}/") and e.file_size > 0 for e in entradas)]
+          if sin_datos:
+              fallar(f"El respaldo no trae datos de: {', '.join(sin_datos)}.")
+          print(f"Con datos en: {', '.join(tablas)}.")
+          PY
           echo "Respaldo válido: ${tamano} bytes."
       - name: Subir el respaldo a Blob Storage (contenedor privado)
         run: |

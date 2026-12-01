@@ -117,7 +117,7 @@ Tres workflows en `.github/workflows/`. Las reglas que cumplen (acciones fijadas
 |---|---|---|
 | `ci.yml` | Cada subida de cualquier rama, etiquetas `v*` y a mano | `estatica` (validadores en Python), `backend` (compila, 749 unitarias y 768 de integración contra un SQL Server 2022 en contenedor con el reloj en UTC, vulnerabilidades de NuGet), `frontend` (lint, Vitest 981, build, presupuesto de peso, `npm audit`), `secretos` (gitleaks sobre todo el historial, con una autoprueba que planta un secreto), `imagenes` (construye API, migrador y frontend una sola vez, prueba lo básico y las analiza con Trivy), `compose` (`docker compose up` real con `verificar-compose.sh`) y `publicar` |
 | `migrar.yml` | **Solo a mano** y con aprobación de una persona | Exige la CI en verde en `main` para ese commit, construye el migrador con su propio código, respaldo exportado a Blob Storage y verificado, migración contra Azure SQL y comprobación de que la última migración del código es la de la base y de que `synctime_app` conserva sus permisos recortados; el cortafuegos se cierra siempre |
-| `respaldo.yml` | Todos los días 07:17 UTC y a mano | Exporta la base (`.bacpac`), la verifica, la sube al contenedor privado `respaldos`, avisa a healthchecks.io y borra lo de más de 30 días (nunca baja de 7 copias) |
+| `respaldo.yml` | Todos los días 07:17 UTC y a mano | Exporta la base (`.bacpac`), comprueba que sea válida y traiga filas de `__EFMigrationsHistory`, `categorias` y `productos` (si no, no sube, no avisa y no rota), la sube al contenedor privado `respaldos`, avisa a healthchecks.io y borra lo de más de 30 días (nunca baja de 7 copias) |
 
 **`publicar` solo corre si los otros siete pasaron** y solo en `main`, en etiquetas `v*` o en una ejecución manual con `publicar` marcado. Sube las **mismas** imágenes que se analizaron, a `ghcr.io/<usuario>/synctime-{api,migrador,web}`, con la etiqueta `sha-<12 primeros del commit>` (y la versión si es una etiqueta `vX.Y.Z`). **Nunca `latest`.** Es el único job con permiso de escribir paquetes.
 
@@ -300,5 +300,7 @@ Sin ellos, `migrar.yml` migra y después queda en rojo. El paso de comprobación
 - Nunca apuntar el cron a `/salud/correo` ni a `/salud/lista` (consultan la base).
 - Borrar el contenedor antiguo de respaldos (paso 5, con su parada) antes de cargar la clave de la cuenta de almacenamiento en Render.
 - Render dice que su plan Free no es para producción: medir memoria y carga, con plan B.
+- **Proteger `main` en GitHub** (decidido el 1-12-2026, sin activar): exigir PR y la CI en verde, sin segundo revisor ni `CODEOWNERS` (hay un solo desarrollador).
+- **Cuando exista el primer administrador** (ya en la 16C-3), agregar `empleados` a `TABLAS_CON_DATOS` en `respaldo.yml`. Las tablas que se exigen hoy las llenan las migraciones: detectan una base vacía o equivocada, no la pérdida de clientes o pedidos.
 
 **16C-3:** parada de Basic y presupuesto, Render desde `render.yaml`, Cloudflare Pages (carpeta raíz `frontend/synctimefront`, salida `dist`, variables de la sección 3), origen de Google, cron-job.org, pruebas de humo, carga de 20 usuarios y Lighthouse, tiempo de despertar, guía completa e inventario de licencias.
