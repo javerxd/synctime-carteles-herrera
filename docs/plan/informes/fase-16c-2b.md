@@ -2,6 +2,8 @@
 
 Fecha: 30-11-2026 · Estado: **construida, en revisión** (commits locales en `fase-16c-2b-construccion`, sin subir) · Plan: `docs/plan/fase-16c-2b-plan.md` (D20 a D27, aprobado el 30-11) · **No se creó, cambió ni borró nada en la nube** · No se empezó la 16C-3.
 
+**Actualización del 1-12-2026:** fusionada en `main` (PR 7) y las dos paradas hechas (sección 6). Las secciones 1 a 5 describen el estado al terminar de construir.
+
 Requisitos tocados: **RNFE03** (HTTPS y HSTS en el sitio nuevo), **RNFP07** (el límite por IP sigue contando por visitante detrás de Cloudflare), **RNFP09** (respaldos: falta crear la cuenta aparte), **RNFP01** y **RNFP04** (se miden en la 16C-3), **RNFO15** (cambia `migrar.yml`).
 
 ## 1. Qué se construyó
@@ -85,3 +87,16 @@ gh workflow enable respaldo.yml
 4. Decidir los tres puntos de la sección 3.
 
 **La CI todavía no ha visto estos cambios.** El `migrar.yml` nuevo se prueba de verdad en la próxima migración.
+
+## 6. Después de fusionar: paradas hechas (30-11)
+
+La CI de `main` quedó en verde (874 unitarias, 829 de integración, 1028 de Vitest). Detalle y cómo se comprobó cada cosa: `docs/evidencias/16c2b-paradas-2026-11-30.md`.
+
+| Qué | Estado |
+|---|---|
+| Cuenta solo para respaldos (`synctimerespaldos2026`) | Creada y en uso; respaldo a mano en verde |
+| Alarma de respaldo (healthchecks.io) | Activa; el correo de aviso no se ha probado |
+| Permisos `DENY` de `synctime_app` | Aplicados en Azure; comprobación en 0 |
+| Contenedor antiguo de respaldos | **Pendiente**, con su propia parada, antes de cargar la clave en Render |
+
+Sin comprobar: restaurar desde la cuenta nueva, un respaldo programado en ella, y `migrar.yml` (copia previa y paso de permisos) hasta la próxima migración. Siguen sin decidir los tres puntos de la sección 3.

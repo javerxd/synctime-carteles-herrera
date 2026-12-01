@@ -146,13 +146,13 @@ Azure se inicia con **OIDC** (credencial federada, sin contraseña guardada) y B
 
 Como el repositorio usa el formato **inmutable** del sujeto OIDC (repositorios creados después del 15-07-2026), la credencial federada de Azure debe llevar `repo:<dueño>@<id>/<repo>@<id>:environment:<entorno>`; el prefijo exacto lo informa `gh api repos/<dueño>/<repo>/actions/oidc/customization/sub`.
 
-**Respaldo programado:** el cron es 07:17 UTC, pero GitHub lo ha lanzado entre las 17:30 y las 19:19 UTC. Si el respaldo se atrasa o se detiene, la regla de ciclo de vida sigue borrando `respaldos/diario/` a los 90 días: conviene revisar cada semana que haya copias recientes. Además, [en un repositorio público GitHub desactiva solo los workflows programados tras 60 días sin actividad](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows): el respaldo dejaría de correr. Se reactiva en Actions → el workflow → *Enable workflow*, o con `gh workflow enable respaldo.yml`.
+**Respaldo programado:** el cron es 07:17 UTC, pero GitHub lo ha lanzado entre las 16:15 y las 20:20 UTC. Si el respaldo se atrasa o se detiene, la regla de ciclo de vida sigue borrando `respaldos/diario/` a los 90 días: conviene revisar cada semana que haya copias recientes. Además, [en un repositorio público GitHub desactiva solo los workflows programados tras 60 días sin actividad](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows): el respaldo dejaría de correr. Se reactiva en Actions → el workflow → *Enable workflow*, o con `gh workflow enable respaldo.yml`.
 
 ### Alarma si faltan respaldos y rutina mensual (decidido el 30-11-2026)
 
 **Alarma (healthchecks.io).** Cuando la copia queda subida y comprobada, `respaldo.yml` visita una dirección secreta. Si pasan 36 horas sin esa visita, healthchecks.io avisa por correo. Cubre cualquier causa: un fallo, un atraso de GitHub o un workflow desactivado. Su plan gratuito (*Hobbyist*) admite 20 comprobaciones; [sus condiciones](https://healthchecks.io/terms/) no restringen el uso comercial, pero permiten cerrar la cuenta sin aviso y no garantizan el servicio.
 
-Se configura una vez, **lo haces tú**:
+**Configurada el 30-11-2026** (comprobación en *Up*; el correo de aviso no se ha probado). Como GitHub lanza el respaldo con horas de atraso variable, ante un aviso mirar primero si la ejecución solo viene atrasada. Se configura una vez, **lo haces tú**:
 
 1. Crear la cuenta en healthchecks.io.
 2. *Add Check*: nombre `respaldo synctime`, **Period 1 day**, **Grace Time 12 hours**; comprobar que la integración de correo esté activa.
@@ -216,7 +216,8 @@ Render gratuito **bloquea los puertos SMTP 25, 465 y 587**. Con `Correo__Modo=Ap
 |---|---|---|
 | Grupo de recursos | `synctime-rg` (East US) | Todo lo de Azure está aquí, salvo las identidades |
 | Servidor y base | `synctime-sql` y `synctime-db` (**Central US**: East US y East US 2 no tenían capacidad) | Oferta gratuita: 100.000 vCore-segundos y 32 GB al mes; al agotarse se **pausa hasta el mes siguiente** |
-| Almacenamiento | `synctimestore2026` (Central US, LRS) | Contenedores privados `archivos` y `respaldos`; borrado lógico 7 días; ciclo de vida de 90 días en `respaldos/diario/` y en `respaldos/premigracion/` (desde el 30-11-2026) |
+| Almacenamiento de archivos | `synctimestore2026` (Central US, LRS) | Contenedor privado `archivos`; borrado lógico 7 días. Su contenedor `respaldos` guarda las copias hasta el 30-11-2026, ya no recibe nuevas y está pendiente de borrar (sección 9) |
+| Almacenamiento de respaldos | `synctimerespaldos2026` (Central US, LRS) | Desde el 30-11-2026. Contenedor privado `respaldos`; sin clave de cuenta ni acceso anónimo; borrado lógico 7 días; ciclo de vida de 90 días en `respaldos/diario/` y en `respaldos/premigracion/` |
 | Identidades | `synctime-gh-migracion` y `synctime-gh-respaldo` (Entra ID) | Sin secretos de cliente; **no** se borran con el grupo de recursos |
 | Rol propio | `synctime-firewall-sql` | Solo reglas de cortafuegos |
 | Presupuesto | `synctime-presupuesto-1usd` | Avisa; **no corta** el gasto |
@@ -225,7 +226,7 @@ Usuarios de la base (viven dentro de ella; sin inicio de sesión en `master`):
 
 | Usuario | Permisos | Quién lo usa |
 |---|---|---|
-| `synctime_app` | `db_datareader`, `db_datawriter`; con los `DENY` de la sección 9 una vez aplicados | La API (16C-3) |
+| `synctime_app` | `db_datareader`, `db_datawriter`, con los `DENY` de la sección 9 (aplicados el 30-11-2026) | La API (16C-3) |
 | `synctime_migracion` | `db_owner` de `synctime-db` | `migrar.yml` |
 | `synctime_respaldo` | `db_datareader`, `VIEW DEFINITION` | `respaldo.yml` |
 
@@ -237,7 +238,7 @@ Usuarios de la base (viven dentro de ella; sin inicio de sesión en `master`):
 
 Probado en `localhost\SQLEXPRESS` con `sqlpackage` (viene con Visual Studio). La base restaurada **siempre** con otro nombre; nunca sobre `LetreriaLosHerreraDB`.
 
-1. Descargar el `.bacpac` desde `synctimestore2026` → `respaldos` → `diario` (o `premigracion`). Lleva todos los datos: no copiarlo dentro del repositorio.
+1. Descargar el `.bacpac` desde `synctimerespaldos2026` → `respaldos` → `diario` (o `premigracion`), con el método de autenticación «cuenta de Microsoft Entra» (la cuenta no admite clave). Las copias hasta el 30-11-2026 siguen en `synctimestore2026` mientras no se borre su contenedor. Lleva todos los datos: no copiarlo dentro del repositorio. **La descarga desde la cuenta nueva no se ha probado.**
 2. Los usuarios de la base viven dentro de ella: en un SQL Server local hay que activar, **solo mientras se restaura**, `contained database authentication` (sin esto falla con `Msg 12824` y deja una base a medias que hay que borrar):
    ```sql
    EXEC sp_configure 'contained database authentication', 1; RECONFIGURE;
@@ -265,13 +266,13 @@ El `.bacpac` no incluye los archivos de los clientes (van aparte, en el contened
 
 ## 9. Pendiente de la 16C-2b y la 16C-3
 
-Rumbo decidido el 30-11-2026 (plan: `docs/plan/fase-16c-2b-plan.md`): base **Azure SQL Basic**, frontend en **Cloudflare Pages**, API en **Render Free** despierta con **cron-job.org** (cada 10 minutos contra `/salud`, salvo de 02:00 a 05:00, hora de Chile, para que ya esté despierto antes de las 05:30). El código de la 16C-2b ya está escrito (informe `docs/plan/informes/fase-16c-2b.md`). Faltan dos cambios en la nube, cada uno con su parada.
+Rumbo decidido el 30-11-2026 (plan: `docs/plan/fase-16c-2b-plan.md`): base **Azure SQL Basic**, frontend en **Cloudflare Pages**, API en **Render Free** despierta con **cron-job.org** (cada 10 minutos contra `/salud`, salvo de 02:00 a 05:00, hora de Chile, para que ya esté despierto antes de las 05:30). El código de la 16C-2b ya está escrito (informe `docs/plan/informes/fase-16c-2b.md`). Los dos cambios en la nube se hicieron el 30-11, cada uno con su parada (evidencia: `docs/evidencias/16c2b-paradas-2026-11-30.md`). **Queda el paso 5: borrar el contenedor antiguo.**
 
-### Cuenta de almacenamiento solo para respaldos (#3, D21) — sin hacer
+### Cuenta de almacenamiento solo para respaldos (#3, D21) — pasos 1 a 4 hechos
 
-Hoy la clave de `synctimestore2026` (que usará la API en Render) alcanza también los respaldos.
+La clave de `synctimestore2026` (que usará la API en Render) alcanzaba también los respaldos. Las copias nuevas ya no; las antiguas siguen a su alcance hasta el paso 5.
 
-1. **Crear** la cuenta (nombre propuesto `synctimerespaldos2026`) en `synctime-rg`, **Central US**, Standard **LRS**, con **acceso anónimo desactivado** y **acceso con clave de cuenta desactivado**; borrado lógico 7 días.
+1. **Crear** la cuenta (`synctimerespaldos2026`) en `synctime-rg`, **Central US**, Standard **LRS**, con **acceso anónimo desactivado** y **acceso con clave de cuenta desactivado**; borrado lógico 7 días.
 2. Contenedor privado `respaldos`. Regla de ciclo de vida: borrar `respaldos/diario/` y `respaldos/premigracion/` a los 90 días.
 3. Permisos, solo en ese contenedor: «Colaborador de datos de Storage Blob» para `synctime-gh-migracion` y `synctime-gh-respaldo`; «Lector de datos de Storage Blob» para ti (para descargar un respaldo; en el portal, método de autenticación «cuenta de Microsoft Entra»).
 4. Cambiar la variable `AZURE_STORAGE_ACCOUNT` en los entornos `azure-sql-produccion` y `azure-respaldo`. Lanzar `respaldo.yml` a mano y comprobar la copia en la cuenta nueva.
@@ -279,7 +280,9 @@ Hoy la clave de `synctimestore2026` (que usará la API en Render) alcanza tambi�
 
 Se deshace (antes del paso 5) devolviendo la variable a `synctimestore2026`. Costo: centavos al mes.
 
-### Permisos recortados para `synctime_app` (#4, D22) — sin aplicar
+### Permisos recortados para `synctime_app` (#4, D22) — aplicados el 30-11-2026
+
+Resultado: 13 filas `DENY`, la comprobación en 0 y el cortafuegos sin reglas. Los pasos quedan para repetirlos tras una restauración o si `migrar.yml` lo pide.
 
 `docs/base-de-datos/permisos-synctime-app.sql`: la aplicación no puede reescribir `__EFMigrationsHistory`, ni borrar la bitácora, ni cambiar nada de ella salvo la IP (la purga de los 90 días). Probado en una base temporal local (`Fase16c2bPermisosTests.cs`).
 
@@ -289,13 +292,13 @@ Se deshace (antes del paso 5) devolviendo la variable a `synctimestore2026`. Cos
 
 Se deshace con `permisos-synctime-app-deshacer.sql`. Una migración que **vuelva a crear** `auditoria` o `__EFMigrationsHistory`, o que agregue una columna a la bitácora, haría perder parte de estos permisos. `migrar.yml` lo comprueba después de cada migración con `permisos-synctime-app-comprobar.sql` (solo lee; lo correcto es **0**; también ve un `ALTER` o una vista sobre esas tablas) y queda en rojo: se vuelve a ejecutar el guion (con la columna nueva agregada, si la hay).
 
-**Aplicarlos antes de la próxima migración:** sin ellos, `migrar.yml` migra y después queda en rojo.
+Sin ellos, `migrar.yml` migra y después queda en rojo. El paso de comprobación del workflow todavía no se ha visto correr contra Azure.
 
 ### Antes de la 16C-3
 
 - **No desplegar la API contra la oferta gratuita:** consulta la base sola (ahora cada 60 s) y la mantendría despierta. Primero, pasar a Basic (`fase-16c-2b-plan.md`, sección 7).
 - Nunca apuntar el cron a `/salud/correo` ni a `/salud/lista` (consultan la base).
-- Hacer los dos cambios de arriba antes de cargar la clave de la cuenta de almacenamiento y la cadena de conexión en Render.
+- Borrar el contenedor antiguo de respaldos (paso 5, con su parada) antes de cargar la clave de la cuenta de almacenamiento en Render.
 - Render dice que su plan Free no es para producción: medir memoria y carga, con plan B.
 
 **16C-3:** parada de Basic y presupuesto, Render desde `render.yaml`, Cloudflare Pages (carpeta raíz `frontend/synctimefront`, salida `dist`, variables de la sección 3), origen de Google, cron-job.org, pruebas de humo, carga de 20 usuarios y Lighthouse, tiempo de despertar, guía completa e inventario de licencias.

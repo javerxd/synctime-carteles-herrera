@@ -561,6 +561,7 @@ Pendientes que quedan para después de la fase 11:
 - **Decidido por el usuario al revisar (30-11):** agregar antes de la 16C-3 el bloque /64 en los límites y la comprobación de permisos en `migrar.yml`; contra la desactivación del respaldo, **alarma en healthchecks.io a las 36 horas y fusionar Dependabot cada mes**; la pausa del cron **vuelve a 02:00 a 05:00** (reemplaza las 06:00 aprobadas antes).
 - **Corrección de una revisión:** la regla contra solicitudes falsas **ya** agrupaba una IPv6 por /64 (`HuellaIp`, fase 7); solo faltaba en los límites de peticiones. Ahora todos usan esa misma función.
 - **La comprobación de permisos mira los permisos efectivos**, no las 13 filas: así detecta también una columna nueva en la bitácora o un permiso dado por otra vía. Hasta aplicar los `DENY` en Azure, una migración terminaría en rojo (después de migrar).
+- **Paradas hechas (30-11):** cuenta solo para respaldos `synctimerespaldos2026` (sin clave de cuenta), alarma en healthchecks.io activa y `DENY` aplicados en `synctime-db` (13 filas, comprobación en 0). Evidencia: `docs/evidencias/16c2b-paradas-2026-11-30.md`. **Queda** borrar el contenedor antiguo de respaldos (otra parada, antes de Render): hasta entonces las copias antiguas siguen al alcance de la clave de `synctimestore2026`.
 - **Límites aceptados o por decidir (revisiones de ECC, ninguno crítico ni alto):**
   1. **IPv6:** corregido (ver arriba).
   2. **Bitácora (baja):** `synctime_app` puede **insertar** filas con la fecha que quiera. El trigger no cubre `INSERT`.
@@ -585,7 +586,7 @@ Quedan construidos y documentados, pero su comprobación no depende del código 
 |---|---|---|
 | RNFP04 | Disponibilidad mensual del 99 % | Depende del hosting que se contrate |
 | RNFE03 | HTTPS con certificado TLS vigente | Depende del hosting y del dominio |
-| RNFP09 | Respaldo diario guardado fuera del servidor principal. **Comprobado en la 16C-2** (programado en verde y restauración probada). Falta ver la rotación a los 30 días | Usuario, revisando el contenedor tras un mes |
+| RNFP09 | Respaldo diario guardado fuera del servidor principal. **Comprobado en la 16C-2** (programado en verde y restauración probada). Desde el 30-11 las copias van a una cuenta solo para respaldos: falta verla en un respaldo programado, restaurar una copia desde ella y ver la rotación a los 30 días | Usuario, revisando el contenedor tras un mes |
 | RNFO14, RNFO15 | `docker compose up` y pipeline de CI/CD en verde. **16A: archivos construidos y validados de forma estática. 16B: pipeline escrito y validado de forma estática; falta su primera ejecución real en GitHub Actions y en un Codespace (pasos en `informes/fase-16b.md`)** | Usuario, en GitHub Codespaces y GitHub Actions (16B) |
 | RNFP01 | Repetir la prueba de carga en el servidor real | Fase 16, con el hosting elegido (`node scripts/carga/carga.mjs` mide una API local; en la nube hay que apuntar a esa API) |
 | RNFP02 | Que un cliente sin capacitación registre una solicitud en 5 minutos | Prueba con una persona real |
