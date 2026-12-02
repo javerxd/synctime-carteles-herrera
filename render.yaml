@@ -24,9 +24,9 @@ services:
     # D2 (16C, costo $0): plan gratuito (512 MB y una fraccion de CPU; se duerme sin trafico). La 16C-3 mide la memoria con la prueba de carga
     # y, si no alcanza, DETIENE el trabajo y pregunta (D16: plan de pago pequeño o Azure Container Apps).
     plan: free
-    # D5: provisional. Debe estar lo mas cerca posible de la region de Azure SQL; se confirma en la 16C ANTES de crear el servicio
-    # (la region no se puede cambiar despues).
-    region: virginia
+    # D28 (16C-3, 2-12-2026; reemplaza a D5): ohio, la region de Render mas cercana a Azure SQL (Central US). Cada pagina hace varias idas y
+    # vueltas a la base, asi que pesa mas esa distancia que la distancia a Chile. La region NO se puede cambiar despues de crear el servicio.
+    region: ohio
     # Comprueba solo que el proceso responde. NO se usa /salud/lista: consultaria la base cada pocos segundos, gastaria la cuota
     # gratuita de Azure SQL y la mantendria despierta para siempre.
     healthCheckPath: /salud

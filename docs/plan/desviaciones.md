@@ -572,6 +572,13 @@ Pendientes que quedan para después de la fase 11:
   5. Un error 520 a 524 de Cloudflare no se reintenta como «despertando»; se verá al medir.
   6. Tras un error de la base, las colas esperan 60 s (antes 5 y 30) en el primer reintento.
 
+## Decisiones y pendientes de la fase 16C-3 (desde el 2-12-2026)
+
+- **Cerrado el último punto de la 16C-2b:** el primer respaldo **programado** en la cuenta nueva corrió en verde el 2-12-2026 a las 01:39 de Chile ([ejecución 46811483120](https://github.com/javerxd/synctime-carteles-herrera/actions/runs/46811483120), sobre `cf06000`): 32.282 bytes en `synctimerespaldos2026`, verificación de datos y aviso a healthchecks.io en verde.
+- **Plan aprobado el 2-12-2026** (`docs/plan/fase-16c-3-plan.md`), con D28 a D31 como se recomendaron.
+- **D28 reemplaza a D5 (región de Render):** `ohio` en vez de `virginia`, la más cercana a Azure SQL (Central US). `validar-contenedores.py` lo exige (`render-region`).
+- **Dominio propio (anunciado por el usuario el 2-12):** `letrerosherrera.cl` se conectará más adelante a Cloudflare Pages y servirá para autenticar el remitente en Brevo (resuelve el riesgo de D8 con `@gmail.com`). No frena las pruebas en `letrerosherrera.pages.dev`; cuando llegue, cambian CORS, `Sitio__UrlPublica` y el origen de Google, cada uno con su parada.
+
 ## Restricciones del equipo de desarrollo
 
 | Tema | Situación | Consecuencia |
