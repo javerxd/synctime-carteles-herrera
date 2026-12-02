@@ -1,10 +1,10 @@
 # Informe de la fase 16C-2b — Ajustes para operar 24/7 y seguridad pendiente
 
-Fecha: 30-11-2026 · Estado: **construida, en revisión** (commits locales en `fase-16c-2b-construccion`, sin subir) · Plan: `docs/plan/fase-16c-2b-plan.md` (D20 a D27, aprobado el 30-11) · **No se creó, cambió ni borró nada en la nube** · No se empezó la 16C-3.
+Fecha: 30-11-2026 · Estado: **APROBADA el 1-12-2026** (fusionada en `main`: PR 7 y PR 8; cierre en el PR de `fase-16c-2b-cierre`) · Plan: `docs/plan/fase-16c-2b-plan.md` (D20 a D27, aprobado el 30-11) · Al construir no se tocó la nube: las paradas y las pruebas en la nube se hicieron después, cada una con tu «sí» (secciones 6 y 7) · No se empezó la 16C-3.
 
-**Actualización del 1-12-2026:** fusionada en `main` (PR 7) y las dos paradas hechas (sección 6). Las secciones 1 a 5 describen el estado al terminar de construir.
+**Actualización del 1-12-2026:** fusionada en `main` (PR 7 y PR 8), las tres paradas hechas y lo que estaba sin comprobar, probado salvo el primer respaldo programado en la cuenta nueva (secciones 6 y 7). Las secciones 1 a 5 describen el estado al terminar de construir.
 
-Requisitos tocados: **RNFE03** (HTTPS y HSTS en el sitio nuevo), **RNFP07** (el límite por IP sigue contando por visitante detrás de Cloudflare), **RNFP09** (respaldos: falta crear la cuenta aparte), **RNFP01** y **RNFP04** (se miden en la 16C-3), **RNFO15** (cambia `migrar.yml`).
+Requisitos tocados: **RNFE03** (HTTPS y HSTS en el sitio nuevo), **RNFP07** (el límite por IP sigue contando por visitante detrás de Cloudflare), **RNFP09** (respaldos: cuenta aparte creada el 30-11 y restauración desde ella probada el 1-12), **RNFP01** y **RNFP04** (se miden en la 16C-3), **RNFO15** (cambia `migrar.yml`).
 
 ## 1. Qué se construyó
 
@@ -88,25 +88,48 @@ gh workflow enable respaldo.yml
 
 **La CI todavía no ha visto estos cambios.** El `migrar.yml` nuevo se prueba de verdad en la próxima migración.
 
-## 6. Después de fusionar: paradas hechas (30-11)
+## 6. Después de fusionar: paradas hechas (30-11 y 1-12)
 
-La CI de `main` quedó en verde (874 unitarias, 829 de integración, 1028 de Vitest). Detalle y cómo se comprobó cada cosa: `docs/evidencias/16c2b-paradas-2026-11-30.md`.
+La CI de `main` quedó en verde (874 unitarias, 829 de integración, 1028 de Vitest). Detalle y cómo se comprobó cada cosa: `docs/evidencias/16c2b-paradas-2026-11-30.md` y `docs/evidencias/16c2b-cierre-2026-12-01.md`.
 
 | Qué | Estado |
 |---|---|
-| Cuenta solo para respaldos (`synctimerespaldos2026`) | Creada y en uso; respaldo a mano en verde |
-| Alarma de respaldo (healthchecks.io) | Activa; el correo de aviso no se ha probado |
+| Cuenta solo para respaldos (`synctimerespaldos2026`) | Creada y en uso desde el 30-11; respaldos a mano en verde |
+| Alarma de respaldo (healthchecks.io) | Activa; correo de aviso probado el 1-12 |
 | Permisos `DENY` de `synctime_app` | Aplicados en Azure; comprobación en 0 |
-| Contenedor antiguo de respaldos | **Pendiente**, con su propia parada, antes de cargar la clave en Render |
+| Contenedor antiguo de respaldos | **Borrado el 1-12** (con su parada, antes de cargar la clave en Render) |
 
-Sin comprobar: restaurar desde la cuenta nueva, un respaldo programado en ella, y `migrar.yml` (copia previa y paso de permisos) hasta la próxima migración.
+Lo que estaba sin comprobar se probó el 1-12 (sección 7), salvo un respaldo **programado** en la cuenta nueva.
 
 ### Decisiones sobre los tres puntos de la sección 3 (1-12)
 
 | Punto | Decisión | Estado |
 |---|---|---|
-| El respaldo no comprueba que traiga datos | Agregar una comprobación simple | `respaldo.yml` exige filas en `__EFMigrationsHistory`, `categorias` y `productos` antes de subir, avisar y rotar. Ensayado con el guion real del paso sobre dos copias exportadas en este equipo: con las filas de las migraciones pasa; sin productos falla. **Sin ejecutar contra Azure** |
-| Protección de `main` | Exigir PR y CI en verde, sin revisor ni `CODEOWNERS` | Sin activar |
+| El respaldo no comprueba que traiga datos | Agregar una comprobación simple | `respaldo.yml` exige filas en `__EFMigrationsHistory`, `categorias` y `productos` antes de subir, avisar y rotar. Ensayado con el guion real del paso sobre dos copias exportadas en este equipo: con las filas de las migraciones pasa; sin productos falla. **Ejecutado contra Azure el 1-12** (ejecución 46591179862): verde |
+| Protección de `main` | Exigir PR y CI en verde, sin revisor ni `CODEOWNERS` | **Activa desde el 1-12.** El ruleset «Proteger main» existía desde el 22-11 con la lista de comprobaciones vacía; ahora exige las 7 comprobaciones de la CI |
 | `INSERT` en la bitácora con fecha antigua | **Aceptado como límite**, sin trigger ni código | Cerrado |
 
 Alcance de la comprobación: esas tablas las llenan las migraciones, así que detecta una base vacía o equivocada, **no** la pérdida de clientes o pedidos. `empleados` se agrega cuando exista el primer administrador. La copia previa de `migrar.yml` no cambió: antes de la primera migración de una base no hay datos que exigir.
+
+## 7. Cierre del 1-12-2026
+
+Lo que estaba «sin comprobar» y cómo salió (evidencia y detalle: `docs/evidencias/16c2b-cierre-2026-12-01.md`):
+
+| Qué | Resultado |
+|---|---|
+| Verificación de datos del respaldo, contra Azure | Verde (ejecución 46591179862, 32.291 bytes) |
+| Correo de la alarma | Llegó al buzón, con unos 6 minutos de demora; plazos repuestos (1 día y 12 horas) |
+| Restaurar desde la cuenta nueva | Bien: 20 migraciones, 36 tablas, `CHECKDB` limpio, usuarios con sus roles, 134 s. **Los 13 `DENY` viajan en el `.bacpac`** (comprobación en 0) |
+| `migrar.yml` nuevo, sin migraciones pendientes | Verde (ejecución 46762029101, 14 pasos): migrador construido en el workflow, copia previa en la cuenta nueva (32.313 bytes), paso de permisos en verde, cortafuegos cerrado |
+| Contenedor antiguo de respaldos | Borrado con tu «sí»: 2 asignaciones de rol, el contenedor y 2 reglas de ciclo de vida. Recuperable 7 días (borrado temporal) |
+| Protección de `main` | Activa (sección 6) |
+
+**Sigue sin comprobarse:**
+
+1. **El primer respaldo programado en la cuenta nueva**, con la verificación de datos. El 1-12 a las 20:04 el de ese día aún no corría. Se mira con `gh run list --workflow=respaldo.yml`; si no aparece en uno o dos días, la alarma de healthchecks.io avisará (a las 36 horas del último aviso).
+2. Restaurar **de vuelta en Azure** (el procedimiento de `docs/despliegue.md` sigue «no probado»).
+3. El borrado por ciclo de vida (90 días) y la rotación (30 días): no hay copias tan antiguas.
+4. Una migración **con cambios** con el `migrar.yml` nuevo.
+5. La verificación de datos solo detecta una base vacía o equivocada, no la pérdida de clientes o pedidos, hasta agregar `empleados` en la 16C-3.
+
+**Visto bueno del usuario (1-12-2026):** la 16C-2b queda aprobada y cerrada, con el primer respaldo programado como único punto abierto, que se anota en cuanto corra. La 16C-3 empieza en una sesión nueva con la parada de Basic (`docs/plan/fase-16c-2b-plan.md`, sección 7) y la lista «Antes de la 16C-3» de `docs/despliegue.md`.
