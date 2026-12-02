@@ -237,6 +237,10 @@ def revisar_render(raiz, resultados):
     # archivos de los clientes van a Azure Blob Storage (D1).
     if str(api.get("plan")) != "free":
         resultados.append("FALLO [render] el plan debe ser free (D2: costo $0); un plan de pago se decide con la medicion de memoria de la 16C-3 (D16)")
+    # Fase 16C-3 (D28): la region mas cercana a Azure SQL (Central US). Cada pagina hace varias idas y vueltas a la base y la region no se
+    # puede cambiar despues de crear el servicio; sin region, Render usa oregon.
+    if api.get("region") != "ohio":
+        resultados.append("FALLO [render-region] region debe ser ohio (D28: la mas cercana a Azure SQL en Central US; no se cambia despues de crear)")
     if api.get("disk"):
         resultados.append("FALLO [render] el plan gratuito no tiene disco persistente: quite disk (los archivos van a Azure Blob Storage)")
     if str(api.get("autoDeployTrigger")) != "off":

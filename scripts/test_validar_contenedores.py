@@ -247,6 +247,16 @@ class ValidadorDeContenedores(unittest.TestCase):
         self.estropear("render.yaml", "      - key: Proxy__Clave", "      - key: Proxy__Clave\n        value: una-clave-escrita-a-mano")
         self.assertDetecta("render-secretos")
 
+    # --- Fase 16C-3 (D28): la region de Render, la mas cercana a la base (Azure SQL en Central US). No se puede cambiar despues de crear ---
+    def test_render_en_virginia(self):
+        self.estropear("render.yaml", "    region: ohio\n", "    region: virginia\n")
+        self.assertDetecta("render-region")
+
+    def test_render_sin_region(self):
+        # Sin region, Render usa la suya por omision (oregon), lejos de la base.
+        self.estropear("render.yaml", "    region: ohio\n", "")
+        self.assertDetecta("render-region")
+
     # --- Fase 16C-2b, parte B: Cloudflare Pages (_headers y la Function que reenvia /api) y nginx ---
     def test_vuelve_a_aparecer_vercel_json(self):
         (self.carpeta / WEB / "vercel.json").write_text("{}", encoding="utf-8")
