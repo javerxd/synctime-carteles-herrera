@@ -217,6 +217,14 @@ describe('inicio del panel: dos columnas', () => {
     expect(screen.queryByLabelText('Indicadores del mes')).not.toBeInTheDocument();
   });
 
+  // 16C-3 (3-12-2026): en la nube el panel lee la base real; la bajada no debe hablar de la base de demostración.
+  it('la bajada no menciona la base de demostración', async () => {
+    entrarComoPersonal('administrador');
+    inicio();
+    expect(await screen.findByText('Resumen del taller.')).toBeInTheDocument();
+    expect(screen.queryByText(/demostración/i)).not.toBeInTheDocument();
+  });
+
   it('el menú general ofrece la tarjeta «Empleados» solo a la gestión', async () => {
     entrarComoPersonal('administrador');
     inicio();
