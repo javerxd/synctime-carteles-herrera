@@ -32,7 +32,7 @@ services:
     healthCheckPath: /salud
     # Un despliegue nuevo NO sale solo: una version nueva puede exigir migraciones que se aplican antes y a mano.
     autoDeployTrigger: "off"
-    maxShutdownDelaySeconds: 60
+    # D32 (16C-3): SIN maxShutdownDelaySeconds. El plan gratuito no lo admite y Render rechaza el Blueprint entero; al apagar espera 30 s.
     # SIN disco (el plan gratuito no lo admite): el disco de Render es efimero y se borra en cada reinicio o despliegue. Los archivos de los
     # clientes (adjuntos privados, imagenes de la vitrina, reportes) viven en Azure Blob Storage (D1): Almacen__Modo = Blob, mas abajo.
     envVars:

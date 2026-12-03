@@ -257,6 +257,11 @@ class ValidadorDeContenedores(unittest.TestCase):
         self.estropear("render.yaml", "    region: ohio\n", "")
         self.assertDetecta("render-region")
 
+    # --- Fase 16C-3 (D32): el plan gratuito de Render rechaza maxShutdownDelaySeconds y no deja crear el Blueprint ---
+    def test_render_gratuito_con_espera_de_apagado(self):
+        self.estropear("render.yaml", '    autoDeployTrigger: "off"\n', '    autoDeployTrigger: "off"\n    maxShutdownDelaySeconds: 60\n')
+        self.assertDetecta("render-apagado")
+
     # --- Fase 16C-2b, parte B: Cloudflare Pages (_headers y la Function que reenvia /api) y nginx ---
     def test_vuelve_a_aparecer_vercel_json(self):
         (self.carpeta / WEB / "vercel.json").write_text("{}", encoding="utf-8")
