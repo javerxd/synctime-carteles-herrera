@@ -37,8 +37,8 @@ env:
   RETENCION_DIAS: "30"
   CONTENEDOR: respaldos
   # Tablas que las propias migraciones llenan: si la copia no trae sus filas, la base esta vacia o no es la de SyncTime. No prueba que
-  # esten los clientes ni los pedidos. Cuando exista el primer administrador (16C-3), agregar «empleados».
-  TABLAS_CON_DATOS: "__EFMigrationsHistory categorias productos"
+  # esten los clientes ni los pedidos. «empleados» desde el 3-12-2026 (16C-3): ya existe el primer administrador.
+  TABLAS_CON_DATOS: "__EFMigrationsHistory categorias productos empleados"
   # Con menos de este numero de respaldos, el borrado no elimina nada (si los respaldos fallaran, no se pierden los ultimos buenos).
   MINIMO_A_CONSERVAR: "7"
 

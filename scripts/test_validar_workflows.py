@@ -418,6 +418,11 @@ class ValidadorDeWorkflows(unittest.TestCase):
         self.cambiar(RESPALDO, r'(TABLAS_CON_DATOS: "[^"\n]*?) productos\b', r"\1")
         self.assertDetecta("respaldo")
 
+    def test_el_respaldo_deja_de_exigir_empleados(self):
+        # 16C-3 (3-12-2026): ya existe el primer administrador; una copia sin empleados no permitiria ingresar al restaurarla.
+        self.cambiar(RESPALDO, r'(TABLAS_CON_DATOS: "[^"\n]*?) empleados\b', r"\1")
+        self.assertDetecta("respaldo")
+
     def test_la_verificacion_que_falla_se_ignora(self):
         self.cambiar(RESPALDO, r"<<'PY'\n", "<<'PY' || true\n")
         self.assertDetecta("respaldo")
