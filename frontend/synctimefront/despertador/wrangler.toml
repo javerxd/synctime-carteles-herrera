@@ -1,0 +1,16 @@
+# Fase 16C-3 (D33): Worker que despierta a la API de Render cada 10 minutos (la pausa de 02:00 a 04:59 de Chile la decide index.js).
+# Se publica a mano desde esta carpeta (npx wrangler deploy) o pegando index.js en el panel de Cloudflare: no hay despliegue automático.
+# Sin variables ni secretos. Sin dirección pública: solo lo dispara el cron. Lo revisa scripts/validar-contenedores.py (regla despertador).
+name = "synctime-despertar"
+main = "index.js"
+# Un poco anterior al día de creación: un wrangler algo viejo rechaza fechas que no conoce. Basta con 2024-11-11 o después (cache: 'no-store').
+compatibility_date = "2026-11-01"
+workers_dev = false
+preview_urls = false
+
+[triggers]
+# En UTC; cada 10 minutos todo el día.
+crons = ["*/10 * * * *"]
+
+[observability]
+enabled = true

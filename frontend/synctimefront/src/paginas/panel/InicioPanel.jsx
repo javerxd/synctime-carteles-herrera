@@ -63,7 +63,7 @@ export default function InicioPanel() {
     <div className={estilos.pagina}>
       <div>
         <h1 className={estilos.titulo}>Hola, {usuario?.nombre}</h1>
-        <p className={estilos.bajada}>Resumen del taller con los datos de la base de demostración.</p>
+        <p className={estilos.bajada}>Resumen del taller.</p>
       </div>
 
       {esGestion && <AvisoCorreosNoEnviados />}

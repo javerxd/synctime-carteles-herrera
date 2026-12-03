@@ -25,11 +25,15 @@ ARCHIVOS = [
     "backend/Proyecto-Carteles-herrera-synctime-main/LetrerosHerreraSYNCTIMEapi/Api/ProxyDelSitio.cs",
     "frontend/synctimefront/nginx/default.conf.template",
     "frontend/synctimefront/nginx/cabeceras-seguridad.conf",
+    "frontend/synctimefront/despertador/wrangler.toml",
+    "frontend/synctimefront/despertador/index.js",
 ]
 API = "backend/Proyecto-Carteles-herrera-synctime-main"
 WEB = "frontend/synctimefront"
 FUNCION = f"{WEB}/functions/api/[[path]].js"
 CABECERAS = f"{WEB}/public/_headers"
+DESPERTADOR = f"{WEB}/despertador/wrangler.toml"
+DESPERTADOR_JS = f"{WEB}/despertador/index.js"
 
 
 def cargar_validador():
@@ -332,6 +336,61 @@ class ValidadorDeContenedores(unittest.TestCase):
         self.estropear(f"{WEB}/nginx/cabeceras-seguridad.conf", 'add_header X-Frame-Options "DENY" always;',
                        'add_header X-Frame-Options "DENY" always;\nadd_header Cross-Origin-Opener-Policy "same-origin" always;')
         self.assertDetecta("coop")
+
+    # --- Fase 16C-3 (D33): el Worker que despierta a Render (cron-job.org no lo despertaba) ---
+    def test_sin_el_despertador(self):
+        (self.carpeta / DESPERTADOR).unlink()
+        self.assertDetecta("despertador")
+
+    def test_despertador_con_otro_intervalo(self):
+        # Cada 20 minutos Render se dormiria entre llamadas (se duerme a los 15).
+        self.estropear(DESPERTADOR, 'crons = ["*/10 * * * *"]', 'crons = ["*/20 * * * *"]')
+        self.assertDetecta("despertador")
+
+    def test_despertador_con_direccion_publica(self):
+        self.estropear(DESPERTADOR, "workers_dev = false", "workers_dev = true")
+        self.assertDetecta("despertador")
+
+    def test_despertador_con_variables(self):
+        self.estropear(DESPERTADOR, "[triggers]", '[vars]\nCLAVE = "algo"\n\n[triggers]')
+        self.assertDetecta("despertador")
+
+    def test_despertador_llama_a_otro_servidor(self):
+        self.estropear(DESPERTADOR_JS, "'https://synctime-api.onrender.com/salud'", "'https://otro.example/salud'")
+        self.assertDetecta("despertador")
+
+    def test_despertador_sin_la_pausa_de_la_madrugada(self):
+        self.estropear(DESPERTADOR_JS, "[2, 3, 4]", "[]")
+        self.assertDetecta("despertador")
+
+    def test_despertador_sin_limite_de_espera(self):
+        self.estropear(DESPERTADOR_JS, "signal: AbortSignal.timeout(ESPERA_MAXIMA_MS),", "")
+        self.assertDetecta("despertador")
+
+    def test_despertador_sigue_las_redirecciones(self):
+        self.estropear(DESPERTADOR_JS, "redirect: 'manual'", "redirect: 'follow'")
+        self.assertDetecta("despertador")
+
+    def test_despertador_guarda_en_cache(self):
+        self.estropear(DESPERTADOR_JS, "cache: 'no-store',", "")
+        self.assertDetecta("despertador")
+
+    def test_despertador_no_avisa_si_salud_falla(self):
+        # Sin el error, un /salud que no responde 200 se veria como una ejecucion buena en Cloudflare.
+        self.estropear(DESPERTADOR_JS, "respuesta.status !== 200", "respuesta.status === 0")
+        self.assertDetecta("despertador")
+
+    def test_despertador_con_triggers_que_no_es_una_tabla(self):
+        self.estropear(DESPERTADOR, "[triggers]", 'triggers = "cada rato"\n\n[otra]')
+        self.assertDetecta("despertador")
+
+    def test_despertador_sin_render_yaml(self):
+        (self.carpeta / "render.yaml").unlink()
+        self.assertDetecta("despertador")
+
+    def test_despertador_con_render_yaml_ilegible(self):
+        self.estropear("render.yaml", "services:", "services: [")
+        self.assertDetecta("despertador")
 
 
 if __name__ == "__main__":

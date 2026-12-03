@@ -11,6 +11,7 @@ Sale con codigo 1 si hay algun FALLO. Las pruebas de este validador son scripts/
 """
 import re
 import sys
+import tomllib
 from pathlib import Path
 
 import yaml
@@ -358,6 +359,51 @@ def revisar_sitio(raiz, resultados):
         resultados.append("FALLO [csp-igual] la politica de contenido debe llevar frame-ancestors 'none' y object-src 'none'")
 
 
+def revisar_despertador(raiz, resultados):
+    """Fase 16C-3 (D33): el Worker que despierta a Render. cron-job.org no lo despertaba (evidencia 16c3, seccion 9)."""
+    config_texto = leer(raiz, f"{WEB}/despertador/wrangler.toml")
+    js = leer(raiz, f"{WEB}/despertador/index.js")
+    if config_texto is None or js is None:
+        resultados.append("FALLO [despertador] faltan despertador/wrangler.toml o despertador/index.js")
+        return
+    try:
+        config = tomllib.loads(config_texto)
+    except tomllib.TOMLDecodeError as error:
+        resultados.append(f"FALLO [despertador] wrangler.toml no se puede leer: {error}")
+        return
+    if config.get("main") != "index.js" or not config.get("name") or not config.get("compatibility_date"):
+        resultados.append("FALLO [despertador] wrangler.toml debe tener name, compatibility_date y main = \"index.js\"")
+    # Render Free se duerme a los 15 minutos sin visitas: cada 10 minutos lo mantiene despierto (la pausa de la madrugada va en el codigo).
+    triggers = config.get("triggers")
+    if not isinstance(triggers, dict) or triggers.get("crons") != ["*/10 * * * *"]:
+        resultados.append("FALLO [despertador] el cron debe ser exactamente [\"*/10 * * * *\"]")
+    if config.get("workers_dev") is not False or config.get("preview_urls") is not False:
+        resultados.append("FALLO [despertador] sin direccion publica: workers_dev = false y preview_urls = false")
+    if "vars" in config:
+        resultados.append("FALLO [despertador] el Worker no lleva variables: la direccion de /salud es publica y va en el codigo")
+
+    codigo = "\n".join(l for l in js.splitlines() if not l.lstrip().startswith("//"))
+    render_texto = leer(raiz, "render.yaml")
+    try:
+        render = yaml.safe_load(render_texto) if render_texto else None
+    except yaml.YAMLError:
+        render = None
+    servicios = render.get("services") if isinstance(render, dict) else None
+    servicio = servicios[0].get("name") if isinstance(servicios, list) and servicios and isinstance(servicios[0], dict) else None
+    if not isinstance(servicio, str) or not servicio:
+        resultados.append("FALLO [despertador] no se pudo leer el nombre del servicio en render.yaml: el Worker debe llamar a su /salud")
+        return
+    for exigido, motivo in ((f"'https://{servicio}.onrender.com/salud'", f"debe llamar a /salud del servicio {servicio} de render.yaml"),
+                            ("'America/Santiago'", "la pausa se decide con la hora de Chile"),
+                            ("HORAS_DE_PAUSA = [2, 3, 4]", "debe conservar la pausa de 02:00 a 04:59"),
+                            ("AbortSignal.timeout(", "debe tener un limite de espera"),
+                            ("redirect: 'manual'", "no debe seguir redirecciones"),
+                            ("cache: 'no-store'", "no debe guardar en cache"),
+                            ("respuesta.status !== 200", "debe lanzar un error si /salud no responde 200 (asi el fallo se ve en Cloudflare)")):
+        if exigido not in codigo:
+            resultados.append(f"FALLO [despertador] index.js {motivo} (no aparece «{exigido}»)")
+
+
 def revisar_secretos(raiz, resultados):
     """Busca secretos evidentes en los archivos nuevos de esta fase."""
     patrones = [
@@ -368,7 +414,8 @@ def revisar_secretos(raiz, resultados):
         (re.compile(r"\b[0-9]{6,}-[a-z0-9]{20,}\.apps\.googleusercontent\.com\b"), "un ID de cliente de Google"),
     ]
     archivos = ["compose.yaml", "render.yaml", ".env.example", f"{API}/Dockerfile", f"{API}/entrada.sh", f"{API}/construir-bundle.sh", f"{WEB}/Dockerfile",
-                f"{WEB}/public/_headers", f"{WEB}/functions/api/[[path]].js", f"{WEB}/nginx/default.conf.template", f"{WEB}/nginx/cabeceras-seguridad.conf"]
+                f"{WEB}/public/_headers", f"{WEB}/functions/api/[[path]].js", f"{WEB}/nginx/default.conf.template", f"{WEB}/nginx/cabeceras-seguridad.conf",
+                f"{WEB}/despertador/wrangler.toml", f"{WEB}/despertador/index.js"]
     for relativo in archivos:
         texto = leer(raiz, relativo)
         if texto is None:
@@ -389,6 +436,7 @@ def validar(raiz):
     revisar_env_y_gitignore(raiz, resultados)
     revisar_render(raiz, resultados)
     revisar_sitio(raiz, resultados)
+    revisar_despertador(raiz, resultados)
     revisar_secretos(raiz, resultados)
     if not resultados:
         resultados.append("OK todas las reglas de contenedores y de nube se cumplen")
