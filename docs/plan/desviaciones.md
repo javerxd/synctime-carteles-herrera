@@ -578,6 +578,7 @@ Pendientes que quedan para después de la fase 11:
 - **Plan aprobado el 2-12-2026** (`docs/plan/fase-16c-3-plan.md`), con D28 a D31 como se recomendaron.
 - **D28 reemplaza a D5 (región de Render):** `ohio` en vez de `virginia`, la más cercana a Azure SQL (Central US). `validar-contenedores.py` lo exige (`render-region`).
 - **Dominio propio (anunciado por el usuario el 2-12):** `letrerosherrera.cl` se conectará más adelante a Cloudflare Pages y servirá para autenticar el remitente en Brevo (resuelve el riesgo de D8 con `@gmail.com`). No frena las pruebas en `letrerosherrera.pages.dev`; cuando llegue, cambian CORS, `Sitio__UrlPublica` y el origen de Google, cada uno con su parada.
+- **D32: sin `maxShutdownDelaySeconds` en `render.yaml` (3-12-2026).** Al conectar el Blueprint, Render lo rechazó entero: «max shutdown delay is not supported for free tier services». Se quita la línea; al apagar, Render espera su valor por omisión (30 s), lo mismo que la API (`HostOptions.ShutdownTimeout` de .NET). `validar-contenedores.py` lo exige (`render-apagado`). El intento fallido no creó ningún servicio.
 
 ## Restricciones del equipo de desarrollo
 
