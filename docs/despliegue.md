@@ -303,6 +303,6 @@ Sin ellos, `migrar.yml` migra y después queda en rojo. El paso de comprobación
 - **Mirar el primer respaldo programado en la cuenta nueva** (`gh run list --workflow=respaldo.yml`): es lo único de la 16C-2b que sigue sin comprobarse. Debe pasar la verificación de datos y avisar a healthchecks.io.
 - Render dice que su plan Free no es para producción: medir memoria y carga, con plan B.
 - **`main` ya está protegido** (ruleset «Proteger main», con las 7 comprobaciones de la CI desde el 1-12-2026): todo cambio entra por PR con la CI en verde, sin segundo revisor ni `CODEOWNERS` (hay un solo desarrollador). Los cambios de la 16C-3 van por rama y PR.
-- **Cuando exista el primer administrador** (ya en la 16C-3), agregar `empleados` a `TABLAS_CON_DATOS` en `respaldo.yml`. Las tablas que se exigen hoy las llenan las migraciones: detectan una base vacía o equivocada, no la pérdida de clientes o pedidos.
+- **Hecho el 3-12-2026:** `empleados` está en `TABLAS_CON_DATOS` de `respaldo.yml` (el primer administrador se creó en la 16C-3), y `validar-workflows.py` lo exige. Las demás tablas que se exigen las llenan las migraciones: detectan una base vacía o equivocada, no la pérdida de clientes o pedidos.
 
 **16C-3:** parada de Basic y presupuesto, Render desde `render.yaml`, Cloudflare Pages (carpeta raíz `frontend/synctimefront`, salida `dist`, variables de la sección 3), origen de Google, cron-job.org, pruebas de humo, carga de 20 usuarios y Lighthouse, tiempo de despertar, guía completa e inventario de licencias.

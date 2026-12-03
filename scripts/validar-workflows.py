@@ -352,9 +352,10 @@ def revisar_respaldo(nombre, texto, workflow, resultados):
     if not any(str(p.get("uses", "")).startswith("azure/login@") for p in pasos_de(trabajo)):
         resultados.append(f"FALLO [respaldo] {nombre}: falta el inicio de sesion en Azure (azure/login)")
     # 1-12-2026: una copia «valida» pero sin filas no sirve. La verificacion exige datos, corre antes de subir y no puede saltarse.
+    # 16C-3 (3-12-2026): con el primer administrador creado se exige tambien «empleados» (sin el, una copia restaurada no deja ingresar).
     exigidas = set(str(entorno.get("TABLAS_CON_DATOS", "")).split())
-    if not {"__EFMigrationsHistory", "categorias", "productos"} <= exigidas:
-        resultados.append(f"FALLO [respaldo] {nombre}: TABLAS_CON_DATOS debe exigir «__EFMigrationsHistory», «categorias» y «productos»")
+    if not {"__EFMigrationsHistory", "categorias", "productos", "empleados"} <= exigidas:
+        resultados.append(f"FALLO [respaldo] {nombre}: TABLAS_CON_DATOS debe exigir «__EFMigrationsHistory», «categorias», «productos» y «empleados»")
     verificar = next((i for i, n in enumerate(nombres) if "Verificar el respaldo" in n), None)
     primera_subida = next((i for i, n in enumerate(nombres) if "Subir el respaldo" in n), None)
     if verificar is None or primera_subida is None or verificar > primera_subida:
