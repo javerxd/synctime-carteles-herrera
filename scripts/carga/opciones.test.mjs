@@ -49,3 +49,60 @@ test('la salida por omision es docs/evidencias/carga-15a.md', () => {
   assert.equal(crearOpciones([]).salida, 'docs/evidencias/carga-15a.md');
   assert.equal(crearOpciones(['--salida', 'otra/ruta.md']).salida, 'otra/ruta.md');
 });
+
+// ── Fase 16C-3 (D31): --remoto mide el sitio publicado con solo lecturas publicas ──
+const SITIO = 'https://letrerosherrera.pages.dev';
+
+test('--remoto: 20 visitantes (nadie con cuenta), pausa de lectura real, 10 minutos e informe propio', () => {
+  const o = crearOpciones(['--remoto', SITIO]);
+  assert.deepEqual(o.remoto, { protocolo: 'https', host: 'letrerosherrera.pages.dev', puerto: 443, origen: SITIO });
+  assert.deepEqual([o.visitantes, o.clientes, o.personal], [20, 0, 0]);
+  assert.deepEqual(o.pensarMs, [30000, 40000]);
+  assert.ok(o.tasaPrevista <= 80, `tasa prevista ${o.tasaPrevista}`);
+  assert.equal(o.duracionS, 600);
+  assert.equal(o.calentamientoS, 30);
+  assert.equal(o.salida, 'docs/evidencias/carga-16c3.md');
+});
+
+test('--remoto respeta lo que se pide dentro de sus topes, en cualquier orden', () => {
+  const o = crearOpciones(['--usuarios', '10', '--pensar', '15000,20000', '--remoto', `${SITIO}/`, '--duracion', '300', '--salida', 'otra.md']);
+  assert.deepEqual([o.visitantes, o.clientes, o.personal], [10, 0, 0]);
+  assert.deepEqual(o.pensarMs, [15000, 20000]);
+  assert.equal(o.duracionS, 300);
+  assert.equal(o.salida, 'otra.md');
+  assert.equal(crearOpciones(['--remoto', 'https://ejemplo.test:8443']).remoto.puerto, 8443);
+});
+
+test('--remoto solo acepta el origen https de un sitio: sin ruta, consulta, usuario ni ancla', () => {
+  for (const malo of ['http://letrerosherrera.pages.dev', `${SITIO}/api`, `${SITIO}/?a=1`, 'https://yo:clave@letrerosherrera.pages.dev', `${SITIO}/#x`, 'letrerosherrera.pages.dev', 'no es una url']) {
+    assert.throws(() => crearOpciones(['--remoto', malo]), /--remoto/, malo);
+  }
+  assert.throws(() => crearOpciones(['--remoto']), /Falta el valor de --remoto/);
+});
+
+test('--remoto no estresa produccion: tope de 20 usuarios, pausa minima de 10 s y 15 minutos', () => {
+  assert.throws(() => crearOpciones(['--remoto', SITIO, '--usuarios', '21']), /20 usuarios/);
+  assert.throws(() => crearOpciones(['--remoto', SITIO, '--usuarios', '2', '--pensar', '5000,8000']), /10 s/);
+  assert.throws(() => crearOpciones(['--remoto', SITIO, '--duracion', '901']), /15 minutos/);
+});
+
+test('--remoto rechaza una mezcla que pasaria el limite de 100 por minuto de la IP compartida', () => {
+  // Cada pantalla de visitante pide unas 2,1 cosas: 20 visitantes con 10 s de pausa serian ~250 por minuto.
+  assert.throws(() => crearOpciones(['--remoto', SITIO, '--pensar', '10000,10000']), /por minuto/);
+  assert.throws(() => crearOpciones(['--remoto', SITIO, '--pensar', '25000,35000']), /por minuto/);
+  const pocos = crearOpciones(['--remoto', SITIO, '--usuarios', '5', '--pensar', '10000,12000']);
+  assert.ok(pocos.tasaPrevista <= 80);
+});
+
+test('--remoto rechaza lo que solo tiene sentido con la base temporal, venga antes o despues', () => {
+  for (const extra of [['--limites', 'reales'], ['--datos-clientes', '10'], ['--datos-solicitudes', '10'], ['--datos-auditoria', '0'], ['--datos-publicaciones', '0'], ['--diagnostico'], ['--conservar']]) {
+    assert.throws(() => crearOpciones(['--remoto', SITIO, ...extra]), new RegExp(extra[0]), extra[0]);
+    assert.throws(() => crearOpciones([...extra, '--remoto', SITIO]), new RegExp(extra[0]), extra[0]);
+  }
+});
+
+test('sin --remoto no cambia nada de la prueba local', () => {
+  const o = crearOpciones([]);
+  assert.equal(o.remoto, null);
+  assert.equal(o.salida, 'docs/evidencias/carga-15a.md');
+});

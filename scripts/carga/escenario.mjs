@@ -4,6 +4,7 @@
 // Cada usuario tiene su PROPIA direccion de origen (127.0.1.N): los limites de tasa de la API cuentan por IP, y veinte usuarios
 // reales no comparten una. Las personas del taller si comparten la suya (127.0.0.2), como en la oficina.
 import http from 'node:http';
+import https from 'node:https';
 import crypto from 'node:crypto';
 import zlib from 'node:zlib';
 import { performance } from 'node:perf_hooks';
@@ -26,6 +27,9 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
 const entre = (rnd, min, max) => min + rnd() * (max - min);
 const elegir = (rnd, lista) => lista[Math.floor(rnd() * lista.length)];
 
+// Con nombre propio, para reconocer la prueba en los registros de Render y de Cloudflare.
+export const AGENTE = 'synctime-carga/1.0';
+
 // ── Una peticion HTTP medida. El tiempo incluye abrir la conexion si hace falta y descargar y descomprimir todo el cuerpo ──
 function enviar(contexto, vu, { metodo, ruta, cabeceras, cuerpo, limiteMs }) {
   return new Promise((resolver) => {
@@ -36,9 +40,11 @@ function enviar(contexto, vu, { metodo, ruta, cabeceras, cuerpo, limiteMs }) {
       terminado = true;
       resolver({ ...resultado, ms: performance.now() - inicio });
     };
-    const peticion = http.request({
-      host: contexto.host, port: contexto.puerto, path: ruta, method: metodo, agent: vu.agente, localAddress: vu.ip, timeout: limiteMs,
-      headers: { 'Accept-Encoding': 'gzip, br', Accept: 'application/json', ...cabeceras },
+    // Fase 16C-3 (D31): con --remoto el destino es el sitio publicado, por https y sin direccion de origen propia (todo sale de una IP).
+    const cliente = contexto.protocolo === 'https' ? https : http;
+    const peticion = cliente.request({
+      host: contexto.host, port: contexto.puerto, path: ruta, method: metodo, agent: vu.agente, ...(vu.ip ? { localAddress: vu.ip } : {}), timeout: limiteMs,
+      headers: { 'Accept-Encoding': 'gzip, br', Accept: 'application/json', 'User-Agent': AGENTE, ...cabeceras },
     }, (respuesta) => {
       const trozos = [];
       respuesta.on('data', (t) => trozos.push(t));
@@ -191,8 +197,9 @@ async function paginaVitrina(c, vu) {
     pedir(c, vu, { ruta: '/api/v1/categorias?activo=true&tamano=100' }),
     pedir(c, vu, { ruta: '/api/v1/catalogo?pagina=1&tamano=100', etiqueta: 'GET /api/v1/catalogo (vitrina completa)' }),
   ]);
-  vu.datos.categorias = lista(categorias.datos).map((x) => x.idCategoria).filter(Boolean);
-  vu.datos.trabajos = lista(primera.datos).map((x) => x.idCatalogo).filter(Boolean);
+  // Solo enteros: el id viaja despues dentro de una ruta.
+  vu.datos.categorias = lista(categorias.datos).map((x) => x.idCategoria).filter((id) => Number.isInteger(id) && id > 0);
+  vu.datos.trabajos = lista(primera.datos).map((x) => x.idCatalogo).filter((id) => Number.isInteger(id) && id > 0);
 }
 
 async function paginaFiltroVitrina(c, vu) {
