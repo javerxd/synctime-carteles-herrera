@@ -46,7 +46,24 @@ Código de salida: `0` si se cumple la meta, `2` si no, `1` si la prueba no pudo
 node --test "scripts/carga/*.test.mjs"
 ```
 
-Cubren el cálculo de percentiles y de la meta, el informe y las opciones (sin red, sin reloj, sin base de datos).
+Cubren el cálculo de percentiles y de la meta, el informe y las opciones (sin red, sin reloj, sin base de datos). Las del modo remoto
+(`remoto.test.mjs`) levantan un servidor local que hace de sitio y comprueban que solo viajan lecturas públicas.
+
+## Contra el sitio publicado (`--remoto`, fase 16C-3, D31)
+
+```powershell
+node scripts/carga/carga.mjs --remoto https://letrerosherrera.pages.dev
+```
+
+Mide lo que vive un visitante real: Cloudflare y su Function, la API en Render y la base en Azure SQL. Como es **producción**, hace mucho menos que la prueba local:
+
+- **Solo visitantes y solo lecturas públicas** (portada, vitrina, filtro, detalle y el formulario de solicitud, que nunca se envía). No ingresa, no crea cuentas ni datos, no construye la API y no usa `sqlcmd`.
+- Antes de medir **despierta a Render** (hasta 90 s, no se cuenta).
+- **Todos los usuarios salen de tu IP**, y la API deja 100 peticiones por minuto por IP. Cada pantalla pide unas 2,1 cosas, así que la pausa entre pantallas por omisión es de lectura real (30 a 40 s): 20 visitantes piden unas 72 por minuto. El guion **rechaza** cualquier mezcla de usuarios y pausa que prevea más de 80 por minuto. Un `429` en este informe probablemente lo causa esa IP compartida, no la carga.
+- Si de las últimas 50 respuestas una de cada cinco es `429`, `5xx` o no llega, **la medición se corta** y el informe lo dice: seguir solo cargaría a producción.
+- Por omisión: 20 visitantes, 30 s de calentamiento y **10 minutos** de medición, con el informe en `docs/evidencias/carga-16c3.md`. Topes: 20 usuarios, pausa mínima de 10 s y 15 minutos. Con `--remoto` no se admiten `--limites`, `--datos-*`, `--diagnostico` ni `--conservar`.
+- El informe deja la **ventana medida en UTC**: con ella se leen la memoria y la CPU de Render y el DTU de la base en el portal de Azure.
+- Las peticiones llevan el `User-Agent` `synctime-carga/1.0`, para reconocerlas en los registros. Se detiene con Ctrl+C y no deja nada.
 
 ## Limitaciones que hay que tener presentes
 

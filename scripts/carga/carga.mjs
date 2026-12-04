@@ -2,6 +2,7 @@
 // Prueba de carga de la API de SyncTime (fase 15A, RNFP01): 20 usuarios simultaneos y la meta del 95 % de las respuestas en 2 s o menos.
 //
 //   node scripts/carga/carga.mjs [opciones]      (ver scripts/carga/README.md)
+//   node scripts/carga/carga.mjs --remoto https://letrerosherrera.pages.dev   (fase 16C-3: el sitio publicado, solo lecturas; ver remoto.mjs)
 //
 // Que hace, de principio a fin y sin tocar la base real ni la demo:
 //   1. Construye la API en Release en una carpeta temporal (no pisa los archivos de una API que tengas encendida).
@@ -30,6 +31,13 @@ if (o.ayuda) {
 
 const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
 const registrar = (...partes) => console.log(`[${new Date().toLocaleTimeString('es-CL')}]`, ...partes);
+
+// Fase 16C-3 (D31): con --remoto se mide el sitio publicado y aqui termina todo. Va antes de crear la carpeta temporal, elegir el nombre de la
+// base y escuchar Ctrl+C: contra produccion no se construye, no se siembra y no hay nada local que limpiar.
+if (o.remoto) {
+  const { cargaRemota } = await import('./remoto.mjs');
+  process.exit(await cargaRemota(o, { registrar }));
+}
 
 const base = nombreDeBaseNueva();
 const carpeta = fs.mkdtempSync(path.join(os.tmpdir(), 'synctime-carga-'));
