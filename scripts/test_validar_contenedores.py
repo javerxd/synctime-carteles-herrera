@@ -137,7 +137,7 @@ class ValidadorDeContenedores(unittest.TestCase):
 
     # --- compose ---
     def test_compose_con_imagen_latest(self):
-        self.estropear("compose.yaml", "mssql/server:2022-CU28-ubuntu-22.04", "mssql/server:latest")
+        self.estropear("compose.yaml", "mssql/server:2022-CU27-GDR2-ubuntu-22.04", "mssql/server:latest")
         self.assertDetecta("imagen-fija")
 
     def test_compose_publica_la_base_de_datos(self):

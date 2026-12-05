@@ -17,7 +17,7 @@ import yaml
 
 API = "backend/Proyecto-Carteles-herrera-synctime-main"
 CARPETA_WORKFLOWS = ".github/workflows"
-SQL_IMAGEN = "mcr.microsoft.com/mssql/server:2022-CU28-ubuntu-22.04"
+SQL_IMAGEN = "mcr.microsoft.com/mssql/server:2022-CU27-GDR2-ubuntu-22.04"
 NOMBRE_SECRETO = re.compile(r"(PASSWORD|SECRET|TOKEN|CLAVE|_KEY$|__KEY$|APIKEY|CONNECTIONSTRING)", re.IGNORECASE)
 
 # Disparadores permitidos por workflow: la migracion JAMAS corre sola y la CI no se programa.

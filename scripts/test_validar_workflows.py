@@ -219,7 +219,7 @@ class ValidadorDeWorkflows(unittest.TestCase):
         self.assertDetecta("ci-contenido")
 
     def test_sql_server_distinto_al_de_compose(self):
-        self.cambiar(CI, r"mssql/server:2022-CU28-ubuntu-22\.04", "mssql/server:2019-latest")
+        self.cambiar(CI, r"mssql/server:2022-CU27-GDR2-ubuntu-22\.04", "mssql/server:2019-latest")
         self.assertDetecta("ci-contenido")
 
     # --- Fase 16C-1: Azurite para el almacen en Blob ---

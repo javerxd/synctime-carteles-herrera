@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { cargaRemota, despertar, medirRemoto, usuariosRemotos } from './remoto.mjs';
+import { cargaRemota, despertar, esperar, medirRemoto, usuariosRemotos } from './remoto.mjs';
 
 // La lista cerrada, escrita aqui a mano (no se importa del guion): si el guion agrega una ruta, esta prueba obliga a mirarla.
 const PUBLICAS = [
@@ -67,6 +67,16 @@ test('contra el sitio solo viajan GET a rutas publicas, sin sesion ni cuerpo, y 
   } finally {
     await sitio.cerrar();
   }
+});
+
+test('esperar termina al cancelar, tambien si la senal ya venia cancelada (no queda colgada)', async () => {
+  const tope = (ms) => new Promise((resolver) => setTimeout(() => resolver('colgada'), ms).unref());
+  const yaCancelada = AbortSignal.abort();
+  assert.equal(await Promise.race([esperar(60_000, yaCancelada).then(() => 'termino'), tope(500)]), 'termino');
+  const control = new AbortController();
+  const espera = esperar(60_000, control.signal).then(() => 'termino');
+  control.abort();
+  assert.equal(await Promise.race([espera, tope(500)]), 'termino');
 });
 
 test('los usuarios remotos son todos visitantes, sin cuenta ni direccion de origen propia', () => {
