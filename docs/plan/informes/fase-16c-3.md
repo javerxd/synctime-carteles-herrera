@@ -1,6 +1,6 @@
 # Informe de la fase 16C-3 — Despliegue en la nube y cierre de la 16C
 
-Fecha: 2 al 5-12-2026 · Estado: **construida y desplegada, esperando tu visto bueno** · Plan: `docs/plan/fase-16c-3-plan.md` (aprobado el 2-12, D28 a D31; D32 y D33 se agregaron en el camino) · Evidencia: `docs/evidencias/16c3-despliegue-2026-12-02.md` y `docs/evidencias/carga-16c3.md` · Cada cambio en la nube se hizo después de tu «sí» a esa acción concreta; los clics del portal y los secretos los hiciste tú. Informe global de la 16C: `fase-16c.md`.
+Fecha: 2 al 5-12-2026 · Estado: **APROBADA por el usuario el 5-12-2026** (cierre fusionado en el PR 18, `852059f`, con la CI en verde) · Plan: `docs/plan/fase-16c-3-plan.md` (aprobado el 2-12, D28 a D31; D32 y D33 se agregaron en el camino) · Evidencia: `docs/evidencias/16c3-despliegue-2026-12-02.md` y `docs/evidencias/carga-16c3.md` · Cada cambio en la nube se hizo después de tu «sí» a esa acción concreta; los clics del portal y los secretos los hiciste tú. Informe global de la 16C: `fase-16c.md`.
 
 **SyncTime está en producción en <https://letrerosherrera.cl>.**
 

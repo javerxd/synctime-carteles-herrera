@@ -1,6 +1,6 @@
 # Plan de la fase 16C-3 — Despliegue y cierre de la 16C
 
-Fecha: 2-12-2026 · Estado: **APROBADO por el usuario el 2-12-2026** (D28 a D31 como se recomiendan; en D29, `letrerosherrera`) · **Construido y desplegado del 2 al 5-12-2026** (PR 10 a 17; D32, D33 y el dominio propio se agregaron en el camino; informe `informes/fase-16c-3.md`, esperando el visto bueno) · Rama `fase-16c-3-despliegue`. Reemplaza al prompt 3 de `fase-16c-prompt.md` (quedó viejo: habla de Vercel) y desarrolla la sección 5 de `fase-16c-2b-plan.md`.
+Fecha: 2-12-2026 · Estado: **APROBADO por el usuario el 2-12-2026** (D28 a D31 como se recomiendan; en D29, `letrerosherrera`) · **Construido y desplegado del 2 al 5-12-2026** (PR 10 a 17; D32, D33 y el dominio propio se agregaron en el camino; informe `informes/fase-16c-3.md`; **16C-3 y 16C APROBADAS el 5-12-2026**) · Rama `fase-16c-3-despliegue`. Reemplaza al prompt 3 de `fase-16c-prompt.md` (quedó viejo: habla de Vercel) y desarrolla la sección 5 de `fase-16c-2b-plan.md`.
 
 Rumbo decidido el 30-11 (no se reabre): Azure SQL **Basic**, sitio en **Cloudflare Pages**, API en **Render Free** despierta con **cron-job.org** (cada 10 minutos contra `/salud`, zona America/Santiago, salvo de 02:00 a 05:00). Unos 5 USD al mes. Los planes B del plan 16C-2b (S0, Render Starter, VPS) solo si la medición lo exige, y preguntando antes.
 
