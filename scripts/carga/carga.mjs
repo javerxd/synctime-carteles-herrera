@@ -2,7 +2,7 @@
 // Prueba de carga de la API de SyncTime (fase 15A, RNFP01): 20 usuarios simultaneos y la meta del 95 % de las respuestas en 2 s o menos.
 //
 //   node scripts/carga/carga.mjs [opciones]      (ver scripts/carga/README.md)
-//   node scripts/carga/carga.mjs --remoto https://letrerosherrera.pages.dev   (fase 16C-3: el sitio publicado, solo lecturas; ver remoto.mjs)
+//   node scripts/carga/carga.mjs --remoto https://letrerosherrera.cl   (fase 16C-3: el sitio publicado, solo lecturas; ver remoto.mjs)
 //
 // Que hace, de principio a fin y sin tocar la base real ni la demo:
 //   1. Construye la API en Release en una carpeta temporal (no pisa los archivos de una API que tengas encendida).

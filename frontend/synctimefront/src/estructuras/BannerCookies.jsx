@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Boton, Casilla, Enlace } from '../componentes/ui';
+import { Boton, Enlace } from '../componentes/ui';
 import { publico } from '../api/publico';
 import {
   alPedirPreferencias, guardarPreferencia, identificadorVisitante, leerPreferencia,
@@ -10,16 +10,16 @@ import estilos from './BannerCookies.module.css';
 const VARIABLE_ALTO = '--altura-banner-cookies';
 
 /**
- * Aviso de cookies (RFS12, RNFP21). No bloquea la página ni roba el foco en la primera visita. Las dos
- * acciones tienen el mismo tamaño y estilo, y la casilla de analítica viene desmarcada: aceptar no es
- * más fácil que rechazar. Hoy no hay analítica que cargar; la elección queda guardada para cuando la haya.
+ * Aviso de cookies (RFS12, RFU33, RNFP21). No bloquea la página ni roba el foco en la primera visita.
+ * Fase 16C-3: dos botones directos, sin casilla, para que cualquiera decida en un clic. Tienen el mismo tamaño
+ * y estilo, y «Solo las necesarias» va primero: rechazar no es más difícil que aceptar. Hoy no hay analítica
+ * que cargar; la elección queda guardada para cuando la haya.
  *
  * Mientras se ve, publica su alto en --altura-banner-cookies: la página reserva ese espacio abajo, para
  * que no tape el final del contenido, el elemento enfocado (WCAG 2.4.11) ni el botón de WhatsApp.
  */
 export function BannerCookies() {
   const [visible, setVisible] = useState(() => leerPreferencia() === null);
-  const [analitica, setAnalitica] = useState(() => leerPreferencia()?.analitica === true);
   const [pedido, setPedido] = useState(false);
   const refBanner = useRef(null);
   const refTitulo = useRef(null);
@@ -27,7 +27,6 @@ export function BannerCookies() {
 
   useEffect(() => alPedirPreferencias(() => {
     volverA.current = document.activeElement;
-    setAnalitica(leerPreferencia()?.analitica === true);
     setPedido(true);
     setVisible(true);
   }), []);
@@ -87,20 +86,14 @@ export function BannerCookies() {
         <div className={estilos.texto}>
           <h2 id="titulo-cookies" ref={refTitulo} tabIndex={-1} className={estilos.titulo}>Cookies y privacidad</h2>
           <p>
-            Solo usamos lo necesario para que el sitio funcione. Hoy no medimos visitas ni usamos rastreadores;
-            si algún día lo hacemos, será solo con tu permiso.{' '}
-            <Enlace como={Link} to="/privacidad#cookies">Más información</Enlace>
+            Usamos cookies esenciales para que el sitio funcione. Si aceptas, también podremos medir visitas de
+            forma anónima en el futuro.{' '}
+            <Enlace como={Link} to="/privacidad#cookies">Más información sobre las cookies</Enlace>.
           </p>
-          <Casilla
-            etiqueta="Permitir analítica anónima de visitas"
-            descripcion="Opcional. Hoy no se activa nada: guardamos tu elección para cuando midamos visitas."
-            checked={analitica}
-            onChange={(e) => setAnalitica(e.target.checked)}
-          />
         </div>
         <div className={estilos.acciones}>
-          <Boton variante="secundario" onClick={() => decidir(false)}>Rechazar opcionales</Boton>
-          <Boton variante="secundario" onClick={() => decidir(analitica)}>Guardar mi elección</Boton>
+          <Boton variante="secundario" onClick={() => decidir(false)}>Solo las necesarias</Boton>
+          <Boton variante="secundario" onClick={() => decidir(true)}>Aceptar todas</Boton>
         </div>
       </div>
     </section>

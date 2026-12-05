@@ -52,7 +52,7 @@ Cubren el cálculo de percentiles y de la meta, el informe y las opciones (sin r
 ## Contra el sitio publicado (`--remoto`, fase 16C-3, D31)
 
 ```powershell
-node scripts/carga/carga.mjs --remoto https://letrerosherrera.pages.dev
+node scripts/carga/carga.mjs --remoto https://letrerosherrera.cl
 ```
 
 Mide lo que vive un visitante real: Cloudflare y su Function, la API en Render y la base en Azure SQL. Como es **producción**, hace mucho menos que la prueba local:

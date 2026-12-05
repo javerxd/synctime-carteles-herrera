@@ -156,9 +156,11 @@ test('el aviso de cookies ofrece dos opciones iguales y no vuelve tras decidir @
   await simularApiPublica(page);
   await page.goto('/');
   const aviso = page.getByRole('region', { name: 'Cookies y privacidad' });
-  await expect(aviso.getByRole('checkbox', { name: /analítica/ })).not.toBeChecked();
-  const rechazar = aviso.getByRole('button', { name: 'Rechazar opcionales' });
-  const guardar = aviso.getByRole('button', { name: 'Guardar mi elección' });
+  // Fase 16C-3: sin casilla; dos botones directos, del mismo tamaño en la pantalla real (no solo la misma clase).
+  await expect(aviso.getByRole('checkbox')).toHaveCount(0);
+  await expect(aviso.getByRole('link', { name: 'Más información sobre las cookies' })).toBeVisible();
+  const rechazar = aviso.getByRole('button', { name: 'Solo las necesarias' });
+  const guardar = aviso.getByRole('button', { name: 'Aceptar todas' });
   const cajaR = await rechazar.boundingBox();
   const cajaG = await guardar.boundingBox();
   expect(Math.abs(cajaR.width - cajaG.width)).toBeLessThan(2);
