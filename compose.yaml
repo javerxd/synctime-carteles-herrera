@@ -57,7 +57,7 @@ x-api-construccion: &api-construccion
 
 services:
   sql:
-    image: mcr.microsoft.com/mssql/server:2022-CU28-ubuntu-22.04
+    image: mcr.microsoft.com/mssql/server:2022-CU27-GDR2-ubuntu-22.04
     # La imagen solo existe para amd64: en equipos Apple Silicon corre emulada.
     platform: linux/amd64
     environment:

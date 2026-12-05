@@ -173,7 +173,7 @@ jobs:
           esperada="$(ls "$API_DIR/LetrerosHerreraSYNCTIMEapi/Migrations" | grep -E '^[0-9]{14}_.*\.cs$' | grep -v '\.Designer\.cs$' | sort | tail -1 | sed 's/\.cs$//')"
           export SQLCMDPASSWORD="$SQL_PASSWORD"
           aplicada="$(docker run --rm --env SQLCMDPASSWORD --entrypoint /opt/mssql-tools18/bin/sqlcmd \
-            mcr.microsoft.com/mssql/server:2022-CU28-ubuntu-22.04 \
+            mcr.microsoft.com/mssql/server:2022-CU27-GDR2-ubuntu-22.04 \
             -S "tcp:${SERVIDOR}.database.windows.net,1433" -d "$BASE" -U "$SQL_USUARIO" -h -1 -W \
             -Q "SET NOCOUNT ON; SELECT TOP 1 MigrationId FROM __EFMigrationsHistory ORDER BY MigrationId DESC")"
           echo "Última migración del código: ${esperada}"
@@ -193,7 +193,7 @@ jobs:
         run: |
           export SQLCMDPASSWORD="$SQL_PASSWORD"
           if ! problemas="$(docker run --rm --env SQLCMDPASSWORD --volume "$PWD/docs/base-de-datos:/guiones:ro" --entrypoint /opt/mssql-tools18/bin/sqlcmd \
-            mcr.microsoft.com/mssql/server:2022-CU28-ubuntu-22.04 \
+            mcr.microsoft.com/mssql/server:2022-CU27-GDR2-ubuntu-22.04 \
             -S "tcp:${SERVIDOR}.database.windows.net,1433" -d "$BASE" -U "$SQL_USUARIO" -b -h -1 -W -i /guiones/permisos-synctime-app-comprobar.sql)"; then
             # sqlcmd escribe el error en su salida: sin esto, el trabajo quedaria en rojo sin explicacion.
             echo "$problemas"

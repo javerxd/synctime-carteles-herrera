@@ -90,7 +90,7 @@ Se fijan por versión (no por resumen); las imágenes base de los Dockerfile las
 |---|---|---|---|
 | `mcr.microsoft.com/dotnet/sdk` y `dotnet/aspnet` (Ubuntu 24.04 «noble») | 10.0.404 y 10.0.15 | MIT (.NET); paquetes de Ubuntu con sus licencias libres | Compilar y ejecutar la API y el migrador (Render usa la imagen `api`) |
 | `node` (Alpine) y `nginxinc/nginx-unprivileged` (Alpine) | 24.22.3 y 1.31.7 | MIT (Node.js) y BSD-2-Clause (nginx) | Compilar el sitio y servirlo en `docker compose` (en la nube lo sirve Cloudflare Pages) |
-| `mcr.microsoft.com/mssql/server` | 2022-CU28 | Licencia de Microsoft, edición **Developer** (`MSSQL_PID: Developer`, gratuita **solo para desarrollo y pruebas**) | Base de `docker compose` y de las pruebas de la CI. **No** se usa en producción: allí la base es Azure SQL, que se paga aparte |
+| `mcr.microsoft.com/mssql/server` | 2022-CU27-GDR2 (Ubuntu 22.04) | Licencia de Microsoft, edición **Developer** (`MSSQL_PID: Developer`, gratuita **solo para desarrollo y pruebas**) | Base de `docker compose` y de las pruebas de la CI. **No** se usa en producción: allí la base es Azure SQL, que se paga aparte |
 | `axllent/mailpit` | 1.34.0 | MIT | Buzón de correo de prueba de `docker compose` |
 | `mcr.microsoft.com/azure-storage/azurite` | 3.38.0 | MIT | Emulador de Blob Storage, solo en la CI |
 | gitleaks | 8.30.1 | MIT | Búsqueda de secretos en la CI (binario con suma SHA-256 verificada) |

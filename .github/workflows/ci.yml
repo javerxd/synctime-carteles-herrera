@@ -124,7 +124,7 @@ jobs:
           docker run --detach --name sql-pruebas \
             --env ACCEPT_EULA=Y --env MSSQL_PID=Developer --env MSSQL_SA_PASSWORD --env MSSQL_MEMORY_LIMIT_MB=2048 --env TZ=UTC \
             --publish 127.0.0.1:1433:1433 \
-            mcr.microsoft.com/mssql/server:2022-CU28-ubuntu-22.04
+            mcr.microsoft.com/mssql/server:2022-CU27-GDR2-ubuntu-22.04
           listo=0
           for intento in $(seq 1 60); do
             if docker exec --env SQLCMDPASSWORD sql-pruebas /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -Q "SELECT 1" -b -o /dev/null 2>/dev/null; then
