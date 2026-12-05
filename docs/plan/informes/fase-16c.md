@@ -1,6 +1,6 @@
 # Informe global de la fase 16C — Despliegue y operación en la nube
 
-Fecha: 22-11 al 5-12-2026 · Estado: **esperando tu visto bueno** (16C-1, 16C-2 y 16C-2b aprobadas; 16C-3 construida y desplegada) · Plan general: `docs/plan/fase-16c-plan.md` (D8 a D17), corregido por `fase-16c-2b-plan.md` (D20 a D27) y `fase-16c-3-plan.md` (D28 a D31, más D32 y D33) · Informes de cada parte: `fase-16c-1.md`, `fase-16c-2.md`, `fase-16c-2b.md` y `fase-16c-3.md`.
+Fecha: 22-11 al 5-12-2026 · Estado: **APROBADA por el usuario el 5-12-2026** (16C-1, 16C-2 y 16C-2b aprobadas antes; la 16C-3 y esta 16C completa, el 5-12, tras fusionar el cierre en el PR 18 con la CI en verde) · Plan general: `docs/plan/fase-16c-plan.md` (D8 a D17), corregido por `fase-16c-2b-plan.md` (D20 a D27) y `fase-16c-3-plan.md` (D28 a D31, más D32 y D33) · Informes de cada parte: `fase-16c-1.md`, `fase-16c-2.md`, `fase-16c-2b.md` y `fase-16c-3.md`.
 
 ## 1. Resultado
 
@@ -25,7 +25,7 @@ El inventario completo (qué existe, costo y cómo se borra cada cosa, en orden)
 | **16C-1** (22-11) | Código para la nube gratuita, sin crear nada: archivos en disco o Azure Blob, correo por HTTPS con Brevo, arranque que tolera la base en pausa y aviso «el sistema está despertando» | 22-11-2026 |
 | **16C-2** (23 al 28-11) | Azure: presupuesto, base, almacenamiento, identidades OIDC, entornos de GitHub, primera migración, respaldo diario y restauración probada | 29-11-2026 |
 | **16C-2b** (30-11 y 1-12) | Cambio de rumbo a 24/7 barato: Cloudflare Pages con la IP real del visitante, cuenta solo para respaldos, `DENY` para la aplicación, alarma de respaldo, `main` protegido | 1-12-2026 |
-| **16C-3** (2 al 5-12) | Despliegue real: Basic, Render, Pages, Google, despertador (Worker), medición, dominio propio con correo autenticado, cierre | **Pendiente (este informe)** |
+| **16C-3** (2 al 5-12) | Despliegue real: Basic, Render, Pages, Google, despertador (Worker), medición, dominio propio con correo autenticado, cierre | 5-12-2026 |
 
 ## 3. Decisiones que cambiaron el camino
 
