@@ -75,9 +75,11 @@ services:
       - key: ForwardedHeaders__LimiteDeSaltos
         value: "1"
       # --- Los carga el usuario en el panel de Render (no son secretos, pero dependen de su cuenta y de la fase 16C) ---
-      - key: Cors__AllowedOrigins__0      # origen del sitio en Cloudflare Pages, sin barra final: https://...pages.dev
+      - key: Cors__AllowedOrigins__0      # origen del sitio en Cloudflare Pages, sin barra final: https://letrerosherrera.pages.dev
         sync: false
-      - key: Sitio__UrlPublica            # direccion del sitio para los enlaces de los correos y el QR
+      - key: Cors__AllowedOrigins__1      # el dominio propio (16C-3, Parada 8), sin barra final: https://letrerosherrera.cl
+        sync: false
+      - key: Sitio__UrlPublica            # direccion del sitio para los enlaces de los correos y el QR: https://letrerosherrera.cl
         sync: false
       - key: Correo__AvisosTaller         # casilla que recibe los avisos del taller
         sync: false

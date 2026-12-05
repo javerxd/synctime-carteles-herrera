@@ -17,7 +17,7 @@
 #   AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID, AZURE_SQL_MIGRACION_USUARIO, AZURE_SQL_MIGRACION_PASSWORD
 # Variables del entorno (no secretas):
 #   AZURE_RESOURCE_GROUP, AZURE_SQL_SERVIDOR (solo el nombre, sin .database.windows.net), AZURE_SQL_BASE, AZURE_STORAGE_ACCOUNT,
-#   SITIO_ORIGEN (https://...pages.dev, para el arranque de la herramienta), SITIO_URL_PUBLICA
+#   SITIO_ORIGEN (el origen del sitio, por ejemplo https://letrerosherrera.cl, para el arranque de la herramienta), SITIO_URL_PUBLICA
 name: Migrar la base de datos (manual, con aprobación)
 
 on:

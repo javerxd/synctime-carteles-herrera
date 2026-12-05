@@ -71,18 +71,30 @@ describe('aviso de cookies', () => {
 
   const mostrar = () => render(<MemoryRouter><BannerCookies /></MemoryRouter>);
 
-  it('aparece sin decisión previa, con la analítica desmarcada y dos acciones del mismo estilo', () => {
+  // Fase 16C-3 (Parada 8): el aviso se simplificó a dos botones directos, sin casilla, con un texto corto que cualquiera entiende.
+  it('aparece sin decisión previa con un texto corto, sin casilla y dos botones directos del mismo estilo', () => {
     mostrar();
-    expect(screen.getByRole('heading', { name: 'Cookies y privacidad' })).toBeInTheDocument();
-    expect(screen.getByRole('checkbox', { name: /analítica/i })).not.toBeChecked();
-    const rechazar = screen.getByRole('button', { name: 'Rechazar opcionales' });
-    const guardar = screen.getByRole('button', { name: 'Guardar mi elección' });
-    expect(rechazar.className).toBe(guardar.className);
+    const aviso = screen.getByRole('region', { name: 'Cookies y privacidad' });
+    expect(aviso).toHaveTextContent(
+      'Usamos cookies esenciales para que el sitio funcione. Si aceptas, también podremos medir visitas de forma anónima en el futuro. Más información sobre las cookies',
+    );
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+    const necesarias = screen.getByRole('button', { name: 'Solo las necesarias' });
+    const todas = screen.getByRole('button', { name: 'Aceptar todas' });
+    expect(necesarias.className).toBe(todas.className);
+    // Rechazar va primero: nunca es la opción escondida.
+    expect(necesarias.compareDocumentPosition(todas) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Rechazar opcionales|Guardar mi elección/ })).not.toBeInTheDocument();
   });
 
-  it('rechazar guarda la decisión, no registra nada en la API y no vuelve a aparecer', async () => {
+  it('el enlace dice a dónde lleva (Lighthouse: texto descriptivo) y abre las cookies de la política de privacidad', () => {
+    mostrar();
+    expect(screen.getByRole('link', { name: 'Más información sobre las cookies' })).toHaveAttribute('href', '/privacidad#cookies');
+  });
+
+  it('«Solo las necesarias» guarda la decisión, no registra nada en la API y no vuelve a aparecer', async () => {
     const { unmount } = mostrar();
-    fireEvent.click(screen.getByRole('button', { name: 'Rechazar opcionales' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Solo las necesarias' }));
     expect(leerPreferencia()).toMatchObject({ analitica: false });
     expect(analiticaPermitida()).toBe(false);
     expect(publico.aceptarCookies).not.toHaveBeenCalled();
@@ -91,19 +103,20 @@ describe('aviso de cookies', () => {
     expect(screen.queryByRole('heading', { name: 'Cookies y privacidad' })).not.toBeInTheDocument();
   });
 
-  it('aceptar la analítica la registra con la versión vigente', async () => {
+  it('«Aceptar todas» acepta en un clic, sin casilla previa, y lo registra con la versión vigente', async () => {
     mostrar();
-    fireEvent.click(screen.getByRole('checkbox', { name: /analítica/i }));
-    fireEvent.click(screen.getByRole('button', { name: 'Guardar mi elección' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Aceptar todas' }));
     expect(analiticaPermitida()).toBe(true);
+    expect(screen.queryByRole('region', { name: 'Cookies y privacidad' })).not.toBeInTheDocument();
     await waitFor(() => expect(publico.aceptarCookies).toHaveBeenCalledWith(expect.any(String), '1.0'));
+    expect(publico.retirarCookies).not.toHaveBeenCalled();
   });
 
-  it('rechazar después de haber aceptado registra el retiro; sin aceptación previa no envía nada', async () => {
+  it('«Solo las necesarias» después de haber aceptado registra el retiro; sin aceptación previa no envía nada', async () => {
     localStorage.setItem('synctime_cookies', JSON.stringify({ analitica: true }));
     mostrar();
     abrirPreferenciasCookies();
-    fireEvent.click(await screen.findByRole('button', { name: 'Rechazar opcionales' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Solo las necesarias' }));
     await waitFor(() => expect(publico.retirarCookies).toHaveBeenCalledWith(expect.any(String)));
     expect(publico.aceptarCookies).not.toHaveBeenCalled();
   });

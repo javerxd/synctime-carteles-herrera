@@ -18,3 +18,12 @@
 
 /index.html
   Cache-Control: no-cache
+
+# Fase 16C-3 (Parada 8): el subdominio de Pages sigue sirviendo el mismo sitio. Fuera de los buscadores, para que indexen
+# solo https://letrerosherrera.cl (lo prueba fase16c3Dominio.test.js). El sitio sigue funcionando igual en las dos direcciones.
+https://letrerosherrera.pages.dev/*
+  X-Robots-Tag: noindex
+
+# Las vistas previas (<hash>.letrerosherrera.pages.dev y <rama>.letrerosherrera.pages.dev), por si Cloudflare dejara de marcarlas solo.
+https://*.letrerosherrera.pages.dev/*
+  X-Robots-Tag: noindex

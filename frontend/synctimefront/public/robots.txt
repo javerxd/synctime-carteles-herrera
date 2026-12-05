@@ -1,0 +1,11 @@
+# Fase 16C-3 (Parada 8): reglas para buscadores de https://letrerosherrera.cl. No esconde nada: el panel y la cuenta exigen sesión.
+# Solo evita que se rastreen páginas sin valor para quien busca un letrero. Lo prueba src/test/fase16c3Dominio.test.js.
+User-agent: *
+Disallow: /panel
+Disallow: /cuenta
+Disallow: /personal
+Disallow: /api/
+Disallow: /avisos/
+Disallow: /baja
+
+Sitemap: https://letrerosherrera.cl/sitemap.xml

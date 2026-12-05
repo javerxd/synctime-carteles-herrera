@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Fase 16C-3 (Parada 8): las páginas públicas del sitio. Lo prueba src/test/fase16c3Dominio.test.js. -->
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url>
+    <loc>https://letrerosherrera.cl/</loc>
+  </url>
+  <url>
+    <loc>https://letrerosherrera.cl/consultas</loc>
+  </url>
+  <url>
+    <loc>https://letrerosherrera.cl/privacidad</loc>
+  </url>
+  <url>
+    <loc>https://letrerosherrera.cl/terminos</loc>
+  </url>
+</urlset>

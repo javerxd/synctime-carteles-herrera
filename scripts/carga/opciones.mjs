@@ -18,7 +18,7 @@ const AYUDA = `Prueba de carga de SyncTime (fase 15A). Uso: node scripts/carga/c
   --conservar             no borra la base temporal ni la carpeta temporal al terminar
   --semilla N             semilla del azar (15)
   --remoto URL            (fase 16C-3, D31) mide el sitio PUBLICADO en vez de una API local, por ejemplo
-                          https://letrerosherrera.pages.dev. Solo visitantes y solo lecturas publicas: no crea cuentas ni datos,
+                          https://letrerosherrera.cl. Solo visitantes y solo lecturas publicas: no crea cuentas ni datos,
                           no construye nada ni usa sqlcmd. Por omision: 20 visitantes, pausa 30000,40000 (~72 peticiones por
                           minuto), 600 s, calentamiento 30 s e informe docs/evidencias/carga-16c3.md. Topes: 20 usuarios, pausa
                           minima de 10 s, 80 peticiones por minuto previstas y 15 minutos.
@@ -44,7 +44,7 @@ function entero(valor, nombre, min, max) {
 
 // Solo el origen https de un sitio: una ruta, una consulta o un usuario en la URL serian un error de tipeo o algo que no se quiere enviar.
 function leerDestino(texto) {
-  const error = () => new Error(`--remoto necesita el origen https del sitio, sin ruta, consulta, usuario ni ancla (por ejemplo https://letrerosherrera.pages.dev); llego «${texto}».`);
+  const error = () => new Error(`--remoto necesita el origen https del sitio, sin ruta, consulta, usuario ni ancla (por ejemplo https://letrerosherrera.cl); llego «${texto}».`);
   let url;
   try {
     url = new URL(texto);

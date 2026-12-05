@@ -1,4 +1,4 @@
-// Prueba de carga contra el sitio PUBLICADO (fase 16C-3, D31): `node scripts/carga/carga.mjs --remoto https://letrerosherrera.pages.dev`.
+// Prueba de carga contra el sitio PUBLICADO (fase 16C-3, D31): `node scripts/carga/carga.mjs --remoto https://letrerosherrera.cl`.
 //
 // Es produccion, asi que hace mucho menos que la prueba local: solo visitantes y solo las lecturas publicas de sus cinco pantallas
 // (portada, vitrina, filtro, detalle y el formulario de solicitud, que nunca se envia). No crea cuentas ni datos, no construye la API
