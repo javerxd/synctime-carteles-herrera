@@ -1,6 +1,6 @@
 # Despliegue de SyncTime
 
-Estado: **fase 16C-1** (el código y los archivos para la nube gratuita, sin crear ningún servicio), sobre los contenedores de la 16A y el pipeline de la 16B. La guía completa de la nube (Azure SQL, Render, Vercel, respaldos, rotación de claves, licencias) se escribe en la **16C-3**, cuando existan los servicios; lo que sigue es lo que ya está construido y lo que cada pieza necesita.
+Estado: **cierre de la fase 16C (5-12-2026)**. SyncTime está en producción en <https://letrerosherrera.cl>: sitio en Cloudflare Pages, API en Render (Free, Ohio) y base Azure SQL Basic (Central US). Las secciones 1 a 9 explican cada pieza tal como se construyó (contenedores de la 16A, pipeline de la 16B, nube de la 16C-1 a la 16C-2b); la **sección 10** es el inventario de todo lo que existe en la nube, su costo y cómo se borra, y la **sección 11**, la operación diaria (dominio, correo, despertador, claves y rutinas). Evidencia del despliegue: `docs/evidencias/16c3-despliegue-2026-12-02.md`.
 
 ## 1. Todo el proyecto en cualquier equipo con Docker (compose)
 
@@ -27,8 +27,8 @@ Los nombres son los de .NET (`__` separa niveles). Los valores **nunca** se escr
 |---|---|---|
 | `ConnectionStrings__DefaultConnection` | Cadena de conexión. En Azure SQL: `Encrypt=True;Connect Timeout=60` (la base gratuita se pausa sola) | sí |
 | `Jwt__Key`, `Jwt__Issuer`, `Jwt__Audience` | Firma de las sesiones | sí |
-| `Cors__AllowedOrigins__0` | Origen del sitio, sin barra final, en minúsculas (`https://….pages.dev`) | sí fuera de desarrollo |
-| `Sitio__UrlPublica` | Dirección del sitio para los enlaces de los correos y el QR | sí fuera de desarrollo |
+| `Cors__AllowedOrigins__0`, `…__1` | Orígenes del sitio, sin barra final, en minúsculas. En producción: `https://letrerosherrera.pages.dev` y `https://letrerosherrera.cl` | `__0` sí fuera de desarrollo |
+| `Sitio__UrlPublica` | Dirección del sitio para los enlaces de los correos y el QR (en producción, `https://letrerosherrera.cl`) | sí fuera de desarrollo |
 | `ForwardedHeaders__Habilitado`, `…__RedesDeConfianza__0`, `…__ProxiesDeConfianza__0`, `…__LimiteDeSaltos` | Qué proxies pueden decir la IP y el protocolo reales (ver 3) | sí detrás de un proxy |
 | `BaseDeDatos__ReintentosMaximos` (5), `…__RetardoMaximoSegundos` (30) | Reintentos ante fallos transitorios de Azure SQL; `0` los apaga | no |
 | `BaseDeDatos__ArranqueMinutosMaximos` (30), `…__ArranqueEsperaInicialSegundos` (5), `…__ArranqueEsperaMaximaSegundos` (60) | Cuánto insiste, y con qué espera, el arranque en segundo plano mientras la base despierta (ver 7) | no |
@@ -38,7 +38,7 @@ Los nombres son los de .NET (`__` separa niveles). Los valores **nunca** se escr
 | `Correo__Modo` | `Smtp` (compose, desarrollo), `Api` (la nube: HTTPS) o `Bandeja` (solo desarrollo) | no |
 | `Correo__Api__Clave` | Clave de la API de Brevo (**secreto**) | sí con `Api` |
 | `Correo__Api__Proveedor` (`Brevo`), `…__Url` (`https://api.brevo.com/v3/smtp/email`), `…__UrlLogo`, `…__TiempoEsperaSegundos` (20) | Proveedor, dirección (solo https), logotipo y plazo de cada envío | no |
-| `Correo__*`, `Google__ClientId`, `RostroFacial__ClaveCifrado`, `Bootstrap__Admin__*` | Como hasta ahora (README del backend) | según el caso |
+| `Correo__*`, `Google__ClientId`, `RostroFacial__ClaveCifrado`, `Bootstrap__Admin__*` | Como hasta ahora (README del backend). En producción el remitente es `Correo__Remitente__Direccion` = `avisos@letrerosherrera.cl`. `Bootstrap__Admin__*` solo para crear el primer administrador: en Render se quitaron el 3-12-2026, una vez creado | según el caso |
 | `PORT` | Puerto de escucha (Render lo entrega solo; por omisión 8080) | no |
 
 Fuera de desarrollo, la API **no arranca** si falta `Cors__AllowedOrigins__0`, `Sitio__UrlPublica` o `Almacen__Modo`, si están mal escritos, o si `Almacen__Modo=Blob` no trae su cadena de conexión: es preferible a un sitio que parece funcionar y falla en el navegador (o que guarda los adjuntos de los clientes en un disco que se pierde).
@@ -68,10 +68,10 @@ $b = New-Object byte[] 36; [Security.Cryptography.RandomNumberGenerator]::Create
 
 Si la Function no tiene `API_ORIGEN` o `PROXY_CLAVE`, responde 503 con el código `proxy_sin_configurar` (falla a la vista, no en silencio). Del lado de la API, el registro de Render avisa al arrancar si falta `Proxy__Clave` y, como mucho cada 10 minutos, si llega una clave que no coincide. **Rotar la clave:** cambiarla en Render y en Cloudflare y volver a desplegar ambos; entre uno y otro, todos los visitantes comparten el límite de intentos.
 
-- **Pendiente de la 16C-3 (medir, no suponer):** entrar por el sitio y comprobar en Auditoría que la IP guardada es la del visitante; luego llamar directo a Render con una cabecera `X-SyncTime-IP-Visitante` inventada y sin clave, y comprobar que **no** se guarda. Los valores `ForwardedHeaders` de `render.yaml` siguen provisionales.
+- **Medido en la 16C-3 (3-12-2026, evidencia sección 12):** por el sitio, Auditoría guarda la IP del visitante; directo a Render, una `X-SyncTime-IP-Visitante` inventada se ignora (con clave equivocada queda el aviso en el registro; sin clave, en silencio). No hizo falta cambiar `ForwardedHeaders` en `render.yaml`.
 - El plan gratuito de Cloudflare permite 100.000 solicitudes de Functions al día; solo `/api` las usa.
 
-**Al crear el proyecto de Cloudflare Pages (16C-3):**
+**Proyecto de Cloudflare Pages `letrerosherrera` (creado el 3-12-2026 con estos ajustes; evidencia sección 6):**
 
 | Ajuste | Valor | Por qué |
 |---|---|---|
@@ -83,8 +83,8 @@ Si la Function no tiene `API_ORIGEN` o `PROXY_CLAVE`, responde 503 con el códig
 | Fecha de compatibilidad | la del día en que se crea | Con una anterior a 11-11-2024, `cache: 'no-store'` falla y todo `/api` respondería 502 (fecha sin confirmar en la documentación) |
 | «Fail open / closed», si aparece | **Fail closed** | Agotada la cuota diaria, en «open» `/api` devolvería la página principal con estado 200 (no pude confirmarlo en la documentación) |
 
-**Comprobar en la 16C-3:** `curl -I https://<sitio>/assets/no-existe.js` debe responder 404 y **no** traer `max-age=31536000`. Si lo trae, un archivo que faltó durante un despliegue quedaría roto un año en ese navegador y hay que cambiar `_headers`.
-- `public/_headers` pone las cabeceras de seguridad del sitio (no se aplica a `/api`, que las pone la API) y `public/assets/404.html` evita que un archivo de `/assets/` que ya no existe se entregue como la página principal. **No** agregar un `404.html` en la raíz: se perderían las rutas de la aplicación.
+**Comprobado el 3-12-2026:** `curl -I https://<sitio>/assets/no-existe.js` responde 404 con `Cache-Control: no-store` (no `max-age=31536000`). Si algún día trae `max-age=31536000`, un archivo que faltó durante un despliegue quedaría roto un año en ese navegador y hay que cambiar `_headers`.
+- `public/_headers` pone las cabeceras de seguridad del sitio y `X-Robots-Tag: noindex` solo en `letrerosherrera.pages.dev` (para que los buscadores indexen solo el dominio propio) (no se aplica a `/api`, que las pone la API) y `public/assets/404.html` evita que un archivo de `/assets/` que ya no existe se entregue como la página principal. **No** agregar un `404.html` en la raíz: se perderían las rutas de la aplicación.
 
 ## 4. Migraciones
 
@@ -205,34 +205,34 @@ Render gratuito **bloquea los puertos SMTP 25, 465 y 587**. Con `Correo__Modo=Ap
 
 ### Base en pausa y servicio dormido (H13, H14, D10)
 
-- Azure SQL gratuita se **pausa sola** (y, al agotar la cuota, hasta el mes siguiente: D10). Render gratuito **se duerme tras ~15 minutos sin tráfico y despertar tarda cerca de un minuto**, y mientras duerme no corren la cola de correo, las exportaciones ni las purgas. **Límite documentado de RNFP04** (99 % de disponibilidad): no se cumple con un servicio que duerme; D9 propone un monitor externo gratuito (se crea en la 16C-3, con permiso) que lo despierte cada 5 a 10 minutos y que **no** despierta la base (`/salud` no la consulta).
+- Azure SQL gratuita se **pausa sola** (y, al agotar la cuota, hasta el mes siguiente: D10). Render gratuito **se duerme tras ~15 minutos sin tráfico y despertar tarda cerca de un minuto**, y mientras duerme no corren la cola de correo, las exportaciones ni las purgas. **Límite documentado de RNFP04** (99 % de disponibilidad): no se garantiza con un servicio que duerme. Desde el 3-12-2026 lo despierta cada 10 minutos el Worker `synctime-despertar` de Cloudflare (D33, sección 11), salvo de 02:00 a 04:59 de Chile; `/salud` **no** consulta la base.
 - **Arranque tolerante.** Antes, la API se conectaba a la base al arrancar y con la base dormida no levantaba. Ahora, fuera de desarrollo, la revisión de migraciones pendientes, la lectura de los destinatarios de los avisos y la creación del primer administrador corren **en segundo plano**: el puerto se abre de inmediato, `/salud` responde y `/salud/lista` (que sí consulta la base) la despierta. Los pasos reintentan con espera creciente (5, 10, 20, 40 y 60 s) hasta `BaseDeDatos__ArranqueMinutosMaximos` (30); si no despierta, lo registra (solo el tipo del error) y la API **sigue en pie**. Una configuración inválida (por ejemplo la clave del primer administrador) sigue impidiendo arrancar, porque no necesita la base para saberlo.
 - **Sitio.** Si el sitio recibe un 502, 503 o 504 **sin el formato de error de la API** (lo que responden la Function de Cloudflare o Render dormido), repite las **lecturas** solo (3, 4, 5, 6, 8 y 10 s…, unos 66 s en total) y muestra «El sistema está despertando» (región viva para lectores de pantalla). Los **envíos** (POST, PUT, PATCH, DELETE) no se repiten solos: no se sabe si el servidor alcanzó a procesarlos y podrían duplicarse. Un error de la API con su código (por ejemplo `google_no_disponible`) no se confunde con un servidor dormido.
-- **Pendiente de medir en la 16C-3**: el tiempo real del despertar (Render dormido + base en pausa) y si 512 MB de memoria alcanzan (D16).
+- **Medido en la 16C-3:** despertar desde cero en **36 s** (el sitio espera unos 66 s, así que el visitante ve «El sistema está despertando» y luego los datos); con 20 visitantes, la memoria llegó a **166 de 512 MB** y la CPU al 32 % del plan gratuito (evidencia secciones 8 y 14). La base Basic no se pausa.
 
-## 8. Azure (fase 16C-2): qué existe, cuánto gasta y cómo se borra
+## 8. Azure (fase 16C-2, al día con la 16C-3)
 
 | Recurso | Nombre | Notas |
 |---|---|---|
 | Grupo de recursos | `synctime-rg` (East US) | Todo lo de Azure está aquí, salvo las identidades |
-| Servidor y base | `synctime-sql` y `synctime-db` (**Central US**: East US y East US 2 no tenían capacidad) | Oferta gratuita: 100.000 vCore-segundos y 32 GB al mes; al agotarse se **pausa hasta el mes siguiente** |
+| Servidor y base | `synctime-sql` y `synctime-db` (**Central US**: East US y East US 2 no tenían capacidad) | **Basic** (5 DTU, 2 GB, ≈ 4,90 USD al mes) desde el 2-12-2026; antes, oferta gratuita. No se pausa. Cortafuegos: dos reglas para las IP de salida de Render en Ohio (`render-ohio-1` y `-2`) |
 | Almacenamiento de archivos | `synctimestore2026` (Central US, LRS) | Contenedor privado `archivos`; borrado lógico 7 días. Su contenedor `respaldos` (copias hasta el 30-11-2026) se **borró el 1-12-2026** (sección 9); ya no guarda respaldos ni reglas de ciclo de vida |
 | Almacenamiento de respaldos | `synctimerespaldos2026` (Central US, LRS) | Desde el 30-11-2026. Contenedor privado `respaldos`; sin clave de cuenta ni acceso anónimo; borrado lógico 7 días; ciclo de vida de 90 días en `respaldos/diario/` y en `respaldos/premigracion/` |
 | Identidades | `synctime-gh-migracion` y `synctime-gh-respaldo` (Entra ID) | Sin secretos de cliente; **no** se borran con el grupo de recursos |
 | Rol propio | `synctime-firewall-sql` | Solo reglas de cortafuegos |
-| Presupuesto | `synctime-presupuesto-1usd` | Avisa; **no corta** el gasto |
+| Presupuesto | `synctime-presupuesto-mensual` (7 USD; avisos al 80 % y 100 % reales y al 100 % previsto) | Avisa; **no corta** el gasto. Reemplazó a `synctime-presupuesto-1usd` el 2-12-2026 |
 
 Usuarios de la base (viven dentro de ella; sin inicio de sesión en `master`):
 
 | Usuario | Permisos | Quién lo usa |
 |---|---|---|
-| `synctime_app` | `db_datareader`, `db_datawriter`, con los `DENY` de la sección 9 (aplicados el 30-11-2026) | La API (16C-3) |
+| `synctime_app` | `db_datareader`, `db_datawriter`, con los `DENY` de la sección 9 (aplicados el 30-11-2026) | La API en Render |
 | `synctime_migracion` | `db_owner` de `synctime-db` | `migrar.yml` |
 | `synctime_respaldo` | `db_datareader`, `VIEW DEFINITION` | `respaldo.yml` |
 
-- **Cortafuegos:** sin reglas fijas. Los workflows abren una para su propia IP y la cierran siempre. Para entrar a mano: agregar tu IP, trabajar y **borrarla** al terminar.
-- **Mientras siga en la oferta gratuita:** [la documentación dice que se pausa tras 15 minutos sin actividad](https://learn.microsoft.com/en-us/azure/azure-sql/database/free-offer-faq) (se observó eso, aunque el recurso muestre 60) y la cuota se mira en Métricas → *Free amount remaining*; cada despertar aislado gasta unos 750 vCore-segundos (medido). **Decidido el 30-11-2026:** pasar a **Basic** de pago; no hacerlo antes de la parada de `docs/plan/fase-16c-2b-plan.md` (sección 7). Esa base no puede volver a la oferta gratuita.
-- **Borrar todo:** eliminar `synctime-rg` (antes, descargar los respaldos), borrar las dos aplicaciones en Entra ID y los entornos de GitHub.
+- **Cortafuegos:** solo las dos reglas de Render (sus bloques /24 de Ohio son compartidos con otros clientes de Render: la protección es la clave de `synctime_app`, TLS y los `DENY`). Los workflows abren una regla para su propia IP y la cierran siempre. Para entrar a mano: agregar tu IP, trabajar y **borrarla** al terminar. Si Render cambia sus IP de salida (*Connect → Outbound*), hay que actualizar las dos reglas.
+- **Historia (oferta gratuita, hasta el 2-12-2026):** [la documentación dice que se pausa tras 15 minutos sin actividad](https://learn.microsoft.com/en-us/azure/azure-sql/database/free-offer-faq) (se observó eso, aunque el recurso muestre 60) y la cuota se mira en Métricas → *Free amount remaining*; cada despertar aislado gasta unos 750 vCore-segundos (medido). **Decidido el 30-11-2026:** pasar a **Basic** de pago; no hacerlo antes de la parada de `docs/plan/fase-16c-2b-plan.md` (sección 7). Esa base no puede volver a la oferta gratuita.
+- **Borrar todo:** ver la sección 10 (inventario completo, en orden).
 
 ### Restaurar un respaldo (probado el 28-11-2026 y el 1-12-2026, esta vez con una copia de la cuenta nueva)
 
@@ -259,15 +259,15 @@ Probado en `localhost\SQLEXPRESS` con `sqlpackage` (viene con Visual Studio). La
 1. **Apagar la purga antes de que la API toque una base restaurada o vacía:** `Privacidad__PurgaActiva=false`. A los 5 minutos de arrancar, la purga **borra del almacenamiento los adjuntos de más de 24 horas que no tengan registro en la base**: con una copia antigua se perderían los subidos después (solo quedaría el borrado lógico de 7 días). Conciliar archivos y base antes de volver a encenderla (apagada, tampoco se aplican los plazos de conservación de datos personales).
 2. Suspender la API.
 3. Probar primero la restauración a un momento reciente que ofrece Azure (botón «Restaurar» de la base).
-4. Si hay que usar el `.bacpac`: crear antes una base **nueva y vacía con la oferta gratuita** e importar en ella (si la crea `sqlpackage`, podría quedar con un nivel que cobra). Nunca sobre la base en uso.
+4. Si hay que usar el `.bacpac`: crear antes una base **nueva y vacía** en el nivel elegido (Basic, como la actual) e importar en ella (si la crea `sqlpackage`, podría quedar con un nivel más caro). Nunca sobre la base en uso.
 5. Poner claves nuevas a los tres usuarios (`ALTER USER [synctime_app] WITH PASSWORD = '…';`, la exportación no las lleva) y apuntar a la base nueva la variable `AZURE_SQL_BASE` y la cadena de conexión de la API.
 6. Comprobar los permisos recortados de `synctime_app` (la consulta del final de `docs/base-de-datos/permisos-synctime-app.sql` debe dar 13 filas; `permisos-synctime-app-comprobar.sql` debe dar 0). Viajan en el `.bacpac`, pero se comprueba igual; si faltan, volver a ejecutar el guion.
 
-El `.bacpac` no incluye los archivos de los clientes (van aparte, en el contenedor `archivos`). Con la cuota gratuita agotada tampoco se hacen respaldos hasta el mes siguiente.
+El `.bacpac` no incluye los archivos de los clientes (van aparte, en el contenedor `archivos`, con borrado lógico de 7 días).
 
-## 9. Pendiente de la 16C-2b y la 16C-3
+## 9. Lo hecho en la 16C-2b (historia)
 
-Rumbo decidido el 30-11-2026 (plan: `docs/plan/fase-16c-2b-plan.md`): base **Azure SQL Basic**, frontend en **Cloudflare Pages**, API en **Render Free** despierta con **cron-job.org** (cada 10 minutos contra `/salud`, salvo de 02:00 a 05:00, hora de Chile, para que ya esté despierto antes de las 05:30). El código de la 16C-2b ya está escrito (informe `docs/plan/informes/fase-16c-2b.md`). Los dos cambios en la nube se hicieron el 30-11, cada uno con su parada (evidencia: `docs/evidencias/16c2b-paradas-2026-11-30.md`). El 1-12-2026 se hizo también el borrado del contenedor antiguo (paso 5) y se probaron la restauración, la alarma y `migrar.yml` (evidencia: `docs/evidencias/16c2b-cierre-2026-12-01.md`).
+Rumbo decidido el 30-11-2026 (plan: `docs/plan/fase-16c-2b-plan.md`): base **Azure SQL Basic**, frontend en **Cloudflare Pages**, API en **Render Free** despierta cada 10 minutos contra `/salud`, salvo de 02:00 a 05:00, hora de Chile (el plan decía cron-job.org; en la 16C-3 se cambió por un Worker de Cloudflare, D33). El código de la 16C-2b ya está escrito (informe `docs/plan/informes/fase-16c-2b.md`). Los dos cambios en la nube se hicieron el 30-11, cada uno con su parada (evidencia: `docs/evidencias/16c2b-paradas-2026-11-30.md`). El 1-12-2026 se hizo también el borrado del contenedor antiguo (paso 5) y se probaron la restauración, la alarma y `migrar.yml` (evidencia: `docs/evidencias/16c2b-cierre-2026-12-01.md`).
 
 ### Cuenta de almacenamiento solo para respaldos (#3, D21) — hecho (pasos 1 a 4 el 30-11, paso 5 el 1-12)
 
@@ -295,14 +295,112 @@ Se deshace con `permisos-synctime-app-deshacer.sql`. Una migración que **vuelva
 
 Sin ellos, `migrar.yml` migra y después queda en rojo. El paso de comprobación se vio correr contra Azure el 1-12-2026 (ejecución 46762029101, sin migraciones pendientes): en verde, con los `DENY` puestos. Falta verlo tras una migración con cambios.
 
-### Antes de la 16C-3
+### Antes de la 16C-3 (todo cumplido)
 
-- **No desplegar la API contra la oferta gratuita:** consulta la base sola (ahora cada 60 s) y la mantendría despierta. Primero, pasar a Basic (`fase-16c-2b-plan.md`, sección 7).
-- Nunca apuntar el cron a `/salud/correo` ni a `/salud/lista` (consultan la base).
-- ~~Borrar el contenedor antiguo de respaldos~~ (hecho el 1-12-2026): la clave de `synctimestore2026` que se cargue en Render ya no alcanza ningún respaldo (salvo restaurar el contenedor durante los 7 días del borrado temporal, hasta el 8-12-2026).
-- **Mirar el primer respaldo programado en la cuenta nueva** (`gh run list --workflow=respaldo.yml`): es lo único de la 16C-2b que sigue sin comprobarse. Debe pasar la verificación de datos y avisar a healthchecks.io.
-- Render dice que su plan Free no es para producción: medir memoria y carga, con plan B.
-- **`main` ya está protegido** (ruleset «Proteger main», con las 7 comprobaciones de la CI desde el 1-12-2026): todo cambio entra por PR con la CI en verde, sin segundo revisor ni `CODEOWNERS` (hay un solo desarrollador). Los cambios de la 16C-3 van por rama y PR.
-- **Hecho el 3-12-2026:** `empleados` está en `TABLAS_CON_DATOS` de `respaldo.yml` (el primer administrador se creó en la 16C-3), y `validar-workflows.py` lo exige. Las demás tablas que se exigen las llenan las migraciones: detectan una base vacía o equivocada, no la pérdida de clientes o pedidos.
+La lista que se dejó el 1-12-2026 quedó así: la API se desplegó recién con la base en Basic (2-12); el despertador apunta solo a `/salud`; la clave de `synctimestore2026` se cargó en Render cuando el contenedor antiguo ya estaba borrado; el primer respaldo programado en la cuenta nueva corrió en verde el 2-12; memoria y carga de Render medidas (sección 7) y sin necesidad de plan B; `main` protegido con las 7 comprobaciones; `empleados` en `TABLAS_CON_DATOS` desde el 3-12.
 
-**16C-3:** parada de Basic y presupuesto, Render desde `render.yaml`, Cloudflare Pages (carpeta raíz `frontend/synctimefront`, salida `dist`, variables de la sección 3), origen de Google, cron-job.org, pruebas de humo, carga de 20 usuarios y Lighthouse, tiempo de despertar, guía completa e inventario de licencias.
+## 10. Inventario de la nube: qué existe, cuánto cuesta y cómo se borra (5-12-2026)
+
+Todo lo que existe fuera de este equipo. Los nombres son los reales; los identificadores, correos, IP y la dirección de healthchecks.io **no** se escriben aquí (el repositorio es público). Cada borrado es una acción en la nube: se hace con una parada y el «sí» del usuario, y antes se descarga lo que haya que conservar.
+
+**Costo mensual: unos 5 USD** (la base Basic), más el dominio, que se paga una vez al año en NIC Chile. Todo lo demás está en planes gratuitos.
+
+### Azure (suscripción del usuario)
+
+| Qué | Nombre | Costo al mes | Cómo se borra |
+|---|---|---|---|
+| Grupo de recursos | `synctime-rg` (East US) | — | Borrarlo borra **todo** lo de esta tabla menos las identidades, el rol y el presupuesto. Antes: descargar el último `.bacpac` |
+| Servidor SQL | `synctime-sql` (Central US), con las reglas de cortafuegos `render-ohio-1` y `render-ohio-2` | — | Con el grupo, o *Eliminar* en el servidor (borra también la base) |
+| Base de datos | `synctime-db`, **Basic** 5 DTU, 2 GB; usuarios `synctime_app`, `synctime_migracion`, `synctime_respaldo` | **≈ 4,90 USD** | *Eliminar* en la base, después de un respaldo descargado. No vuelve a la oferta gratuita |
+| Archivos de los clientes | Cuenta `synctimestore2026` (LRS), contenedor privado `archivos` (más `$logs`) | centavos | *Eliminar* la cuenta, después de descargar `archivos` si se necesitan |
+| Respaldos | Cuenta `synctimerespaldos2026` (LRS), contenedor `respaldos` (`diario/` y `premigracion/`, ciclo de vida 90 días; el workflow además rota a los 30 días, nunca menos de 7 copias) | centavos | *Eliminar* la cuenta, después de descargar las copias que se quieran guardar |
+| Identidades de GitHub | Aplicaciones `synctime-gh-migracion` y `synctime-gh-respaldo` en Entra ID, con credenciales federadas y sus roles | $0 | Entra ID → *Registros de aplicaciones* → *Eliminar*. **No** se borran con el grupo |
+| Rol propio | `synctime-firewall-sql` | $0 | Suscripción → *Control de acceso* → *Roles* → eliminar (después de quitar sus asignaciones) |
+| Presupuesto | `synctime-presupuesto-mensual` (7 USD, solo avisa) | $0 | *Cost Management* → *Presupuestos* → eliminar. Conviene borrarlo **al final**, cuando ya no quede nada que cobre |
+
+### Render
+
+| Qué | Nombre | Costo | Cómo se borra |
+|---|---|---|---|
+| Servicio web | `synctime-api` (Docker, **Free**, Ohio, despliegue automático apagado: se despliega a mano con *Manual Deploy*) | $0 | *Settings* → *Delete Web Service* |
+| Blueprint | `synctime` (lee `render.yaml`) | $0 | *Blueprints* → borrar, después del servicio |
+| Variables y secretos | Las de `render.yaml`: las fijas y 13 `sync: false` con su valor (las 6 `Bootstrap__Admin__*`, dos de `render.yaml` y cuatro agregadas a mano, se quitaron el 3-12-2026) | — | Se van con el servicio |
+| Acceso a GitHub | La aplicación de Render en el repositorio (y el entorno `main - synctime-api` que crea en GitHub) | $0 | GitHub → *Settings* → *Applications*; el entorno, en *Settings* → *Environments* |
+
+### Cloudflare (cuenta del usuario)
+
+| Qué | Nombre | Costo | Cómo se borra |
+|---|---|---|---|
+| Proyecto Pages | `letrerosherrera` (`main` en producción, sin vistas previas de ramas), con la Function `/api`, sus variables (`API_ORIGEN`, `PROXY_CLAVE` secreta, `VITE_GOOGLE_CLIENT_ID`, `VITE_URL_PORTAL`…) y el dominio propio `letrerosherrera.cl` | $0 | Primero quitar el dominio propio; luego *Settings* → *Delete project* |
+| Worker | `synctime-despertar` (cron cada 10 minutos, sin dirección pública, sin variables) | $0 | *Workers & Pages* → el Worker → *Settings* → *Delete*. Sin él, Render se duerme a los 15 minutos sin visitas |
+| Zona DNS | `letrerosherrera.cl` (plan Free): raíz hacia Pages y `www` (con proxy); MX de Email Routing; un SPF; DKIM de Brevo (`brevo1` y `brevo2._domainkey`) y de Cloudflare; DMARC `p=none` | $0 | *Remove site* en la zona. **Antes**, apuntar los servidores de nombres en NIC Chile a otro lado, o el dominio deja de resolver |
+| Reglas de la zona | Redirección `www` → raíz (301); *Always Use HTTPS*; regla de configuración «sin script de analisis» (RUM apagado) | $0 | *Rules* → borrar cada una (se van con la zona) |
+| Email Routing | `avisos@letrerosherrera.cl` → casilla del taller (dirección de destino verificada) | $0 | *Email* → *Email Routing* → desactivar y borrar la regla y el destino |
+| Acceso a GitHub | La aplicación de Cloudflare Workers and Pages en el repositorio | $0 | GitHub → *Settings* → *Applications* |
+
+### Correo, Google y alarma
+
+| Qué | Dónde | Costo | Cómo se borra |
+|---|---|---|---|
+| Cuenta de Brevo, dominio `letrerosherrera.cl` autenticado, remitente «Letreros Herrera» `avisos@letrerosherrera.cl` y la clave de la API (guardada solo en Render) | Brevo (plan gratuito, 300 correos al día) | $0 | Revocar la clave en *SMTP & API*; borrar remitente y dominio; cerrar la cuenta desde su perfil |
+| Proyecto de Google Cloud de SyncTime: cliente OAuth web (orígenes `localhost`, `letrerosherrera.pages.dev` y `letrerosherrera.cl`), app **publicada** el 5-12-2026, marca sin verificar, logotipo subido | Google Cloud (*Google Auth Platform*) | $0 | Borrar el cliente OAuth (el ingreso con Google deja de funcionar; la contraseña sigue) o cerrar el proyecto |
+| Comprobación «respaldo synctime» (1 día + 12 horas de gracia) | healthchecks.io (plan gratuito) | $0 | Borrar la comprobación y el secreto `HEALTHCHECKS_URL` de GitHub; cerrar la cuenta |
+| Cuenta de cron-job.org, **vacía** (el job se borró el 3-12-2026, D33) | cron-job.org | $0 | Cerrarla desde su perfil cuando se quiera |
+| Dominio `letrerosherrera.cl` | NIC Chile (a nombre del usuario) | pago anual | Dejar de renovarlo. **Renovarlo a tiempo**: si vence, se caen el sitio y el correo |
+
+### GitHub (repositorio público `synctime-carteles-herrera`)
+
+| Qué | Costo | Cómo se borra |
+|---|---|---|
+| Entornos `azure-sql-produccion` (con aprobación obligatoria) y `azure-respaldo`, con sus secretos y variables (sección 6; `SITIO_ORIGEN` y `SITIO_URL_PUBLICA` = `https://letrerosherrera.cl` desde el 5-12-2026) | $0 | *Settings* → *Environments* → borrar cada uno |
+| Ruleset «Proteger main» (PR y las 7 comprobaciones) | $0 | *Settings* → *Rules* |
+| Workflows `ci.yml`, `migrar.yml` y `respaldo.yml`; Dependabot mensual | $0 en un repositorio público | Desactivar en *Actions* o borrar los archivos por PR |
+| Imágenes `ghcr.io/<usuario>/synctime-{api,migrador,web}`, publicadas por la CI en cada cambio de `main` (Render **no** las usa: construye desde el `Dockerfile`) | $0 si son públicas; si son privadas, cuentan en el espacio gratuito de Packages | *Packages* → cada paquete → *Delete*. Conviene borrar las versiones viejas de vez en cuando |
+
+**Orden para apagar todo sin dejar cobros:** respaldo descargado → Worker → proyecto Pages → servicio y Blueprint de Render → `synctime-rg` → identidades, rol y entornos de GitHub → Brevo, Google, healthchecks.io y cron-job.org → zona de Cloudflare (después de mover los servidores de nombres) → presupuesto → dominio (no renovar).
+
+## 11. Operación
+
+### Dominio y correo (16C-3, Parada 8)
+
+- `letrerosherrera.cl` está delegado a Cloudflare (`jule` y `miles.ns.cloudflare.com`, sin DNSSEC). El certificado lo emite y renueva Cloudflare solo. `www` y `http` llegan con un solo 301 a `https://letrerosherrera.cl`, con la misma ruta.
+- `letrerosherrera.pages.dev` sigue funcionando (está en CORS), pero con `noindex`: los buscadores solo ven el dominio propio. `robots.txt` y `sitemap.xml` están en `frontend/synctimefront/public/` (los prueba `fase16c3Dominio.test.js`).
+- Los correos de la aplicación salen por Brevo desde `avisos@letrerosherrera.cl`, con SPF, DKIM y DMARC en *pass*. Lo que se escribe a esa dirección llega a la casilla del taller por Email Routing. **Hay un solo registro SPF**: si se agrega otro servicio de correo, se suma un `include:` a ese mismo registro (dos SPF anulan los dos).
+- DMARC está en `p=none` (solo observa; los informes van a Brevo). Cuando haya unas semanas de informes sin fallas, pasar a `p=quarantine` (cambio en la zona, con parada).
+
+### Despertador de Render (D33)
+
+El Worker `synctime-despertar` (`frontend/synctimefront/despertador/`) pide `GET /salud` a Render cada 10 minutos, salvo de 02:00 a 04:59 de Chile (lo calcula con `America/Santiago`, así el cambio de horario no lo mueve). Espera hasta 90 s, no sigue redirecciones y falla a la vista si no recibe 200 (*Observability* del Worker). No se despliega solo: tras cambiar `index.js` o `wrangler.toml`, desde esa carpeta `npx wrangler deploy` (el primer disparo después de desplegar puede saltarse). cron-job.org no sirve para esto: con Render dormido no lo despertaba (sección 9 de la evidencia).
+
+### Desplegar una versión nueva
+
+1. Rama, PR y fusión con las 7 comprobaciones en verde.
+2. **Sitio:** Cloudflare Pages construye y publica `main` solo.
+3. **API:** Render tiene el despliegue automático apagado: *Manual Deploy* → *Deploy latest commit* y mirar que llegue a *Live* y que `/salud` responda 200.
+4. **Si el cambio trae migraciones:** antes del despliegue de la API, `migrar.yml` (sección 6), con la API suspendida y lejos de la hora del respaldo.
+
+### Claves: dónde viven y cómo se rotan
+
+Ninguna está en el repositorio. Rotar es una acción en la nube (con parada); después de cambiar una variable en Render, guardar con *Save and deploy*.
+
+| Clave | Dónde | Qué pasa al rotarla |
+|---|---|---|
+| `Jwt__Key` | Render | Se cierran todas las sesiones abiertas: todos vuelven a ingresar |
+| `Proxy__Clave` y `PROXY_CLAVE` | Render y Cloudflare Pages (la misma) | Sección 3. Entre un cambio y el otro, la API no cree la IP del visitante (todos comparten el límite de intentos) |
+| `RostroFacial__ClaveCifrado` | Render | Las muestras faciales guardadas están cifradas con ella: con una clave nueva quedan ilegibles y el dueño y el administrador deben **volver a registrar su rostro**. Rotar solo si se filtró |
+| `Correo__Api__Clave` | Render (se crea en Brevo) | Crear la nueva en Brevo, cambiarla en Render, desplegar y revocar la vieja. Mientras tanto los correos esperan en la cola y se reintentan |
+| Clave de `synctime_app` (dentro de `ConnectionStrings__DefaultConnection`) | Render | `ALTER USER [synctime_app] WITH PASSWORD = '…';` en la base y cambiar la cadena en Render enseguida: entre uno y otro la API no llega a la base |
+| `Almacen__Blob__CadenaDeConexion` | Render | Regenerar la clave secundaria de `synctimestore2026`, poner esa cadena en Render, desplegar, y recién entonces regenerar la primaria |
+| `AZURE_SQL_MIGRACION_PASSWORD`, `AZURE_SQL_RESPALDO_PASSWORD` | Entornos de GitHub | `ALTER USER` en la base y cambiar el secreto en el entorno; probar con un respaldo a mano |
+| `HEALTHCHECKS_URL` | Entorno `azure-respaldo` | Cambiar la dirección en healthchecks.io y el secreto; la alarma avisa si queda mal |
+| `Google__ClientId`, `VITE_GOOGLE_CLIENT_ID` | Render y Cloudflare Pages | No son secretos; solo cambian si se crea otro cliente OAuth |
+
+### Rutinas
+
+| Cuándo | Qué |
+|---|---|
+| Cada mes | Fusionar los PR de Dependabot con la CI en verde (también evita que GitHub desactive el respaldo programado). Mirar el gasto en Azure (el presupuesto avisa al 80 %) |
+| Cada semana | `gh run list --workflow=respaldo.yml --limit 7`: un respaldo por día, en verde. La alarma de healthchecks.io avisa sola a las 36 horas sin respaldo |
+| Ante un aviso de la alarma | Ver si la ejecución solo viene atrasada; si el workflow quedó desactivado, `gh workflow enable respaldo.yml` |
+| Cada año | Renovar `letrerosherrera.cl` en NIC Chile |
+| Si Render cambia sus IP de salida | Actualizar las reglas `render-ohio-1` y `-2` del cortafuegos de `synctime-sql` (sin ellas la API no llega a la base: `/salud/lista` deja de dar `ok`) |

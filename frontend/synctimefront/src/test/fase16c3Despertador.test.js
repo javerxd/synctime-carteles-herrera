@@ -77,8 +77,9 @@ describe('la pausa de 02:00 a 04:59 en Chile', () => {
   it('el cambio de septiembre tampoco: el domingo del cambio la pausa empieza a las 02:00 de la nueva hora', async () => {
     await ejecutar('2026-09-06T04:50:00Z') // ya UTC-3: 01:50 en Chile
     expect(fetchSimulado).toHaveBeenCalledTimes(1)
+    fetchSimulado.mockClear() // cada ejecución se comprueba sola (la cuenta no se arrastra de una a otra)
     await ejecutar('2026-09-06T05:00:00Z') // 02:00 en Chile
-    expect(fetchSimulado).toHaveBeenCalledTimes(1)
+    expect(fetchSimulado).not.toHaveBeenCalled()
   })
 })
 

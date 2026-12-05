@@ -30,7 +30,9 @@ export function motivoDeCorte(muestras) {
 }
 
 // Esperas que se pueden cancelar: un temporizador colgado no debe mantener vivo el proceso al terminar.
-function esperar(ms, señal) {
+// Exportada para su prueba. Una señal que ya viene cancelada termina enseguida: el evento 'abort' no se repite y la espera quedaría colgada.
+export function esperar(ms, señal) {
+  if (señal?.aborted) return Promise.resolve();
   return new Promise((resolver) => {
     const t = setTimeout(resolver, ms);
     señal?.addEventListener('abort', () => { clearTimeout(t); resolver(); }, { once: true });
