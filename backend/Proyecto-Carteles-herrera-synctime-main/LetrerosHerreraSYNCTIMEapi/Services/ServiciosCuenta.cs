@@ -165,8 +165,8 @@ public sealed class ServicioCodigosCuenta(
     TimeProvider reloj,
     ILogger<ServicioCodigosCuenta> logger)
 {
-    public const string TipoCliente = "cliente";
-    public const string TipoPersonal = "personal";
+    public const string TipoCliente = Negocio.Ingreso.ReglasIngreso.TipoCliente;
+    public const string TipoPersonal = Negocio.Ingreso.ReglasIngreso.TipoPersonal;
     public const int MinutosRecuperacion = 15;
     public const int MaxIntentosRecuperacion = 5;
     public static readonly TimeSpan VigenciaVerificacion = TimeSpan.FromHours(24);
@@ -176,7 +176,7 @@ public sealed class ServicioCodigosCuenta(
 
     public const string MensajeCodigoInvalido = "El código no es válido o ya venció. Pide uno nuevo.";
 
-    public static string NormalizarCorreo(string? correo) => (correo ?? "").Trim().ToLowerInvariant();
+    public static string NormalizarCorreo(string? correo) => Negocio.Ingreso.ReglasIngreso.NormalizarCorreo(correo);
 
     // Envia el enlace para confirmar el correo actual del cliente. Reemplaza los enlaces anteriores. Nunca
     // lanza: la cuenta ya quedo guardada y el cliente puede pedir el enlace de nuevo desde su cuenta.

@@ -11,11 +11,12 @@ public class ArquitecturaTests
 {
     // Archivos de Endpoints/ que todavia consultan la base directamente, sin pasar por un servicio de
     // negocio y un repositorio. Vienen de antes del plan y se migran en la fase que rehace cada modulo.
-    // Esta lista solo puede achicarse: al terminar la fase 17 debe estar vacia.
-    private static readonly string[] EndpointsPendientesDeMigrar =
-    [
-        "AuthApi.cs"           // fase 6 (RostroApi.cs y Reautenticacion.cs salieron de la lista en la fase 10)
-    ];
+    // Esta lista solo podia achicarse y quedo vacia en la fase 17, cuando AuthApi.cs paso a ServicioIngreso.
+    // No se vuelve a llenar: un endpoint nuevo usa un servicio de negocio.
+    private static readonly string[] EndpointsPendientesDeMigrar = [];
+
+    [Fact]
+    public void NoQuedanModulosSinMigrar() => Assert.Empty(EndpointsPendientesDeMigrar);
 
     private static readonly string Proyecto = UbicarProyecto();
 

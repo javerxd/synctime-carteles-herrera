@@ -179,6 +179,10 @@ def revisar_ci(nombre, texto, workflow, raiz, resultados):
             resultados.append(f"FALLO [publicar] {nombre}: «publicar» necesita una condicion «if» (solo main, etiquetas v* o ejecucion manual)")
         elif re.search(r"always\(\)|failure\(\)|cancelled\(\)", condicion.group(0)):
             resultados.append(f"FALLO [publicar] {nombre}: la condicion de «publicar» usa always()/failure()/cancelled(): publicaria aunque algo fallara")
+        elif "workflow_dispatch" in condicion.group(0) and not re.search(
+                r"workflow_dispatch'\s*&&\s*github\.ref\s*==\s*'refs/heads/main'", condicion.group(0)):
+            # Fase 17 (revision de seguridad, L4): a mano solo se publica desde main; desde otra rama subiria imagenes sin revisar.
+            resultados.append(f"FALLO [publicar] {nombre}: la ejecucion manual de «publicar» debe exigir github.ref == 'refs/heads/main'")
     for id_trabajo, trabajo in trabajos.items():
         if id_trabajo == "publicar":
             continue

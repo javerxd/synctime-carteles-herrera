@@ -14,11 +14,12 @@ public class AuthService
         _configuration = configuration;
     }
 
-    public const string MensajePasswordInvalida = "La contraseña debe tener entre 8 y 72 caracteres.";
+    public const string MensajePasswordInvalida = "La contraseña debe tener entre 8 y 72 caracteres (cada letra con tilde o ñ cuenta como dos).";
 
-    // BCrypt solo considera los primeros 72 bytes.
+    // BCrypt solo considera los primeros 72 bytes: el maximo se cuenta en bytes UTF-8 (fase 17, revision de seguridad L5). Si se
+    // contaran letras, lo que pasa de 72 bytes se ignoraria sin aviso y dos contraseñas con el mismo comienzo abririan la cuenta.
     public static bool EsPasswordValida(string? password) =>
-        password is { Length: >= 8 and <= 72 };
+        password is { Length: >= 8 } && Encoding.UTF8.GetByteCount(password) <= 72;
 
     public string HashPassword(string password) =>
         BCrypt.Net.BCrypt.HashPassword(password);

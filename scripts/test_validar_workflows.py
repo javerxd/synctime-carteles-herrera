@@ -134,6 +134,11 @@ class ValidadorDeWorkflows(unittest.TestCase):
         self.cambiar(CI, r"(  publicar:\n.*?    if: )>-\n", r"\1always() && >-\n")
         self.assertDetecta("publicar")
 
+    # Fase 17 (revision de seguridad, L4): la ejecucion manual solo publica desde main, no desde cualquier rama.
+    def test_publicar_a_mano_desde_cualquier_rama(self):
+        self.cambiar(CI, r"github\.event_name == 'workflow_dispatch' && github\.ref == 'refs/heads/main' && ", "github.event_name == 'workflow_dispatch' && ")
+        self.assertDetecta("publicar")
+
     def test_otro_job_publica_imagenes(self):
         self.cambiar(CI, r"(  frontend:\n.*?    steps:\n)", r"\1      - run: docker push ghcr.io/x/y:z\n")
         self.assertDetecta("publicar")

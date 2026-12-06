@@ -1,11 +1,11 @@
 using LetrerosHerreraSYNCTIMEapi.Api;
 using System.Security.Claims;
 using LetrerosHerreraSYNCTIMEapi.Models;
+using LetrerosHerreraSYNCTIMEapi.Negocio.Ingreso;
 using LetrerosHerreraSYNCTIMEapi.Security;
 using LetrerosHerreraSYNCTIMEapi.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
-using Microsoft.EntityFrameworkCore;
 
 namespace LetrerosHerreraSYNCTIMEapi.Endpoints;
 
@@ -18,31 +18,23 @@ public static class AuthApi
 
     private static readonly TimeSpan TiempoMinimoRecuperacion = TimeSpan.FromMilliseconds(400);
 
-    // Largos razonables de un correo y de una contraseña. Lo que los supera se rechaza sin consultar nada.
-    private const int LargoMaximoCuenta = 254;
-    private const int LargoMaximoPassword = 200;
-
     public static void MapAuthApi(this WebApplication app)
     {
         var group = app.MapGroup("/api/v1/auth").WithTags("Autenticacion");
 
         // ── Ingreso del personal ──
-        group.MapPost("/login", async (LoginRequest req, HttpContext contexto, LetrerosHerreradbContext db, AuthService auth,
+        group.MapPost("/login", async (LoginRequest req, HttpContext contexto, ServicioIngreso ingreso, AuthService auth,
             ServicioSesiones sesiones, LimitadorPorCuenta limite, CancellationToken ct) =>
         {
-            if (string.IsNullOrWhiteSpace(req.Email) || string.IsNullOrWhiteSpace(req.Password))
-                return ErrorApi.Invalido("Escribe tu correo y tu contraseña.");
-            if (req.Email.Length > LargoMaximoCuenta || req.Password.Length > LargoMaximoPassword)
-                return ErrorApi.Invalido("El correo o la contraseña superan el largo permitido.");
+            if (ReglasIngreso.RevisarCredenciales(req.Email, req.Password) is { } mensaje)
+                return ErrorApi.Invalido(mensaje);
             // Se revisa antes de mirar la base, y cuentan los fallos exista o no la cuenta: el limite no revela nada.
-            var cuenta = $"empleado:{ServicioCodigosCuenta.NormalizarCorreo(req.Email)}";
+            var cuenta = ReglasIngreso.ClavePersonal(req.Email);
             if (limite.EstaBloqueada(cuenta))
                 return ErrorApi.DemasiadosIntentos();
 
-            var correo = req.Email.Trim();
-            var empleado = await db.Empleados.FirstOrDefaultAsync(e => e.Email == correo && e.Activo, ct);
-            // Sin cuenta tambien se calcula un hash: la demora no revela que correos tienen cuenta.
-            if (!auth.VerificarOFingir(req.Password, empleado?.PasswordHash) || empleado is null)
+            var empleado = await ingreso.EmpleadoConCredencialesAsync(req.Email, req.Password, ct);
+            if (empleado is null)
             {
                 limite.RegistrarFallo(cuenta);
                 return Results.Unauthorized();
@@ -56,20 +48,17 @@ public static class AuthApi
         .WithMetadata(new RequestSizeLimitAttribute(TamanoMaximoLogin));
 
         // ── Ingreso del cliente: con su correo (RFS03) ──
-        group.MapPost("/login-cliente", async (ClienteLoginRequest req, HttpContext contexto, LetrerosHerreradbContext db, AuthService auth,
+        group.MapPost("/login-cliente", async (ClienteLoginRequest req, HttpContext contexto, ServicioIngreso ingreso, AuthService auth,
             ServicioSesiones sesiones, LimitadorPorCuenta limite, CancellationToken ct) =>
         {
-            if (string.IsNullOrWhiteSpace(req.Correo) || string.IsNullOrWhiteSpace(req.Password))
-                return ErrorApi.Invalido("Escribe tu correo y tu contraseña.");
-            if (req.Correo.Length > LargoMaximoCuenta || req.Password.Length > LargoMaximoPassword)
-                return ErrorApi.Invalido("El correo o la contraseña superan el largo permitido.");
-            var correo = ServicioCodigosCuenta.NormalizarCorreo(req.Correo);
-            var cuenta = $"cliente:{correo}";
+            if (ReglasIngreso.RevisarCredenciales(req.Correo, req.Password) is { } mensaje)
+                return ErrorApi.Invalido(mensaje);
+            var cuenta = ReglasIngreso.ClaveCliente(req.Correo);
             if (limite.EstaBloqueada(cuenta))
                 return ErrorApi.DemasiadosIntentos();
 
-            var cliente = await db.Clientes.FirstOrDefaultAsync(c => c.Email == correo && c.Activo, ct);
-            if (!auth.VerificarOFingir(req.Password, cliente?.PasswordHash) || cliente is null)
+            var cliente = await ingreso.ClienteConCredencialesAsync(req.Correo, req.Password, ct);
+            if (cliente is null)
             {
                 limite.RegistrarFallo(cuenta);
                 return Results.Unauthorized();
@@ -104,7 +93,7 @@ public static class AuthApi
         .WithMetadata(new RequestSizeLimitAttribute(16 * 1024));
 
         // ── Renovacion silenciosa (RNFP08) ──
-        group.MapPost("/renovar", async (HttpContext contexto, ServicioSesiones sesiones, LetrerosHerreradbContext db, AuthService auth, CancellationToken ct) =>
+        group.MapPost("/renovar", async (HttpContext contexto, ServicioSesiones sesiones, ServicioIngreso ingreso, AuthService auth, CancellationToken ct) =>
         {
             if (!CookiesSesion.CsrfValido(contexto))
                 return ErrorApi.Invalido("Falta la verificación de origen de la sesión (cabecera X-CSRF-Token). Vuelve a ingresar.");
@@ -114,10 +103,10 @@ public static class AuthApi
                     CookiesSesion.Escribir(contexto, renovada.Sesion.TokenRenovacion, renovada.Sesion.Expira);
                     if (renovada.Titular.EsCliente)
                     {
-                        var cliente = await db.Clientes.AsNoTracking().FirstAsync(c => c.IdCliente == renovada.Titular.IdCliente, ct);
+                        var cliente = await ingreso.ClienteAsync(renovada.Titular.IdCliente!.Value, ct);
                         return Results.Ok(RespuestaCliente(auth.CreateTokenCliente(cliente), cliente));
                     }
-                    var empleado = await db.Empleados.AsNoTracking().FirstAsync(e => e.IdEmpleado == renovada.Titular.IdEmpleado, ct);
+                    var empleado = await ingreso.EmpleadoAsync(renovada.Titular.IdEmpleado!.Value, ct);
                     return Results.Ok(RespuestaEmpleado(auth.CreateTokenEmpleado(empleado), empleado));
                 case ResultadoRenovacion.EnCurso:
                     return ErrorApi.Conflicto("La sesión se está renovando en otra pestaña. Vuelve a intentarlo.");
@@ -149,10 +138,9 @@ public static class AuthApi
         .AllowAnonymous()
         .RequireRateLimiting("Login");
 
-        group.MapPost("/reenviar-verificacion", async (ClaimsPrincipal user, LetrerosHerreradbContext db, ServicioCodigosCuenta codigos, CancellationToken ct) =>
+        group.MapPost("/reenviar-verificacion", async (ClaimsPrincipal user, ServicioIngreso ingreso, ServicioCodigosCuenta codigos, CancellationToken ct) =>
         {
-            var id = user.IdUsuario();
-            var cliente = await db.Clientes.FirstOrDefaultAsync(c => c.IdCliente == id && c.Activo, ct);
+            var cliente = await ingreso.ClienteActivoAsync(user.IdUsuario(), ct);
             if (cliente is null)
                 return Results.NotFound();
             if (cliente.FechaVerificacionCorreo is null)
@@ -166,7 +154,7 @@ public static class AuthApi
         // La respuesta es la misma exista o no la cuenta: no revela quien tiene cuenta.
         group.MapPost("/recuperar", async (RecuperarRequest req, ServicioCodigosCuenta codigos, CancellationToken ct) =>
         {
-            if (req.Tipo is not (ServicioCodigosCuenta.TipoCliente or ServicioCodigosCuenta.TipoPersonal))
+            if (!ReglasIngreso.TipoDeCuentaValido(req.Tipo))
                 return ErrorApi.Invalido("Tipo de cuenta no válido.");
             // Exista o no la cuenta, la respuesta tarda lo mismo: el tiempo no revela quien tiene cuenta.
             var inicio = System.Diagnostics.Stopwatch.GetTimestamp();
@@ -185,9 +173,9 @@ public static class AuthApi
 
         group.MapPost("/restablecer", async (RestablecerRequest req, ServicioCodigosCuenta codigos, LimitadorPorCuenta limite, CancellationToken ct) =>
         {
-            if (req.Tipo is not (ServicioCodigosCuenta.TipoCliente or ServicioCodigosCuenta.TipoPersonal))
+            if (!ReglasIngreso.TipoDeCuentaValido(req.Tipo))
                 return ErrorApi.Invalido("Tipo de cuenta no válido.");
-            var cuenta = $"recuperacion:{req.Tipo}:{ServicioCodigosCuenta.NormalizarCorreo(req.Correo)}";
+            var cuenta = ReglasIngreso.ClaveRecuperacion(req.Tipo!, req.Correo);
             if (limite.EstaBloqueada(cuenta))
                 return ErrorApi.DemasiadosIntentos();
 

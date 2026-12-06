@@ -2,7 +2,7 @@
 #
 #   estatica ─┐
 #   backend  ─┤
-#   frontend ─┼─► publicar (imagenes en GHCR, SOLO si TODO lo anterior paso y solo en main, etiquetas v* o ejecucion manual)
+#   frontend ─┼─► publicar (imagenes en GHCR, SOLO si TODO lo anterior paso y solo en main, etiquetas v* o ejecucion manual desde main)
 #   secretos ─┤
 #   imagenes ─┤   (construye las tres imagenes UNA vez, las analiza y las guarda; publicar sube esas mismas imagenes)
 #   compose  ─┘   (docker compose up de verdad, con el guion de verificacion)
@@ -361,7 +361,7 @@ jobs:
     needs: [estatica, backend, frontend, secretos, imagenes, fallo-tzdata, compose]
     if: >-
       (github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')))
-      || (github.event_name == 'workflow_dispatch' && inputs.publicar)
+      || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publicar)
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     # Una publicación a medias dejaría un conjunto incompleto en GHCR: nunca se cancela por una subida nueva.

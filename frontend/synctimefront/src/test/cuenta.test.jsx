@@ -92,6 +92,9 @@ describe('reglas de la cuenta', () => {
     expect(validarRegistro({ ...base, password: '1234567' }).password).toMatch(/entre 8 y 72/);
     expect(validarRegistro({ ...base, password: 'x'.repeat(73) }).password).toMatch(/entre 8 y 72/);
     expect(validarRegistro({ ...base, password: 'x'.repeat(72) })).toEqual({});
+    // Fase 17 (L5): como la API, el máximo se cuenta en bytes; cada ñ o letra con tilde ocupa dos.
+    expect(validarRegistro({ ...base, password: 'ñ'.repeat(36) })).toEqual({});
+    expect(validarRegistro({ ...base, password: 'ñ'.repeat(37) }).password).toMatch(/tilde o ñ cuenta como dos/);
   });
 });
 

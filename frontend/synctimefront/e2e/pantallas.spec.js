@@ -206,7 +206,9 @@ test('el mapa no contacta a OpenStreetMap ni a Google hasta que el visitante lo 
   await page.route(/https:\/\/www\.google\.com\/maps\/embed.*/, (r) => r.fulfill({ status: 200, contentType: 'text/html', body: '<p>Street View</p>' }));
   await page.addInitScript(() => localStorage.setItem('synctime_cookies', JSON.stringify({ analitica: false })));
   await page.goto('/#ubicacion');
-  await expect(page.getByRole('img', { name: /Mapa de Villagrán 810/ })).toBeVisible();
+  // Fase 17: sin imagen hecha con teselas de OpenStreetMap; antes de activar el mapa se ve la dirección.
+  await expect(page.locator('#ubicacion').getByText('Villagrán 810', { exact: true })).toBeVisible();
+  await expect(page.locator('#ubicacion img')).toHaveCount(0);
   await expect(page.locator('#ubicacion').getByRole('link', { name: /Abrir en Google Maps/ })).toHaveAttribute('href', 'https://maps.app.goo.gl/HzJtEy3jetsBmztNA');
   await expect(page.getByText(/aproximada/)).toHaveCount(0);
   await page.waitForLoadState('networkidle');

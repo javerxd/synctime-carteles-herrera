@@ -26,7 +26,7 @@ Las comprueba `ArquitecturaTests` (proyecto `LetrerosHerreraSYNCTIMEapi.UnitTest
 | El negocio no conoce HTTP ni Entity Framework | `ElNegocio_NoConoceHttpNiLaBase` |
 | Los datos no conocen la capa de API | `LosDatos_NoConocenLaCapaDeApi` |
 
-**Deuda declarada.** Ocho archivos de `Endpoints/` son anteriores a esta arquitectura y todavía usan el `DbContext`. Están en la lista `EndpointsPendientesDeMigrar` de esa prueba, cada uno con la fase que lo migra. La lista solo puede achicarse (`LaListaDePendientes_NoConservaModulosYaMigrados` obliga a quitar lo ya migrado) y debe quedar vacía en la fase 17.
+**Deuda saldada (fase 17).** Ocho archivos de `Endpoints/` eran anteriores a esta arquitectura y usaban el `DbContext`. Estuvieron en la lista `EndpointsPendientesDeMigrar` de esa prueba, que solo podía achicarse (`LaListaDePendientes_NoConservaModulosYaMigrados` obligaba a quitar lo ya migrado). El último, `AuthApi.cs`, pasó en la fase 17 a `ServicioIngreso` (`Services/ServiciosIngreso.cs`) y a las reglas de `Negocio/Ingreso/ReglasIngreso.cs`. Desde entonces la lista está vacía, y `NoQuedanModulosSinMigrar` impide volver a llenarla: ningún archivo de `Endpoints/` consulta la base directamente.
 
 ## Patrones de diseño
 

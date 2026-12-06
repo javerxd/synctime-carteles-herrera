@@ -75,8 +75,8 @@ else
         sp.GetRequiredService<IOptions<LetrerosHerreraSYNCTIMEapi.Infraestructura.Reportes.OpcionesReportes>>(),
         sp.GetRequiredService<IHostEnvironment>()));
 
-var jwtKey = builder.Configuration["Jwt:Key"]
-    ?? throw new InvalidOperationException("No se configuro Jwt:Key.");
+// Fase 17 (M1): largo minimo y sin texto de ejemplo; si no cumple, la API no arranca.
+var jwtKey = LetrerosHerreraSYNCTIMEapi.Api.ConfiguracionDespliegue.ClaveJwt(builder.Configuration);
 var jwtIssuer = builder.Configuration["Jwt:Issuer"]
     ?? throw new InvalidOperationException("No se configuro Jwt:Issuer.");
 var jwtAudience = builder.Configuration["Jwt:Audience"]
@@ -154,6 +154,8 @@ builder.Services.AddScoped<PurgaDatosPersonales>();
 // Fase 6: sesiones con renovacion, codigos de cuenta y datos del cliente.
 builder.Services.AddScoped<ServicioSesiones>();
 builder.Services.AddScoped<ServicioCodigosCuenta>();
+// Fase 17: el ingreso con contraseña y la renovacion pasan por un servicio (AuthApi.cs ya no consulta la base).
+builder.Services.AddScoped<ServicioIngreso>();
 builder.Services.AddScoped<ServicioMiCuenta>();
 // Fase 7: solicitudes, adjuntos privados y clientes. La cola de correo dentro de la transaccion (outbox)
 // usa el contexto de la peticion: los avisos se guardan con el mismo COMMIT que la solicitud.

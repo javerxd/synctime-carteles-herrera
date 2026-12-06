@@ -1,6 +1,6 @@
 # Diccionario de datos — LetreriaLosHerreraDB
 
-Estado del esquema: migración `MantenedoresYAvisos` (14-11-2026), 27 tablas. Aplicada en la base demo; la base real todavía no tiene las migraciones nuevas (se aplican todas juntas al terminar las fases, con respaldo). Diagrama en [modelo-entidad-relacion.md](modelo-entidad-relacion.md); script de creación en [LetreriaLosHerreraDB.sql](LetreriaLosHerreraDB.sql).
+Estado del esquema: migración `HoraDeChileEnLaBase` (22-11-2026), la última de las 20. **35 tablas** (más `__EFMigrationsHistory`), 4 vistas, 3 triggers y 1 procedimiento. Es el esquema de la base de producción (Azure SQL, desde la fase 16C) y de la demo. Revisado contra una base creada con el script el 6-12-2026 (fase 17): cada tabla y columna de la base está aquí. Diagrama en [modelo-entidad-relacion.md](modelo-entidad-relacion.md); script de creación en [LetreriaLosHerreraDB.sql](LetreriaLosHerreraDB.sql).
 
 **Convenciones**
 - Motor SQL Server 2025 Express, intercalación `Modern_Spanish_CI_AS` (ordena y compara en español, sin distinguir mayúsculas).
@@ -8,10 +8,11 @@ Estado del esquema: migración `MantenedoresYAvisos` (14-11-2026), 27 tablas. Ap
 - **PK** clave primaria (entera, autoincremental salvo que se diga otra cosa). **FK** clave foránea. **UQ** valor único.
 - **Calculada**: columna que calcula SQL Server y guarda (`PERSISTED`); no se escribe a mano.
 - **Montos en pesos chilenos sin decimales** (RNFO05). Las columnas nuevas usan `int`. Las anteriores son `decimal(12,2)` y siempre guardan valores enteros: la API y la interfaz validan que no tengan decimales.
-- Fechas y horas en `datetime2(0)` (hora de Chile del servidor), salvo las del rostro, las de las tablas de la fase 4 (`correos_salientes`, `consentimientos`, `imagenes`) y las de la fase 5 (`consultas_contacto` y la autorización del logo en `catalogo`) y la fase 6 (`tokens_renovacion`, `codigos_cuenta` y `clientes.fecha_verificacion_correo`), que usan `datetimeoffset(0)`: deciden bloqueos, reintentos y constancias que no deben depender de la hora local. Desde la fase 9 también lo usan `destinatarios_avisos`, `destinatarios_avisos_historial` y `horarios_atencion.fecha_modificacion`; `disponibilidad_empleados` usa `time(0)`.
+- Fechas y horas en `datetime2(0)` (hora de Chile), salvo las del rostro, las de las tablas de la fase 4 (`correos_salientes`, `consentimientos`, `imagenes`) y las de la fase 5 (`consultas_contacto` y la autorización del logo en `catalogo`) y la fase 6 (`tokens_renovacion`, `codigos_cuenta` y `clientes.fecha_verificacion_correo`), que usan `datetimeoffset(0)`: deciden bloqueos, reintentos y constancias que no deben depender de la hora local. Desde la fase 9 también lo usan `destinatarios_avisos`, `destinatarios_avisos_historial` y `horarios_atencion.fecha_modificacion`; `disponibilidad_empleados` usa `time(0)`. Las tablas de la fase 10 en adelante (`desafios_rostro`, `calibracion_rostro`, `auditoria`, `claves_idempotencia`, `trabajos_exportacion`, `identidades_externas`) también usan `datetimeoffset(0)`.
+- **Hora de Chile sin depender del servidor (fase 16A, migración `HoraDeChileEnLaBase`).** Las ocho columnas `datetime2`/`date` que se llenan solas (`clientes.fecha_registro`, `solicitudes.fecha_solicitud`, `catalogo.fecha_publicacion`, `cotizaciones.fecha_cotizacion`, `pedidos.fecha_pedido`, `pagos.fecha_pago` y `pagos.fecha_registro`, `cartel_digital.fecha_ultima_modificacion`) usan `CONVERT(datetime2(0), SYSDATETIMEOFFSET() AT TIME ZONE 'Pacific SA Standard Time')` (y `date` en `fecha_pago`), no `SYSDATETIME()`: Azure SQL corre en UTC. Donde esta tabla dice «`SYSDATETIME()`» en esas columnas, el valor es esa expresión.
 - `row_version` es un `rowversion`: cambia en cada modificación y permite rechazar el cambio de un registro que otra persona modificó después de abrirlo (RNFP10).
 
-Columnas marcadas **NUEVA** o **CAMBIA**: introducidas el 12-11-2026 por la revisión de la profesora guía. La tabla `pagos` (historial de abonos) también es de esa fecha. Las tablas `correos_salientes`, `consentimientos` e `imagenes` son de la fase 4 (13-11-2026). La tabla `consultas_contacto` y las columnas nuevas de `catalogo` e `imagenes` son de la fase 5 (13-11-2026). Las tablas `tokens_renovacion` y `codigos_cuenta` y la columna `clientes.fecha_verificacion_correo` son de la fase 6 (13-11-2026). Las de la fase 8 (14-11-2026) se marcan **NUEVA (fase 8)** o **CAMBIA (fase 8)**, y la tabla `pedidos_historial` también es de esa fecha. Las de la fase 9 (14-11-2026) se marcan **NUEVA (fase 9)** o **CAMBIA (fase 9)**: `row_version` en los seis mantenedores, las columnas nuevas de `horarios_atencion` y las tablas `disponibilidad_empleados`, `destinatarios_avisos` y `destinatarios_avisos_historial`. La tabla `trabajos_exportacion` es de la fase 13A (20-11-2026). La tabla `identidades_externas` es de la fase 14A (21-11-2026).
+Columnas marcadas **NUEVA** o **CAMBIA**: introducidas el 12-11-2026 por la revisión de la profesora guía. La tabla `pagos` (historial de abonos) también es de esa fecha. Las tablas `correos_salientes`, `consentimientos` e `imagenes` son de la fase 4 (13-11-2026). La tabla `consultas_contacto` y las columnas nuevas de `catalogo` e `imagenes` son de la fase 5 (13-11-2026). Las tablas `tokens_renovacion` y `codigos_cuenta` y la columna `clientes.fecha_verificacion_correo` son de la fase 6 (13-11-2026). Las de la fase 8 (14-11-2026) se marcan **NUEVA (fase 8)** o **CAMBIA (fase 8)**, y la tabla `pedidos_historial` también es de esa fecha. Las de la fase 9 (14-11-2026) se marcan **NUEVA (fase 9)** o **CAMBIA (fase 9)**: `row_version` en los seis mantenedores, las columnas nuevas de `horarios_atencion` y las tablas `disponibilidad_empleados`, `destinatarios_avisos` y `destinatarios_avisos_historial`. Las tablas `desafios_rostro` y `calibracion_rostro` y las columnas nuevas de `rostros_empleado` son de la fase 10 (15-11-2026). Las tablas `auditoria` y `claves_idempotencia` y las columnas marcadas **NUEVA (fase 11)** son de la fase 11 (16-11-2026). La tabla `trabajos_exportacion` es de la fase 13A (20-11-2026). La tabla `identidades_externas` es de la fase 14A (21-11-2026).
 
 ---
 
@@ -34,6 +35,8 @@ Personas que piden trabajos. Un cliente puede existir sin cuenta: lo registra el
 | `activo` | bit | No | 1 | **0 = cuenta inhabilitada** (borrado lógico). Cuando un cliente da de baja su cuenta no se borran sus pedidos: se conserva la integridad histórica y contable |
 | `fecha_verificacion_correo` | datetimeoffset(0) | Sí | | **NUEVA (fase 6).** Cuándo confirmó el correo, con el enlace o con el código de recuperación. Nulo = sin confirmar. Cambiar el correo la vuelve a dejar nula |
 | `row_version` | rowversion | No | automática | **NUEVA (fase 9).** Control de concurrencia (RNFP10): la API la recibe en `If-Match` al editar o desactivar y la compara. Cambia en cada modificación |
+| `recibe_avisos_estado` | bit | No | 1 | **NUEVA (fase 11, RFU09).** 1 = recibe los avisos de estado de sus solicitudes y pedidos (cotizada, aceptada, en proceso…). Cada cambio queda también en `consentimientos` (tipo `avisos_estado`) |
+| `inhabilitado_en` | datetimeoffset(0) | Sí | | **NUEVA (fase 11, RFU34).** Cuándo dio de baja su cuenta: queda sin contraseña ni sesiones y se conservan sus solicitudes, pedidos y abonos. Nulo = cuenta vigente |
 
 Restricciones: `pk_clientes`, `uq_clientes_telefono`, `uq_clientes_rut` (filtrado: RUT no nulo), `uq_clientes_email` (filtrado: correo no nulo), `ck_clientes_email`, `ck_clientes_cuenta_con_correo` (fase 6).
 
@@ -146,7 +149,7 @@ Cabecera de cada pedido de trabajo de un cliente, en línea o en el local (RFS04
 | `id_solicitud` | int | No | autoincremental | PK |
 | `id_cliente` | int | No | | FK a `clientes` |
 | `id_empleado_registra` | int | Sí | | FK a `empleados`: quién la registró en el local. Nulo si la envió el cliente |
-| `origen` | nvarchar(15) | — | Calculada: `online` si no la registró un empleado; si no, `presencial` | Origen |
+| `origen` | nvarchar(10) | — | Calculada: `online` si no la registró un empleado; si no, `presencial` | Origen |
 | `descripcion_general` | nvarchar(2000) | Sí | | Especificaciones generales. **Fase 7:** hasta 2000 caracteres (antes 500). La API exige de 10 a 2000 |
 | `fecha_solicitud` | datetime2(0) | No | `SYSDATETIME()` | Fecha y hora automáticas, en hora de Chile |
 | `estado` | nvarchar(15) | No | `solicitado` | `solicitado`, `cotizado`, `aceptado` o `rechazado` (`ck_solicitudes_estado`). Las transiciones las valida la API; cada cambio queda en `solicitudes_historial` |
@@ -375,7 +378,7 @@ Restricciones: `pk_pedidos_historial`, `fk_pedidos_historial_pedido`, `fk_pedido
 
 ## horarios_atencion
 
-Horario semanal publicado (RFS02). Una fila por día. Lo cambian el dueño y el administrador (`PUT /api/v1/horarios`), los siete días en una sola transacción. No tiene `row_version`: si dos personas lo editan a la vez, gana la última escritura (decisión de Claude, fase 9; ver `desviaciones.md`).
+Horario semanal publicado (RFS02). Una fila por día. Lo cambian el dueño y el administrador (`PUT /api/v1/horarios`), los siete días en una sola transacción. **Desde la fase 11** cada día tiene `row_version` y el horario completo viaja con una versión (`If-Match`): si dos personas lo editan a la vez, la segunda recibe un conflicto en vez de pisar la primera (en la fase 9 ganaba la última escritura).
 
 | Columna | Tipo | Nulo | Por defecto o cálculo | Descripción |
 |---|---|---|---|---|
@@ -386,6 +389,7 @@ Horario semanal publicado (RFS02). Una fila por día. Lo cambian el dueño y el 
 | `abierto` | bit | No | 1 | Si se atiende ese día |
 | `id_empleado_modifica` | int | Sí | | **NUEVA (fase 9).** FK a `empleados`: quién cambió el día por última vez |
 | `fecha_modificacion` | datetimeoffset(0) | Sí | | **NUEVA (fase 9).** Cuándo se cambió por última vez |
+| `row_version` | rowversion | No | automática | **NUEVA (fase 11).** Control de concurrencia (RNFP10) |
 
 Un día cerrado no guarda horas (`ck_horarios_cerrado`, fase 9): si `abierto` es 0, `hora_inicio` y `hora_fin` son nulas.
 
@@ -393,7 +397,7 @@ Datos iniciales: lunes a viernes de 9:00 a 18:30, sábado de 9:00 a 14:00, domin
 
 ## cartel_digital
 
-**Cartel electrónico** del local (RFS02): todo el personal (dueño, administrador, diseñador y operario, decisión 1 del 14-11-2026) lo «da vuelta» al salir a terreno o a una entrega. Tiene una sola fila y guarda quién y cuándo lo cambió por última vez. No tiene `row_version`: gana la última escritura (decisión de Claude, fase 9).
+**Cartel electrónico** del local (RFS02): todo el personal (dueño, administrador, diseñador y operario, decisión 1 del 14-11-2026) lo «da vuelta» al salir a terreno o a una entrega. Tiene una sola fila y guarda quién y cuándo lo cambió por última vez. **Desde la fase 11** tiene `row_version`: un cambio hecho con una versión vieja recibe un conflicto (en la fase 9 ganaba la última escritura).
 
 | Columna | Tipo | Nulo | Por defecto o cálculo | Descripción |
 |---|---|---|---|---|
@@ -403,6 +407,7 @@ Datos iniciales: lunes a viernes de 9:00 a 18:30, sábado de 9:00 a 14:00, domin
 | `tiempo_estimado_regreso` | nvarchar(100) | Sí | | Hora estimada de regreso. **CAMBIA (fase 9).** Ampliada de 80 a 100 caracteres |
 | `fecha_ultima_modificacion` | datetime2(0) | No | `SYSDATETIME()` | Última actualización |
 | `id_empleado_modifica` | int | Sí | | FK a `empleados`: quién lo cambió |
+| `row_version` | rowversion | No | automática | **NUEVA (fase 11).** Control de concurrencia (RNFP10) |
 
 Restricciones: `pk_cartel_digital`, `fk_cartel_digital_empleado`, `ck_cartel_unico`, `df_cartel_id`.
 
@@ -422,8 +427,11 @@ Datos del ingreso facial (RFS03). Guarda solo el descriptor numérico cifrado y 
 | `bloqueado_hasta` | datetimeoffset(0) | Sí | | Bloqueo temporal tras varios fallos |
 | `token_equipo_hash` | varbinary(32) | Sí | | Hash del equipo autorizado |
 | `fecha_autorizacion_equipo` | datetimeoffset(0) | Sí | | Cuándo se autorizó el equipo |
+| `descriptor_frente`, `descriptor_izquierda`, `descriptor_derecha` | varbinary(1024) | Sí | | **NUEVAS (fase 10).** Las tres muestras de la prueba de vida (de frente y con el giro a cada lado), cada una cifrada con AES-GCM; desde el formato 3, con su lado en los datos asociados. Se borran al desactivar. `descriptor_cifrado` (el promedio antiguo) se conserva y ya no se usa: un rostro vigente sin las tres muestras debe registrarse de nuevo |
+| `id_empleado_registra` | int | Sí | | **NUEVA (fase 10).** FK a `empleados`: quién inició el registro |
+| `formato_muestras` | tinyint | Sí | | **NUEVA (fase 10).** `2` = muestras cifradas sin el lado; `3` = cifradas con su lado (migración `RostroMuestrasPorLado`). Nulo = registro anterior a la fase 10. Un formato 2 se trata como «debe registrarse de nuevo» |
 
-Restricciones: `pk_rostros_empleado`, `fk_rostros_empleado_empleado`. Índice único filtrado `uq_rostros_empleado_vigente` (`id_empleado` con `fecha_revocacion` nula): a lo más un rostro vigente por empleado.
+Restricciones: `pk_rostros_empleado`, `fk_rostros_empleado_empleado`, `fk_rostros_empleado_registra` (fase 10) y `ck_rostros_empleado_muestras` (fase 10: sin formato no hay muestras; con formato 2 o 3, un rostro vigente tiene las tres y uno revocado ninguna). Índice único filtrado `uq_rostros_empleado_vigente` (`id_empleado` con `fecha_revocacion` nula): a lo más un rostro vigente por empleado.
 
 ---
 
@@ -477,15 +485,22 @@ Restricciones: `pk_trabajos_exportacion`, `fk_trabajos_exportacion_empleado`, `c
 | `ultimo_error` | nvarchar(200) | Sí | | Categoría y mensaje fijo en español (por ejemplo `tiempo_agotado: …`). **Nunca** el texto del servidor, que puede repetir el usuario de la cuenta o una dirección |
 | `fecha_creacion` | datetimeoffset(0) | No | `SYSDATETIMEOFFSET()` | Cuándo se encoló |
 | `fecha_envio` | datetimeoffset(0) | Sí | | Cuándo se entregó |
+| `enlace_baja` | varchar(400) | Sí | | **NUEVA (fase 11).** Dirección de la baja con un clic (cabecera `List-Unsubscribe`). Solo la llevan los correos opcionales al cliente |
+| `revisado` | bit | No | 0 | **NUEVA (fase 11).** 1 = el personal ya revisó este correo fallido (bandeja «Correos no enviados») |
+| `reenviado_como` | bigint | Sí | | **NUEVA (fase 11).** `id_correo` del reenvío. Un correo fallido se reenvía a lo más una vez |
+| `id_empleado_reenvia` | int | Sí | | **NUEVA (fase 11).** FK a `empleados`: quién lo reenvió |
+| `fecha_reenvio` | datetimeoffset(0) | Sí | | **NUEVA (fase 11).** Cuándo se reenvió |
 
-Restricciones: `pk_correos_salientes`, `ck_correos_salientes_estado`, `ck_correos_salientes_intentos` (`intentos >= 0`).
+Restricciones: `pk_correos_salientes`, `ck_correos_salientes_estado`, `ck_correos_salientes_intentos` (`intentos >= 0`) y `fk_correos_salientes_empleado_reenvia` (fase 11).
 
 Índices:
 - `ix_correos_salientes_pendientes` (`estado`, `proximo_intento`), filtrado a `pendiente` y `enviando`: lo que busca el proceso en cada vuelta. Solo indexa lo que falta enviar.
 - `ix_correos_salientes_referencia` (`referencia`), filtrado a los no nulos: encontrar el correo de una solicitud.
 - `ix_correos_salientes_fecha` (`fecha_creacion`): la purga de lo antiguo.
+- `ix_correos_salientes_fallidos` (`proximo_intento`, `revisado`), filtrado a `fallido` (fase 11): la bandeja de correos no enviados.
+- `ix_correos_salientes_empleado_reenvia` (fase 11): la clave foránea de quien reenvía.
 
-**Retención (fase 11):** la fila no se borra; se vacían el asunto, los cuerpos, `enlace_baja` y `responder_a`, y el destinatario queda enmascarado: a los 30 días los enviados (`Correo:Cola:DiasCuerpoEnviados`) y a los 90 los fallidos (`Correo:Cola:DiasCuerpoFallidos`), para poder reenviarlos mientras tanto. Columnas nuevas: `revisado`, `reenviado_como`, `id_empleado_reenvia`, `fecha_reenvio` y `enlace_baja`. Ver también `auditoria` y `claves_idempotencia` en el script de la base.
+**Retención (fase 11):** la fila no se borra; se vacían el asunto, los cuerpos, `enlace_baja` y `responder_a`, y el destinatario queda enmascarado: a los 30 días los enviados (`Correo:Cola:DiasCuerpoEnviados`) y a los 90 los fallidos (`Correo:Cola:DiasCuerpoFallidos`), para poder reenviarlos mientras tanto.
 
 ## consentimientos
 
@@ -656,8 +671,11 @@ Restricciones: `pk_disponibilidad_empleados`, `fk_disponibilidad_empleado`, `ck_
 | `fecha_solicitud` | datetimeoffset(0) | No | | Cuándo se pidió |
 | `fecha_confirmacion` | datetimeoffset(0) | Sí | | Cuándo se confirmó (pasó a `activo`) |
 | `fecha_retiro` | datetimeoffset(0) | Sí | | Cuándo pasó a `retirado` o a `cancelado` |
+| `recibe_en_linea` | bit | No | 1 | **NUEVA (fase 11).** 1 = avisa las solicitudes enviadas en línea |
+| `recibe_presenciales` | bit | No | 0 | **NUEVA (fase 11).** 1 = avisa también las registradas en el local. Al menos una de las dos (`ck_destinatarios_avisos_preferencia`) |
+| `row_version` | rowversion | No | automática | **NUEVA (fase 11).** Para cambiar la preferencia con `If-Match` |
 
-Restricciones: `pk_destinatarios_avisos`, `fk_destinatarios_avisos_empleado`, `fk_destinatarios_avisos_reemplaza`, `ck_destinatarios_avisos_correo`, `ck_destinatarios_avisos_estado` y `ck_destinatarios_avisos_enlace` (`token_hash` y `vence` están si y solo si el estado es `pendiente`). Índices: `ix_destinatarios_avisos_empleado` y `ix_destinatarios_avisos_reemplaza`.
+Restricciones: `pk_destinatarios_avisos`, `fk_destinatarios_avisos_empleado`, `fk_destinatarios_avisos_reemplaza`, `ck_destinatarios_avisos_correo`, `ck_destinatarios_avisos_estado`, `ck_destinatarios_avisos_enlace` (`token_hash` y `vence` están si y solo si el estado es `pendiente`) y `ck_destinatarios_avisos_preferencia` (fase 11). Índices: `ix_destinatarios_avisos_empleado` y `ix_destinatarios_avisos_reemplaza`.
 
 Un pendiente vencido sigue en `pendiente` hasta que alguien vuelve a pedir ese correo o un reemplazo de ese destino: entonces pasa a `cancelado` (`CancelarVencidosAsync`, con historial «Venció sin confirmarse.»). No hay un proceso que lo haga solo.
 
@@ -679,6 +697,82 @@ Restricciones: `pk_destinatarios_avisos_historial`, `fk_destinatarios_avisos_his
 
 ---
 
+## desafios_rostro
+
+**Tabla nueva (15-11-2026, fase 10, migración `RostroConPruebaDeVida`).** El desafío de la prueba de vida del ingreso facial (RFS03): el orden en que la persona debe girar la cabeza, válido por poco tiempo y para un solo uso. No guarda el correo ni el desafío en claro, solo sus hashes.
+
+| Columna | Tipo | Nulo | Por defecto o cálculo | Descripción |
+|---|---|---|---|---|
+| `id_desafio` | int | No | autoincremental | PK |
+| `token_hash` | char(64) | No | | SHA-256 del desafío entregado al navegador. UQ (`uq_desafios_rostro_token`) |
+| `correo_hash` | char(64) | No | | Hash del correo de quien lo pidió: el desafío solo sirve para esa cuenta |
+| `orden` | varchar(17) | No | | `izquierda_derecha` o `derecha_izquierda` (`ck_desafios_rostro_orden`) |
+| `emitido` | datetimeoffset(0) | No | | Cuándo se emitió |
+| `vence` | datetimeoffset(0) | No | | Hasta cuándo sirve |
+| `usado` | datetimeoffset(0) | Sí | | Cuándo se usó. Un desafío usado no vuelve a servir |
+
+Restricciones: `pk_desafios_rostro`, `ck_desafios_rostro_orden` y `ck_desafios_rostro_vigencia` (vence después de emitirse; si se usó, no antes de emitirse). Índices: `uq_desafios_rostro_token` (único) e `ix_desafios_rostro_emitido` (la purga de los antiguos).
+
+## calibracion_rostro
+
+**Tabla nueva (15-11-2026, fase 10, migración `RostroConPruebaDeVida`).** Mediciones para ajustar el umbral del reconocimiento facial: el personal hace intentos propios y de otra persona, y la tabla guarda solo números (distancias y giros), sin datos biométricos. No cambia la configuración: el umbral sugerido se copia a mano.
+
+| Columna | Tipo | Nulo | Por defecto o cálculo | Descripción |
+|---|---|---|---|---|
+| `id_medicion` | int | No | autoincremental | PK |
+| `id_empleado` | int | No | | FK a `empleados`: el rostro registrado contra el que se midió |
+| `etiqueta` | varchar(12) | No | | `propio` u `otra_persona` (`ck_calibracion_rostro_etiqueta`) |
+| `distancia_frente`, `distancia_primer_giro`, `distancia_segundo_giro` | float | No | | Distancia entre cada muestra y la registrada |
+| `distancia_max_entre_capturas` | float | No | | La mayor distancia entre las capturas del mismo intento |
+| `giro_frente`, `giro_primero`, `giro_segundo` | float | No | | Giro de la cabeza medido en cada captura |
+| `umbral_vigente` | float | No | | El umbral configurado al medir |
+| `id_empleado_registra` | int | No | | FK a `empleados`: quién hizo la medición |
+| `fecha` | datetimeoffset(0) | No | | Cuándo se midió |
+
+Restricciones: `pk_calibracion_rostro`, `ck_calibracion_rostro_etiqueta`, `fk_calibracion_rostro_empleado` y `fk_calibracion_rostro_registra`. Índices: `ix_calibracion_rostro_empleado` e `ix_calibracion_rostro_registra`.
+
+---
+
+## auditoria
+
+**Tabla nueva (16-11-2026, fase 11, migración `NotificacionesYAuditoria`).** La bitácora (RNFE01): quién hizo qué, sobre qué registro y cuándo. La llena el interceptor de EF Core (`Datos/Auditoria/InterceptorAuditoria.cs`) en la misma transacción del cambio, más las acciones que no son un cambio de fila (ingresos, exportaciones, envíos). Es **inmutable**: el trigger `trg_auditoria_inmutable` rechaza todo `UPDATE` y `DELETE`, salvo borrar la IP de las filas de más de 90 días (fase 12B). En producción, además, el usuario de la API (`synctime_app`) tiene `DENY DELETE` sobre ella y `DENY UPDATE` en todas sus columnas menos `ip` (ver `permisos-synctime-app.sql`).
+
+| Columna | Tipo | Nulo | Por defecto o cálculo | Descripción |
+|---|---|---|---|---|
+| `id_auditoria` | bigint | No | autoincremental | PK |
+| `fecha` | datetimeoffset(0) | No | `SYSDATETIMEOFFSET()` | Cuándo ocurrió |
+| `id_empleado` | int | Sí | | Quién lo hizo, si fue del personal. Sin FK: la bitácora sobrevive a la persona |
+| `id_cliente` | int | Sí | | Quién lo hizo, si fue un cliente. Sin FK |
+| `rol` | nvarchar(20) | Sí | | Rol con el que actuó; `sistema` si no hubo usuario (la cola, la purga, un enlace sin sesión) |
+| `entidad` | varchar(40) | No | | Qué se tocó: `solicitud`, `pedido`, `cliente`, `cuenta`, … |
+| `id_entidad` | varchar(40) | Sí | | El identificador del registro tocado |
+| `accion` | varchar(30) | No | | `crear`, `modificar`, `eliminar`, `ingreso_google`, `exportar_reporte`, … Sin restricción de valores |
+| `detalle` | nvarchar(2000) | Sí | | Qué cambió, en español. Nunca contraseñas, tokens, hashes ni el `sub` de Google |
+| `ip` | varchar(45) | Sí | | Dirección IP. Se borra a los 90 días (`PurgaDatosPersonales`) |
+
+Restricciones: `pk_auditoria` y `ck_auditoria_quien` (nunca un empleado y un cliente a la vez). Índices: `ix_auditoria_fecha` (`fecha` DESC, `id_auditoria` DESC: la bitácora en orden), `ix_auditoria_empleado` e `ix_auditoria_cliente` (filtrados: lo de una persona), `ix_auditoria_entidad` (`entidad`, `id_entidad`: la historia de un registro) e `ix_auditoria_ip_vigente` (fase 12B, ver «Índices del dashboard»).
+
+## claves_idempotencia
+
+**Tabla nueva (16-11-2026, fase 11, migración `NotificacionesYAuditoria`).** Las claves `Idempotency-Key` de las rutas que crean (solicitudes, cotizaciones, pedidos, abonos…): si el navegador repite una petición (doble clic, red que se corta), la segunda recibe la misma respuesta y no se crea nada dos veces (`Services/ServicioIdempotencia.cs`).
+
+| Columna | Tipo | Nulo | Por defecto o cálculo | Descripción |
+|---|---|---|---|---|
+| `id_clave` | bigint | No | autoincremental | PK |
+| `clave` | char(36) | No | | La clave que manda el navegador (un UUID) |
+| `ambito` | varchar(100) | No | | La ruta en la que se usó |
+| `id_usuario` | int | No | | Quién la usó |
+| `tipo_usuario` | varchar(10) | No | | `cliente` o `empleado` (`ck_claves_idempotencia_tipo_usuario`) |
+| `hash_cuerpo` | char(64) | No | | SHA-256 del cuerpo: la misma clave con otro cuerpo se rechaza («clave reutilizada») |
+| `estado_http` | int | Sí | | Código de la respuesta guardada. Nulo mientras la primera petición sigue en curso |
+| `respuesta` | nvarchar(max) | Sí | | Respuesta guardada (solo las 2xx; un error libera la clave) |
+| `fecha` | datetimeoffset(0) | No | | Cuándo se reservó. Una reserva de más de 10 minutos sin respuesta se da por abandonada |
+| `vence` | datetimeoffset(0) | No | | Hasta cuándo vale: 24 horas |
+
+Restricciones: `pk_claves_idempotencia`, `ck_claves_idempotencia_tipo_usuario` y `ck_claves_idempotencia_vence` (vence después de reservarse). Índices: `uq_claves_idempotencia` (único: `clave`, `ambito`, `tipo_usuario`, `id_usuario`; es lo que impide procesar dos veces) e `ix_claves_idempotencia_vence` (la purga).
+
+---
+
 ## Vista, triggers y procedimiento
 
 | Objeto | Tipo | Qué hace |
@@ -690,7 +784,7 @@ Restricciones: `pk_destinatarios_avisos_historial`, `fk_destinatarios_avisos_his
 | `trg_cotizacion_materiales_recalcular_total` | Trigger | Tras insertar, modificar o borrar líneas de materiales, recalcula `costo_materiales_total` de las cotizaciones afectadas |
 | `trg_pagos_recalcular_monto_abonado` | Trigger | **Nuevo (12-11-2026).** Tras insertar, modificar o borrar pagos, ajusta `monto_abonado` de los pedidos afectados con la diferencia, de modo que siempre sea la suma de sus pagos. **Reescrito el 14-11-2026 (fase 8):** solo cuenta los abonos vigentes (`anulado = 0`); anular un abono resta su monto, y reactivar uno anulado se rechaza con el error 50080 |
 | `trg_auditoria_inmutable` | Trigger | **Reescrito (fase 12B, RNFE01).** Sigue rechazando todo `UPDATE` y `DELETE` de la bitácora (error 50125) **salvo uno**: poner `ip = NULL` en filas de más de 90 días, sin cambiar ninguna otra columna. Una sentencia que no alcanza ninguna fila no cambia nada y pasa. El registro del evento queda intacto; solo se borra la dirección IP |
-| `sp_depurar_solicitudes_no_concretadas` | Procedimiento | Borra solicitudes rechazadas o eliminadas, sin pedido, con más de `@meses_antiguedad` meses (12 por defecto, RNFO04) |
+| `sp_depurar_solicitudes_no_concretadas` | Procedimiento | Borra solicitudes rechazadas o eliminadas, sin pedido, con más de `@meses_antiguedad` meses (12 por defecto, RNFO04). **Desde la fase 16A** compara con la hora de Chile calculada desde UTC |
 
 ## Historial de cambios del esquema
 
@@ -707,8 +801,17 @@ Restricciones: `pk_destinatarios_avisos_historial`, `fk_destinatarios_avisos_his
 | `SolicitudesYAdjuntos` | 14-11-2026 | Tablas nuevas `adjuntos_solicitud` (archivos de las solicitudes, privados) y `solicitudes_historial` (cambios de estado). En `solicitudes`, la columna nueva `huella_ip` con su índice `ix_solicitudes_huella_ip`, y se amplían `descripcion_general` (2000), `motivo_rechazo` (500) y `solicitud_detalles.descripcion` (500). No borra tablas, columnas ni filas (prueba `SolicitudesYAdjuntos_SoloAgrega`). Aplicada en la base demo; no en la real |
 | `CotizacionesYPedidos` | 14-11-2026 | Cotizaciones con `row_version`, respuesta (fecha, vía, quién y motivo de rechazo), borrado lógico y el índice único filtrado `uq_cotizaciones_una_pendiente`. Pedidos con motivo y fecha de anulación, borrado lógico y `uq_pedidos_cotizacion`. Tabla nueva `pedidos_historial`. En `pagos`, la anulación de abonos y el trigger `trg_pagos_recalcular_monto_abonado` reescrito (solo suma los vigentes). Amplía `cotizaciones.observaciones` (2000), `cotizacion_materiales.medida_aplicada` (100) y `pedidos.direccion_instalacion` (300). Antes de cada regla nueva completa los datos existentes: respuesta «presencial» de las cotizaciones ya respondidas, motivo «Anulado antes de la fase 8» de los pedidos anulados y una fila de creación en el historial de cada pedido. Revertirla se detiene (`THROW` 50081 o 50082) si hay abonos anulados o textos que no caben en las columnas anteriores, sin tocar nada. Solo agrega y amplía (prueba `CotizacionesYPedidos_SoloAgrega`). La API la aplica en la base demo al arrancar; la base real espera la autorización del usuario |
 | `MantenedoresYAvisos` | 14-11-2026 | Solo agrega. `row_version` en `categorias`, `productos`, `catalogo`, `materiales`, `empleados` y `clientes`. En `horarios_atencion`, `id_empleado_modifica` (FK), `fecha_modificacion` y la restricción `ck_horarios_cerrado`. Tablas nuevas `disponibilidad_empleados`, `destinatarios_avisos` y `destinatarios_avisos_historial`. Amplía `categorias.descripcion` (300), `productos.descripcion` (500) y `cartel_digital.tiempo_estimado_regreso` (100). `Down()` se detiene con `THROW 50090` o `50091` si hay datos en las tablas nuevas o textos que no caben en las columnas anteriores. Aplicada en la base demo; no en la real. Pruebas: `MigracionTests.MantenedoresYAvisos_SoloAgrega` y `RevertirMantenedoresYAvisos_SeDetieneAntesDePerderDatos` |
+| `RostroConPruebaDeVida` | 15-11-2026 | **Fase 10.** Solo agrega. En `rostros_empleado`, las tres muestras cifradas (`descriptor_frente`, `_izquierda`, `_derecha`), `id_empleado_registra` (FK) y `formato_muestras`, todas nulas, con `ck_rostros_empleado_muestras`. Tablas nuevas `desafios_rostro` y `calibracion_rostro`. `Down()` se detiene si ya hay desafíos, mediciones o rostros con las columnas nuevas |
+| `RostroMuestrasPorLado` | 15-11-2026 | **Fase 10.** Solo cambia `ck_rostros_empleado_muestras` para admitir el formato 3 (cada muestra cifrada con su lado). No toca filas. `Down()` se detiene si hay rostros de formato 3 |
+| `NotificacionesYAuditoria` | 16-11-2026 | **Fase 11.** Solo agrega. Tablas nuevas `auditoria` (con el trigger `trg_auditoria_inmutable`) y `claves_idempotencia`. En `clientes`, `recibe_avisos_estado` e `inhabilitado_en`; en `correos_salientes`, `enlace_baja`, `revisado`, `reenviado_como`, `id_empleado_reenvia` (FK) y `fecha_reenvio`, con dos índices; en `destinatarios_avisos`, `recibe_en_linea`, `recibe_presenciales`, `row_version` y `ck_destinatarios_avisos_preferencia`; `row_version` en `horarios_atencion` y `cartel_digital`. Amplía las reglas de tipos de consentimiento y de acciones del historial de destinos. `Down()` se detiene si las tablas o columnas nuevas tienen datos |
 | `CatalogoRealDelTaller` | 17-11-2026 | **Fase 12B.** Reemplaza el catálogo de prueba por el catálogo real del taller: borra las 5 categorías y los 4 a 19 productos anteriores y rehace 4 categorías (ids 1 a 4) y 16 productos (ids 1 a 16). En `productos`, los límites de medidas (`ancho_min_mm`…) y `ck_productos_medidas`; tablas nuevas `producto_medidas_fijas` y `producto_opciones`; en `solicitud_detalles`, `opciones`. Lo que usaba un producto viejo (publicaciones de la vitrina e ítems de solicitudes) se reasigna **antes** al producto nuevo más parecido, en dos pasos con productos temporales (ids 1001 en adelante); en una base sin referencias (la real) solo borra e inserta. Probada hacia adelante y hacia atrás sobre una copia de la demo. `Down()` restaura las 5 categorías y 4 productos originales y apunta todo al producto 1: no es reversible sin perder la equivalencia fina. Aplicada en la demo; no en la real. Prueba: `MigracionTests.CatalogoRealDelTaller_SoloBorraElCatalogoViejo` |
 | `IndicadoresDashboard` | 17-11-2026 | **Fase 12B (RNFO11, RNFP26, RNFE01).** Tres vistas (`vw_indicadores_pedidos`, `_solicitudes` e `_items`), cuatro índices (ver «Índices del dashboard») y el trigger de la bitácora reescrito para admitir solo el borrado de la IP a los 90 días. No borra tablas, columnas ni filas; reemplaza `ix_sol_detalles_solicitud` por una versión que lo cubre. `Down()` borra las vistas, restaura el trigger inmutable y quita los índices. Aplicada en la demo; no en la real. Pruebas: `MigracionTests.IndicadoresDashboard_SoloAgregaVistasEIndices_YElTriggerSoloAdmiteBorrarLaIp` y `PurgaIpAuditoriaTests` |
+| `ExportacionesDeReportes` | 20-11-2026 | **Fase 13A.** Tabla nueva `trabajos_exportacion` con sus restricciones e índices. Solo agrega |
+| `IngresoConGoogle` | 21-11-2026 | **Fase 14A.** Tabla nueva `identidades_externas` (cuentas de Google de los clientes). Solo agrega |
+| `GoogleParaPersonal` | 21-11-2026 | **Fase 14C.** En `identidades_externas`, `id_cliente` admite nulo y se agrega `id_empleado` (FK en cascada), con `ck_identidades_externas_destino` y los índices únicos por cuenta filtrados |
+| `HoraDeChileEnLaBase` | 22-11-2026 | **Fase 16A.** Cambia el valor por defecto de las ocho fechas `datetime2`/`date` que se llenan solas por la hora de Chile calculada desde UTC (ver «Convenciones»), y `sp_depurar_solicitudes_no_concretadas` para que compare con esa hora. No toca filas, tipos ni vistas. Es la última: la base de producción se creó con las 20 en la fase 16C |
+
+**Desde las migraciones hasta la base de producción.** Las migraciones que esta tabla dice «aplicadas en la demo; no en la real» se aplicaron todas en la fase 16C, al crear la base de producción en Azure SQL con las 20 migraciones. El script [LetreriaLosHerreraDB.sql](LetreriaLosHerreraDB.sql) crea una base igual a esa (comprobado el 6-12-2026, fase 17).
 
 ## Índices del dashboard (fase 12B, RNFO11)
 

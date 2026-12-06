@@ -1,13 +1,13 @@
 import { Component, lazy, Suspense, useState } from 'react';
-import { Map as IconoMapa, Store } from 'lucide-react';
+import { Map as IconoMapa, MapPin, Store } from 'lucide-react';
 import { Boton, Enlace } from '../../../componentes/ui';
 import { TALLER } from '../../../configuracion/taller';
 import estilos from './MapaUbicacion.module.css';
 
 const MapaInteractivo = lazy(() => import('./MapaInteractivo'));
 
-// Si el mapa interactivo no carga (sin conexión, o falló su archivo), se vuelve a la imagen en lugar de
-// que el error tumbe toda la portada.
+// Si el mapa interactivo no carga (sin conexión, o falló su archivo), se vuelve al recuadro de la dirección en
+// lugar de que el error tumbe toda la portada.
 class SiFallaElMapa extends Component {
   state = { fallo: false };
 
@@ -27,16 +27,21 @@ const ANUNCIOS = {
 };
 
 /**
- * Ubicación del taller (S01). Primero muestra una imagen del mapa alojada en el propio sitio: el
- * navegador no pide nada a terceros hasta que el visitante elige el mapa interactivo (OpenStreetMap) o
- * la vista de la fachada (Google Street View).
+ * Ubicación del taller (S01). Primero muestra un recuadro propio con la dirección: el navegador no pide nada
+ * a terceros hasta que el visitante elige el mapa interactivo (OpenStreetMap) o la vista de la fachada
+ * (Google Street View). Desde la fase 17 no hay imagen hecha con teselas de OpenStreetMap, porque su política
+ * no permite descargarlas por adelantado (decisión del usuario, 6-12-2026).
  */
 export function MapaUbicacion() {
   const [vista, setVista] = useState('imagen');
   const [intento, setIntento] = useState(0);
   const descripcion = `Mapa de ${TALLER.direccion}, ${TALLER.ciudad}, con la ubicación de ${TALLER.nombre}`;
-  const imagen = (alt) => (
-    <img src="/mapa/ubicacion-taller.webp" alt={alt} className={estilos.imagen} width="1200" height="600" loading="lazy" decoding="async" />
+  const imagen = () => (
+    <div className={estilos.recuadro}>
+      <MapPin aria-hidden="true" className={estilos.pin} />
+      <span className={estilos.direccion}>{TALLER.direccion}</span>
+      <span>{TALLER.ciudad}</span>
+    </div>
   );
 
   const botonMapa = (
@@ -55,7 +60,7 @@ export function MapaUbicacion() {
       <div className={estilos.marco}>
         {vista === 'imagen' && (
           <>
-            {imagen(descripcion)}
+            {imagen()}
             <div className={estilos.activar}>{botonMapa}{botonFachada}</div>
           </>
         )}
@@ -63,7 +68,7 @@ export function MapaUbicacion() {
           <>
             <SiFallaElMapa key={intento} respaldo={(
               <>
-                {imagen(descripcion)}
+                {imagen()}
                 <div className={estilos.activar}>
                   <Boton variante="secundario" tamano="compacto" iconoInicio={IconoMapa} onClick={() => setIntento((i) => i + 1)}>
                     No cargó el mapa. Reintentar
@@ -71,7 +76,7 @@ export function MapaUbicacion() {
                 </div>
               </>
             )}>
-              <Suspense fallback={imagen('')}>
+              <Suspense fallback={imagen()}>
                 <MapaInteractivo descripcion={descripcion} />
               </Suspense>
             </SiFallaElMapa>
