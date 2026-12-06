@@ -20,7 +20,8 @@ CI = ".github/workflows/ci.yml"
 MIGRAR = ".github/workflows/migrar.yml"
 RESPALDO = ".github/workflows/respaldo.yml"
 COMPROBAR = "docs/base-de-datos/permisos-synctime-app-comprobar.sql"
-ARCHIVOS = [CI, MIGRAR, RESPALDO, COMPROBAR, ".github/dependabot.yml", ".gitleaks.toml", ".trivyignore", "scripts/ci-resumen.py"]
+LANZADOR = ".claude/launch.json"
+ARCHIVOS = [CI, MIGRAR, RESPALDO, COMPROBAR, LANZADOR, ".github/dependabot.yml", ".gitleaks.toml", ".trivyignore", "scripts/ci-resumen.py"]
 # Una prueba de integracion cualquiera, para la regla de «sin DateTime.Now».
 PRUEBA_BACKEND = f"{API}/LetrerosHerreraSYNCTIMEapi.Tests/FlujoNegocioTests.cs"
 
@@ -457,6 +458,33 @@ class ValidadorDeWorkflows(unittest.TestCase):
     def test_prueba_del_backend_con_datetime_now(self):
         self.agregar(PRUEBA_BACKEND, "\n// var ahora = DateTime.Now;\nclass Mala { object o = DateTime.Now; }\n")
         self.assertDetecta("hora-de-pruebas")
+
+    # --- Lanzador local (fase 17, bloque B): la API de demostracion no puede terminar en la base real ---
+    def test_el_lanzador_local_no_fija_la_base_de_demostracion(self):
+        self.cambiar(LANZADOR, r'\s*"--ConnectionStrings:DefaultConnection=[^"]*",', "")
+        self.assertDetecta("lanzador-local")
+
+    def test_el_lanzador_local_apunta_a_la_base_real(self):
+        self.cambiar(LANZADOR, r"LetreriaLosHerreraDB_Demo", "LetreriaLosHerreraDB")
+        self.assertDetecta("lanzador-local")
+
+    def test_el_lanzador_local_repite_la_conexion_y_gana_la_real(self):
+        # En .NET gana el ULTIMO valor de la linea de comandos.
+        self.cambiar(LANZADOR, r'("--ConnectionStrings:DefaultConnection=[^"]*",)', r'\1 "--ConnectionStrings:DefaultConnection=Server=x;Database=LetreriaLosHerreraDB;",')
+        self.assertDetecta("lanzador-local")
+
+    def test_el_lanzador_local_pasa_la_conexion_antes_del_separador(self):
+        # Antes de «--» el argumento es de dotnet run y no llega a la API.
+        self.cambiar(LANZADOR, r'"https",\s*"--",\s*("--ConnectionStrings:DefaultConnection=[^"]*",)', r'"https", \1 "--",')
+        self.assertDetecta("lanzador-local")
+
+    def test_el_lanzador_local_sin_correo_en_bandeja(self):
+        self.cambiar(LANZADOR, r',\s*"--Correo:Modo=Bandeja"(\s*\])', r"\1")
+        self.assertDetecta("lanzador-local")
+
+    def test_el_lanzador_local_sin_configuracion_de_la_api(self):
+        self.cambiar(LANZADOR, r"LetrerosHerreraSYNCTIMEapi\"", 'OtraCosa"', veces=0)
+        self.assertDetecta("lanzador-local")
 
 
 class VerificacionDelRespaldo(unittest.TestCase):

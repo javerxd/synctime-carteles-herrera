@@ -20,7 +20,10 @@
         "--project",
         "backend/Proyecto-Carteles-herrera-synctime-main/LetrerosHerreraSYNCTIMEapi",
         "--launch-profile",
-        "https"
+        "https",
+        "--",
+        "--ConnectionStrings:DefaultConnection=Server=localhost\\SQLEXPRESS;Database=LetreriaLosHerreraDB_Demo;Trusted_Connection=True;TrustServerCertificate=True;",
+        "--Correo:Modo=Bandeja"
       ],
       "port": 7112
     },
@@ -34,6 +37,7 @@
         "--launch-profile",
         "https",
         "--",
+        "--ConnectionStrings:DefaultConnection=Server=localhost\\SQLEXPRESS;Database=LetreriaLosHerreraDB_Demo;Trusted_Connection=True;TrustServerCertificate=True;",
         "--Correo:AvisosTaller=avisos.demo@letreria.test",
         "--Correo:Modo=Bandeja"
       ],
@@ -49,6 +53,7 @@
         "--launch-profile",
         "https",
         "--",
+        "--ConnectionStrings:DefaultConnection=Server=localhost\\SQLEXPRESS;Database=LetreriaLosHerreraDB_Demo;Trusted_Connection=True;TrustServerCertificate=True;",
         "--Correo:AvisosTaller=avisos.demo@letreria.test",
         "--Correo:Modo=Bandeja",
         "--RostroFacial:Calibracion:Activa=true"

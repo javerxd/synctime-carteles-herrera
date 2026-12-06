@@ -13,9 +13,9 @@ export const TALLER = {
   // Vista de la fachada en Google Street View (inserción entregada por el taller). Se carga solo si el
   // visitante pulsa «Ver la fachada».
   fachada: 'https://www.google.com/maps/embed?pb=!3m2!1ses!2scl!4v1794591098723!5m2!1ses!2scl!6m8!1m7!1swMmqLZzETI8WB-cDKNUSzA!2m2!1d-37.46377903842519!2d-72.34823461084247!3f242.78394900186683!4f4.498664960572668!5f0.7820865974627469',
-  // De prueba (13-11-2026): numero del desarrollador. Se cambia por el del taller antes de la entrega.
-  whatsapp: '56930667967',
-  telefono: '+56 9 3066 7967',
+  // Teléfono y WhatsApp del taller (entregados el 6-12-2026; reemplazan al número de prueba).
+  whatsapp: '56972729370',
+  telefono: '+56 9 7272 9370',
   // Correo para que la gente escriba al taller. Los avisos automaticos usan otra cuenta
   // (letrerosherrera.avisos@gmail.com), que no se publica.
   correo: 'contacto.letrerosherrera@gmail.com',

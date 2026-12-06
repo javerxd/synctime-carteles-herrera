@@ -36,11 +36,13 @@ export function MapaUbicacion() {
   const [vista, setVista] = useState('imagen');
   const [intento, setIntento] = useState(0);
   const descripcion = `Mapa de ${TALLER.direccion}, ${TALLER.ciudad}, con la ubicación de ${TALLER.nombre}`;
-  const imagen = () => (
+  // Los botones van dentro del recuadro, en su propio flujo: en un teléfono angosto ya no tapan la dirección (fase 17, bloque B).
+  const imagen = (acciones) => (
     <div className={estilos.recuadro}>
       <MapPin aria-hidden="true" className={estilos.pin} />
       <span className={estilos.direccion}>{TALLER.direccion}</span>
       <span>{TALLER.ciudad}</span>
+      {acciones && <div className={estilos.acciones}>{acciones}</div>}
     </div>
   );
 
@@ -58,29 +60,25 @@ export function MapaUbicacion() {
   return (
     <figure className={estilos.mapa}>
       <div className={estilos.marco}>
-        {vista === 'imagen' && (
-          <>
-            {imagen()}
-            <div className={estilos.activar}>{botonMapa}{botonFachada}</div>
-          </>
-        )}
+        {vista === 'imagen' && imagen(<>{botonMapa}{botonFachada}</>)}
         {vista === 'mapa' && (
           <>
+            {/* Mientras carga o si falla, «Ver la fachada» va dentro del recuadro; flotando encima solo cuando ya está el mapa. */}
             <SiFallaElMapa key={intento} respaldo={(
-              <>
-                {imagen()}
-                <div className={estilos.activar}>
+              imagen(
+                <>
                   <Boton variante="secundario" tamano="compacto" iconoInicio={IconoMapa} onClick={() => setIntento((i) => i + 1)}>
                     No cargó el mapa. Reintentar
                   </Boton>
-                </div>
-              </>
+                  {botonFachada}
+                </>,
+              )
             )}>
-              <Suspense fallback={imagen()}>
+              <Suspense fallback={imagen(botonFachada)}>
                 <MapaInteractivo descripcion={descripcion} />
+                {botonFachada && <div className={estilos.activar}>{botonFachada}</div>}
               </Suspense>
             </SiFallaElMapa>
-            {botonFachada && <div className={estilos.activar}>{botonFachada}</div>}
           </>
         )}
         {vista === 'fachada' && (

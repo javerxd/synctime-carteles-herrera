@@ -58,7 +58,6 @@
   gap: var(--espacio-1);
   block-size: 100%;
   padding: var(--espacio-4);
-  padding-block-end: calc(var(--espacio-4) + 3rem);
   text-align: center;
   color: var(--color-texto-secundario);
 }
@@ -73,4 +72,19 @@
   font-size: var(--tamano-lg);
   font-weight: 600;
   color: var(--color-texto);
+}
+
+/* Con el recuadro (al inicio, mientras carga el mapa o si falla) el marco crece con su contenido: sin proporción fija,
+   nada queda tapado ni cortado. La proporción vuelve con el mapa o la fachada. */
+.marco:has(> .recuadro) {
+  aspect-ratio: auto;
+  min-block-size: 12rem;
+}
+
+.acciones {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--espacio-2);
+  margin-block-start: var(--espacio-3);
 }

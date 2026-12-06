@@ -12,7 +12,7 @@ export const PRIVACIDAD = {
       titulo: 'Quién es responsable de tus datos',
       parrafos: [
         'El responsable de tus datos personales es Letreros Herrera (nombre comercial), taller de letreros con domicilio en Villagrán 810, código postal 4440000, Los Ángeles, Región del Bío Bío, Chile.',
-        'Razón social: [Pendiente de completar]. RUT: [Pendiente de completar].',
+        'Razón social: LETREROS HERRERA SPA. RUT: 77.066.218-4.',
         'Para cualquier tema sobre tus datos, incluido el ejercicio de tus derechos, escríbenos a contacto.letrerosherrera@gmail.com. También puedes acercarte al taller en el horario que publicamos en este sitio.',
       ],
     },
@@ -171,7 +171,7 @@ export const TERMINOS = {
       titulo: 'Quién presta el servicio',
       parrafos: [
         'El servicio lo presta Letreros Herrera (nombre comercial), taller de letreros con domicilio en Villagrán 810, código postal 4440000, Los Ángeles, Región del Bío Bío, Chile.',
-        'Razón social: [Pendiente de completar]. RUT: [Pendiente de completar]. Correo de contacto: contacto.letrerosherrera@gmail.com.',
+        'Razón social: LETREROS HERRERA SPA. RUT: 77.066.218-4. Correo de contacto: contacto.letrerosherrera@gmail.com.',
         'Al usar el sitio aceptas estos términos. Si no estás de acuerdo, por favor no lo uses.',
       ],
     },

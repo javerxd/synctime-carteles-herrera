@@ -9,6 +9,7 @@ hora del equipo. La verificacion REAL es la ejecucion en GitHub (y en un Codespa
 Uso:  python scripts/validar-workflows.py [raiz]        (necesita PyYAML: pip install pyyaml)
 Sale con codigo 1 si hay algun FALLO. Las pruebas de este validador son scripts/test_validar_workflows.py.
 """
+import json
 import re
 import sys
 from pathlib import Path
@@ -422,6 +423,45 @@ def revisar_pruebas_del_backend(raiz, resultados):
                     resultados.append(f"FALLO [hora-de-pruebas] {ruta.relative_to(raiz).as_posix()}:{numero} usa la hora del equipo; use HoraChile.Convertir(DateTimeOffset.UtcNow)")
 
 
+def revisar_lanzador_local(raiz, resultados):
+    """Fase 17 (bloque B): las configuraciones de .claude/launch.json que arrancan la API fijan la base de demostracion por la linea
+    de comandos. Los user-secrets del equipo pesan mas que appsettings.Development.json y pueden apuntar a la base real; un argumento
+    de la linea de comandos pesa mas que ellos."""
+    texto = leer(raiz, ".claude/launch.json")
+    if texto is None:
+        return
+    try:
+        lanzador = json.loads(texto)
+    except json.JSONDecodeError as error:
+        resultados.append(f"FALLO [lanzador-local] .claude/launch.json no se puede leer: {error}")
+        return
+    def ultimo(argumentos, prefijo):
+        # En .NET, si un valor se repite en la linea de comandos, gana el ULTIMO.
+        valores = [a[len(prefijo):] for a in argumentos if a.startswith(prefijo)]
+        return valores[-1] if valores else None
+
+    de_la_api = 0
+    for configuracion in lanzador.get("configurations", []):
+        argumentos = configuracion.get("runtimeArgs", [])
+        if "run" not in argumentos or not any("LetrerosHerreraSYNCTIMEapi" in a for a in argumentos):
+            continue
+        de_la_api += 1
+        nombre = configuracion.get("name")
+        # Lo que va antes de «--» es de dotnet run: no llega a la API.
+        para_la_api = argumentos[argumentos.index("--") + 1:] if "--" in argumentos else []
+        conexion = ultimo(para_la_api, "--ConnectionStrings:DefaultConnection=")
+        base = re.search(r"(?:Database|Initial Catalog)\s*=\s*([^;]+)", conexion or "", re.IGNORECASE)
+        if base is None or not base.group(1).strip().endswith("_Demo"):
+            resultados.append(f"FALLO [lanzador-local] «{nombre}» debe pasar, despues de «--», --ConnectionStrings:DefaultConnection con una base "
+                              "terminada en _Demo: sin eso, los user-secrets del equipo pueden llevar la API a la base real")
+        if ultimo(para_la_api, "--Correo:Modo=") != "Bandeja":
+            resultados.append(f"FALLO [lanzador-local] «{nombre}» debe pasar, despues de «--», --Correo:Modo=Bandeja: sin eso, la API local "
+                              "usa el modo de correo de los user-secrets y puede enviar correos de verdad")
+    if de_la_api == 0:
+        resultados.append("FALLO [lanzador-local] .claude/launch.json no tiene ninguna configuracion que arranque la API: si cambio la forma de "
+                          "nombrar el proyecto, actualice esta regla")
+
+
 def validar(raiz):
     raiz = Path(raiz)
     resultados = []
@@ -461,6 +501,7 @@ def validar(raiz):
         if texto:
             revisar_texto_comun(relativo, texto, resultados)
     revisar_pruebas_del_backend(raiz, resultados)
+    revisar_lanzador_local(raiz, resultados)
     if not resultados:
         resultados.append("OK todas las reglas del pipeline se cumplen")
     return resultados
