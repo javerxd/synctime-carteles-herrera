@@ -21,7 +21,7 @@ La OFL permite usar, incrustar y redistribuir la fuente en sitios y aplicaciones
 | Recurso | Licencia | Estado |
 |---|---|---|
 | Fotos reales de los trabajos (`docs/imagenes-trabajos/vitrina/`) | Del taller, entregadas por el usuario el 13-11-2026 | En uso en la vitrina de la base demo: 22 fotos recortadas y convertidas a WebP. Las fotos muestran nombres y logotipos de clientes, con su autorización registrada (fila siguiente). Las tres imágenes generadas por IA de la carpeta original no se usan |
-| Mapa de la portada (`frontend/synctimefront/public/mapa/ubicacion-taller.webp`) | Generado con `scripts/mapa-estatico.py` a partir de teselas de OpenStreetMap | **Por verificar** antes de la entrega: ver «Datos y mapas de OpenStreetMap» |
+| Mapa de la portada | Ya no hay imagen: se quitó en la fase 17 (6-12-2026, decisión del usuario) porque estaba hecha con teselas de OpenStreetMap descargadas por adelantado, lo que su política no permite. Antes de activar el mapa se ve un recuadro propio con la dirección | Resuelto |
 | Logotipo de Letreros Herrera | Del taller, entregado por el usuario el 13-11-2026 | En uso: versión en tinta derivada del original gris (barra, panel, acceso y favicon) en `frontend/synctimefront/public/marca/`. Originales en `docs/marca/originales/` |
 | Logotipos de clientes | De cada cliente | Solo con autorización registrada: desde la fase 5 la API no muestra una publicación con logo sin ella (`PUT /api/v1/catalogo/{id}/autorizacion-logo`) |
 
@@ -43,7 +43,6 @@ La OFL permite usar, incrustar y redistribuir la fuente en sitios y aplicaciones
 | oxlint | 1.89.0 | MIT | Desarrollo |
 | Wrangler (CLI de Cloudflare, por `npx`, sin fijar en `package.json`) | La que baja `npx` | MIT o Apache-2.0 | Desarrollo: publicar a mano el Worker `despertador/` (fase 16C-3, D33). No es parte del sitio |
 | @types/react, @types/react-dom | 19.3.0 | MIT | Desarrollo |
-| Pillow (Python; solo `scripts/mapa-estatico.py`) | Sin versión fijada | HPND (MIT-CMU) | Desarrollo: genera la imagen del mapa; no se distribuye con el sitio |
 
 `axios` y `prop-types` se eliminaron en la fase 3: el cliente HTTP usa `fetch` y los componentes ya no declaran `propTypes`.
 
@@ -54,10 +53,10 @@ Ninguna de estas licencias exige publicar el código propio del proyecto. La MPL
 | Recurso | Licencia | Uso | Cómo se sirve |
 |---|---|---|---|
 | Datos del mapa (© colaboradores de OpenStreetMap) | ODbL | Ubicación del taller en la portada | Atribución visible junto al mapa, con enlace a la página de copyright de OpenStreetMap |
-| Teselas (imágenes del mapa) de `tile.openstreetmap.org` | **Por verificar** (ver abajo) | Mapa interactivo, solo si el visitante lo activa; y la imagen estática de `public/mapa/` | Se piden al servidor de OpenStreetMap solo al activar el mapa. Hay que cumplir la política de uso de teselas de la OSMF |
+| Teselas (imágenes del mapa) de `tile.openstreetmap.org` | ODbL, la misma de los datos, con atribución (ver abajo) | Mapa interactivo, solo si el visitante lo activa | Se piden al servidor de OpenStreetMap solo al activar el mapa, una por vista y sin descargas por adelantado, como pide la política de uso de teselas de la OSMF. La atribución «© colaboradores de OpenStreetMap» va junto al mapa |
 | Vista de la fachada (Google Street View, inserción `google.com/maps/embed` entregada por el taller) y enlace «Abrir en Google Maps» | Condiciones de servicio de Google Maps; la inserción es gratuita y no usa clave | Solo si el visitante pulsa «Ver la fachada» o abre el enlace | Atribución y controles de Google dentro de la inserción, sin modificarlos |
 
-**Por verificar antes de la entrega:** no se pudo comprobar en línea desde el equipo de desarrollo. La página de copyright de OpenStreetMap podría asignar a las teselas la licencia CC BY-SA 2.0, distinta de la ODbL que cubre los datos. Si es así, la imagen estática generada con esas teselas debe cumplir CC BY-SA 2.0 (atribución y compartir igual).
+**Verificado en la fase 17 (6-12-2026):** la página de copyright de OpenStreetMap ya no asigna a las teselas una licencia aparte: se rigen por la ODbL de los datos y exigen la atribución visible, que el sitio muestra junto al mapa. La política de uso de teselas prohíbe descargarlas por adelantado; por eso se quitó la imagen estática de la portada, que se había hecho así.
 
 ## Paquetes del backend
 

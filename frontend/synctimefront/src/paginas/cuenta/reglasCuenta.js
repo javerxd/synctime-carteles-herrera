@@ -12,7 +12,7 @@ const MENSAJES = {
   correo: 'Escribe un correo válido, por ejemplo nombre@correo.cl. Con él ingresas y recuperas tu contraseña.',
   telefono: 'Escribe un teléfono de 9 dígitos, por ejemplo 9 1234 5678.',
   rut: 'El RUT no es válido. Revisa el número y el dígito verificador, por ejemplo 12.345.678-5.',
-  password: `La contraseña debe tener entre ${LIMITES.passwordMinima} y ${LIMITES.passwordMaxima} caracteres.`,
+  password: `La contraseña debe tener entre ${LIMITES.passwordMinima} y ${LIMITES.passwordMaxima} caracteres (cada letra con tilde o ñ cuenta como dos).`,
 };
 
 export function esTelefono(valor) {
@@ -30,7 +30,8 @@ export function errorCorreo(correo = '') {
 
 export function errorPassword(password = '', { vacia = 'Escribe una contraseña.' } = {}) {
   if (!password) return vacia;
-  if (password.length < LIMITES.passwordMinima || password.length > LIMITES.passwordMaxima) return MENSAJES.password;
+  // Fase 17 (L5): el máximo se cuenta en bytes UTF-8, como la API (BCrypt solo lee 72 bytes).
+  if (password.length < LIMITES.passwordMinima || new TextEncoder().encode(password).length > LIMITES.passwordMaxima) return MENSAJES.password;
   return null;
 }
 

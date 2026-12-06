@@ -133,6 +133,24 @@ public static class ConfiguracionDespliegue
         return origenes;
     }
 
+    // Fase 17 (revision de seguridad, M1): la clave que firma los tokens de sesion (HMAC-SHA256) debe tener al menos 32 bytes y no
+    // puede ser el texto de ejemplo de una plantilla («CAMBIE…»). Con una clave debil o conocida, cualquiera podria firmar un token
+    // de dueño. Se revisa en todos los entornos; el mensaje nunca repite la clave.
+    public const int BytesMinimosClaveJwt = 32;
+
+    public static string ClaveJwt(IConfiguration configuracion)
+    {
+        var clave = configuracion["Jwt:Key"];
+        if (string.IsNullOrWhiteSpace(clave))
+            throw new InvalidOperationException("No se configuro Jwt:Key.");
+        if (System.Text.Encoding.UTF8.GetByteCount(clave) < BytesMinimosClaveJwt)
+            throw new InvalidOperationException(
+                $"Jwt:Key es demasiado corta: debe tener al menos {BytesMinimosClaveJwt} bytes. Genere una al azar, por ejemplo con scripts/crear-env.ps1 o scripts/crear-env.sh.");
+        if (clave.StartsWith("cambie", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("Jwt:Key es el texto de ejemplo de una plantilla: reemplacela por una clave al azar.");
+        return clave;
+    }
+
     // La direccion publica del sitio: de aqui salen los enlaces de los correos (confirmar, baja) y del codigo QR.
     // En desarrollo puede faltar (la API avisa cuando la necesita); fuera de desarrollo un enlace roto llega a clientes reales.
     public static void ValidarUrlPublica(IConfiguration configuracion, IHostEnvironment entorno)

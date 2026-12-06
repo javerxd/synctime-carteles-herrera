@@ -1,8 +1,8 @@
 # Modelo entidad-relación — LetreriaLosHerreraDB
 
-Estado del esquema: migración `MantenedoresYAvisos` (14-11-2026). Fuente única del esquema: el modelo de EF Core (`LetrerosHerreradbContext.cs`) y sus migraciones. El script completo para crear la base está en [`LetreriaLosHerreraDB.sql`](LetreriaLosHerreraDB.sql) y el detalle de cada columna en el [diccionario de datos](diccionario-de-datos.md).
+Estado del esquema: migración `HoraDeChileEnLaBase` (22-11-2026), la última de las 20; es el de la base de producción (Azure SQL) y el que crea el script. Revisado el 6-12-2026 (fase 17). Fuente única del esquema: el modelo de EF Core (`LetrerosHerreradbContext.cs`) y sus migraciones. El script completo para crear la base está en [`LetreriaLosHerreraDB.sql`](LetreriaLosHerreraDB.sql) y el detalle de cada columna en el [diccionario de datos](diccionario-de-datos.md).
 
-27 tablas, 1 vista, 2 triggers y 1 procedimiento almacenado.
+35 tablas (más `__EFMigrationsHistory`), 4 vistas, 3 triggers y 1 procedimiento almacenado. Todas las tablas están en el diagrama; el diagrama muestra en cada una las columnas que explican sus relaciones, y el diccionario las tiene todas.
 
 ## Diagrama
 
@@ -63,6 +63,14 @@ erDiagram
     destinatarios_avisos ||--o{ destinatarios_avisos_historial : "registra cada acción"
     empleados |o--o{ destinatarios_avisos_historial : "hace la acción (nulo si confirma el enlace)"
 
+    productos ||--o{ producto_medidas_fijas : "tiene medidas fijas (fase 12B)"
+    productos ||--o{ producto_opciones : "ofrece opciones (fase 12B)"
+    empleados ||--o{ calibracion_rostro : "se mide (fase 10)"
+    empleados ||--o{ calibracion_rostro : "hace la medición"
+    empleados |o--o{ rostros_empleado : "inicia el registro (fase 10)"
+    empleados |o--o{ correos_salientes : "reenvía (fase 11)"
+    empleados ||--o{ trabajos_exportacion : "pide el reporte (fase 13A)"
+
     categorias {
         int id_categoria PK
         nvarchar nombre UK
@@ -111,6 +119,8 @@ erDiagram
         bit activo "0 = cuenta inhabilitada"
         datetimeoffset fecha_verificacion_correo "nulo = sin confirmar"
         rowversion row_version "fase 9"
+        bit recibe_avisos_estado "fase 11"
+        datetimeoffset inhabilitado_en "fase 11: baja de la cuenta"
     }
     empleados {
         int id_empleado PK
@@ -263,6 +273,7 @@ erDiagram
         bit abierto
         int id_empleado_modifica FK "fase 9"
         datetimeoffset fecha_modificacion "fase 9"
+        rowversion row_version "fase 11"
     }
     cartel_digital {
         int id_cartel PK "siempre 1"
@@ -271,6 +282,7 @@ erDiagram
         nvarchar tiempo_estimado_regreso
         datetime2 fecha_ultima_modificacion
         int id_empleado_modifica FK
+        rowversion row_version "fase 11"
     }
     rostros_empleado {
         int id_rostro PK
@@ -283,6 +295,11 @@ erDiagram
         datetimeoffset bloqueado_hasta
         varbinary token_equipo_hash
         datetimeoffset fecha_autorizacion_equipo
+        varbinary descriptor_frente "fase 10, cifrado"
+        varbinary descriptor_izquierda "fase 10, cifrado"
+        varbinary descriptor_derecha "fase 10, cifrado"
+        int id_empleado_registra FK "fase 10"
+        tinyint formato_muestras "2 o 3"
     }
     consentimientos {
         int id_consentimiento PK
@@ -358,6 +375,9 @@ erDiagram
         int intentos
         datetimeoffset proximo_intento
         nvarchar ultimo_error
+        bit revisado "fase 11"
+        bigint reenviado_como "fase 11"
+        int id_empleado_reenvia FK "fase 11"
     }
     disponibilidad_empleados {
         int id_disponibilidad PK
@@ -377,6 +397,8 @@ erDiagram
         datetimeoffset fecha_solicitud
         datetimeoffset fecha_confirmacion
         datetimeoffset fecha_retiro
+        bit recibe_en_linea "fase 11"
+        bit recibe_presenciales "fase 11"
     }
     destinatarios_avisos_historial {
         int id_historial PK
@@ -387,9 +409,73 @@ erDiagram
         datetimeoffset fecha
         nvarchar detalle
     }
+    producto_medidas_fijas {
+        int id_medida PK
+        int id_producto FK
+        int ancho_mm
+        int alto_mm
+    }
+    producto_opciones {
+        int id_opcion PK
+        int id_producto FK
+        nvarchar grupo "por ejemplo Material"
+        nvarchar valor
+        int orden
+    }
+    desafios_rostro {
+        int id_desafio PK
+        char token_hash UK "SHA-256"
+        char correo_hash
+        varchar orden "izquierda_derecha o derecha_izquierda"
+        datetimeoffset emitido
+        datetimeoffset vence
+        datetimeoffset usado
+    }
+    calibracion_rostro {
+        int id_medicion PK
+        int id_empleado FK
+        varchar etiqueta "propio u otra_persona"
+        float distancia_frente
+        float umbral_vigente
+        int id_empleado_registra FK
+        datetimeoffset fecha
+    }
+    auditoria {
+        bigint id_auditoria PK
+        datetimeoffset fecha
+        int id_empleado "sin FK"
+        int id_cliente "sin FK"
+        nvarchar rol
+        varchar entidad
+        varchar id_entidad
+        varchar accion
+        nvarchar detalle
+        varchar ip "se borra a los 90 días"
+    }
+    claves_idempotencia {
+        bigint id_clave PK
+        char clave "UK con ambito, tipo e id de usuario"
+        varchar ambito
+        int id_usuario
+        varchar tipo_usuario "cliente o empleado"
+        char hash_cuerpo
+        int estado_http
+        datetimeoffset vence
+    }
+    trabajos_exportacion {
+        uniqueidentifier id_trabajo PK
+        varchar reporte "operativo, gerencial, parametrizable"
+        varchar formato "xlsx, csv, pdf"
+        varchar estado "pendiente, procesando, listo, fallido"
+        int id_empleado FK
+        datetimeoffset fecha_pedido
+        datetimeoffset fecha_vencimiento
+    }
 ```
 
 `horarios_atencion` se relaciona solo con `empleados`, por quién lo cambió por última vez. `correos_salientes` tampoco: es la cola de salida del correo, y cada fila dice a qué se refiere en `referencia`. `consultas_contacto` tampoco: es la bandeja del formulario de contacto de la portada, y su consentimiento de privacidad queda en `consentimientos` con la referencia `contacto:{id}`. La vista `vw_metricas_conversion_online` se calcula a partir de `solicitudes` y `pedidos`. `trabajos_exportacion` (fase 13A) guarda los archivos de reportes que se preparan en segundo plano y se relaciona solo con `empleados`, por quién los pidió; el contenido del reporte no se guarda en la base, solo el archivo temporal en `almacen/exportaciones/`.
+
+`auditoria` y `claves_idempotencia` (fase 11) no tienen claves foráneas a propósito. La bitácora guarda quién hizo cada cosa (`id_empleado` o `id_cliente`) sin FK, para que sobreviva a la persona; es inmutable (trigger `trg_auditoria_inmutable`, salvo borrar la IP a los 90 días). Las claves de idempotencia guardan la respuesta de una petición que crea algo, para que repetirla no cree nada dos veces, y vencen a las 24 horas. `desafios_rostro` (fase 10) tampoco tiene FK: identifica a la persona por el hash de su correo, y cada desafío sirve una sola vez. `calibracion_rostro` guarda solo distancias y giros, sin datos biométricos.
 
 `adjuntos_solicitud` guarda los logos y diseños que acompañan a una solicitud. Mientras no tiene solicitud es un borrador del cliente, y se vincula al enviarla. Sus archivos son privados (carpeta `Adjuntos:Carpeta`, fuera del repositorio). `solicitudes_historial` guarda cada cambio de estado de una solicitud, con quién lo hizo: un empleado, el cliente o, si ninguno, el sistema.
 

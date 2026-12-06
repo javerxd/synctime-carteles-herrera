@@ -8,8 +8,7 @@ export const TALLER = {
   // Enlace a Google Maps entregado por el taller: el visitante decide abrirlo; la página no pide nada a
   // terceros por su cuenta.
   mapa: 'https://maps.app.goo.gl/HzJtEy3jetsBmztNA',
-  // Punto exacto del taller, entregado el 13-11-2026. Si cambia, regenerar la imagen del mapa con
-  // scripts/mapa-estatico.py.
+  // Punto exacto del taller, entregado el 13-11-2026: el centro del mapa interactivo.
   coordenadas: { latitud: -37.46377531272541, longitud: -72.34832848822964 },
   // Vista de la fachada en Google Street View (inserción entregada por el taller). Se carga solo si el
   // visitante pulsa «Ver la fachada».

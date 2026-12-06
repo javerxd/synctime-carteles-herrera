@@ -1,67 +1,43 @@
 ﻿-- =====================================================================================
 -- SyncTime - Letreros Herrera (la base conserva el nombre LetreriaLosHerreraDB)
--- Script completo de la base de datos: tablas, restricciones, índices, datos iniciales,
--- triggers, vista y procedimiento almacenado. Estado: migración NotificacionesYAuditoria.
--- Generado el 15-11-2026 desde el modelo de EF Core, que es la fuente única del esquema.
+-- Script consolidado de la base de datos: tablas, restricciones, índices, datos iniciales,
+-- vistas, procedimiento almacenado, triggers e historial de migraciones.
+-- Estado: las 20 migraciones, hasta HoraDeChileEnLaBase (20261122073024), que es la que
+-- tiene la base de producción (Azure SQL, synctime-db).
+-- Generado el 6-12-2026 (fase 17):
+--   * Sección 1, desde el modelo de EF Core (dotnet ef dbcontext script), que es la fuente
+--     única del esquema.
+--   * Sección 2, con las definiciones que dejan las migraciones en una base nueva.
+--   * Sección 3, con el historial, para que la API reconozca la base como actualizada.
+-- Comprobado el 6-12-2026: una base creada con este script es igual a una base creada con
+-- las 20 migraciones (columnas, tipos, valores por omisión, restricciones, índices, claves
+-- foráneas, vistas, procedimiento, triggers y datos iniciales). La evidencia está en
+-- docs/evidencias/17-script-sql-2026-12-06.md.
 --
--- Cambios de la revisión del 12-11-2026 (tabla pedidos):
---   * estado        -> estado_pedido: aceptado, en_proceso, terminado, entregado, anulado.
---                      "anulado" reemplaza a "cancelado", que en Chile se entiende como "pagado".
---   * estado_pago   (nuevo, calculado): no_pagado, abonado, pagado_total.
---   * monto_abonado (nuevo, pesos), saldo_pendiente (nuevo, calculado) y numero_factura (nuevo, opcional).
---   * origen        (nuevo): cotizacion o directo (pedido presencial acordado en el taller).
---   * pagos         (tabla nueva): historial de abonos con monto, fecha, medio de pago y quién lo
---                      registró. Un trigger mantiene monto_abonado igual a la suma de los pagos.
---   * ck_pedidos_montos_enteros (nueva): los montos del pedido van en pesos, sin decimales.
+-- Qué contiene, por fase:
+--   * Pedidos con estado operativo y de pago independientes, abonos en la tabla pagos e
+--     historial de cambios (revisión del 12-11 y fase 8).
+--   * Cola de correo, consentimientos e imágenes (fase 4). Catálogo y contacto (fase 5).
+--   * Cuentas y sesión (fase 6). Solicitudes y adjuntos (fase 7). Cotizaciones (fase 8).
+--   * Mantenedores, horarios, disponibilidad y destinatarios de avisos (fase 9).
+--   * Rostro con prueba de vida y calibración (fase 10). Auditoría inmutable, idempotencia
+--     y privacidad (fase 11).
+--   * Catálogo real del taller y vistas de indicadores (fase 12B).
+--   * Exportaciones de reportes (fase 13A).
+--   * Identidades de Google para clientes y personal (fases 14A y 14C).
+--   * Fechas en hora de Chile (fase 16A).
+--   El detalle de cada tabla está en diccionario-de-datos.md y el modelo en
+--   modelo-entidad-relacion.md.
 --
--- Fase 4 (13-11-2026), tablas nuevas:
---   * correos_salientes: cola de salida del correo (avisos al taller), con reintentos.
---   * consentimientos:   quién aceptó qué documento, en qué versión y cuándo, y su revocación.
---   * imagenes:          imágenes subidas por el taller (los archivos WebP quedan fuera de la base).
---
--- Fases 5 a 7 (13 y 14-11-2026): catálogo con autorización de logo y consultas de contacto
---   (PortadaPublica); tokens de renovación y códigos de cuenta (CuentasYSesion); adjuntos e
---   historial de solicitudes, y huella de IP (SolicitudesYAdjuntos).
---
--- Fase 8 (14-11-2026), migración CotizacionesYPedidos:
---   * cotizaciones:      versión, respuesta (fecha, vía, quién, motivo), borrado lógico y una sola
---                        pendiente por solicitud (índice único filtrado). Montos en pesos enteros.
---   * pedidos:           motivo y fecha de anulación, borrado lógico y un pedido por cotización.
---   * pedidos_historial: (tabla nueva) cada cambio de estado del pedido, con quién y cuándo.
---   * pagos:             un abono mal ingresado se anula con motivo; el trigger suma solo los no
---                        anulados y no deja reactivar uno anulado.
---
--- Fase 9 (15-11-2026), migración MantenedoresYAvisos (sección 2b):
---   * row_version en categorias, productos, catalogo, materiales, empleados y clientes.
---   * horarios_atencion: quién y cuándo, y un día cerrado no guarda horas (ck_horarios_cerrado).
---   * disponibilidad_empleados: (tabla nueva) franjas semanales de atención del personal.
---   * destinatarios_avisos e historial: (tablas nuevas) a qué correos llegan los avisos del taller.
---   * Descripciones de categorías (300) y productos (500), y regreso estimado del cartel (100), más largos.
---
--- Fase 10 (15-11-2026), migración RostroConPruebaDeVida (sección 2c):
---   * rostros_empleado: tres muestras cifradas (descriptor_frente, descriptor_izquierda y
---                       descriptor_derecha), quién inició el registro y el formato de las muestras (2 =
---                       tres muestras sin el lado; 3 = cada una atada a su lado, sección 2d). descriptor_cifrado, el promedio antiguo, deja de usarse.
---   * desafios_rostro:  (tabla nueva) desafíos de la prueba de vida: solo hashes del token y del email,
---                       el orden de los giros y su vigencia. La purga diaria borra los de más de un día.
---   * calibracion_rostro: (tabla nueva) mediciones de la calibración del umbral: solo distancias y giros,
---                       sin datos biométricos.
---
--- Fase 10, seguimiento (15-11-2026), migración RostroMuestrasPorLado (sección 2d):
---   * ck_rostros_empleado_muestras admite formato_muestras 3: cada muestra cifrada con su lado (frente,
---                       izquierda o derecha) en los datos asociados. Las filas de formato 2 se cifraron sin el
---                       lado y la API las trata como «debe registrarse de nuevo».
---
--- Fase 11 (15-11-2026), migración NotificacionesYAuditoria (sección 2e):
---   * auditoria:          (tabla nueva) bitácora inmutable: el trigger trg_auditoria_inmutable rechaza UPDATE y DELETE.
---   * claves_idempotencia: (tabla nueva) Idempotency-Key de las rutas que crean; duran 24 horas.
---   * destinatarios_avisos: recibe_en_linea y recibe_presenciales (al menos uno) y row_version.
---   * clientes:           recibe_avisos_estado (avisos de estado opcionales) e inhabilitado_en (baja de la cuenta).
---   * correos_salientes:  enlace_baja (List-Unsubscribe) y el reenvío de los fallidos (revisado, reenviado_como,
---                         id_empleado_reenvia, fecha_reenvio); índice filtrado de los fallidos.
---   * row_version en horarios_atencion y cartel_digital; consentimientos admite avisos_estado.
+-- Qué NO contiene:
+--   * Los usuarios y permisos de producción (synctime_app con sus DENY): están en
+--     permisos-synctime-app.sql.
+--   * Los datos de demostración (clientes, solicitudes y pedidos de ejemplo): los crea la
+--     API al arrancar en el entorno de desarrollo, nunca en producción.
 --
 -- Cómo ejecutarlo. Crea una base NUEVA y se detiene sin hacer nada si ya existe:
+--   (si se detiene en SSMS, esa ventana queda con SET NOEXEC ON: escriba SET NOEXEC OFF o abra otra
+--   ventana antes de ejecutar otra cosa en ella)
 --   sqlcmd -S localhost\SQLEXPRESS -E -C -I -f 65001 -i LetreriaLosHerreraDB.sql
 --   -f 65001 conserva tildes y eñes; -I activa QUOTED_IDENTIFIER, que exigen los índices filtrados.
 --   En SQL Server Management Studio basta con abrirlo y ejecutarlo (F5).
@@ -85,14 +61,50 @@ SET QUOTED_IDENTIFIER ON;
 GO
 
 -- -------------------------------------------------------------------------------------
--- 1. Tablas, restricciones, índices y datos iniciales
+-- 1. Tablas, restricciones, índices y datos iniciales (modelo de EF Core)
 -- -------------------------------------------------------------------------------------
+CREATE TABLE [auditoria] (
+    [id_auditoria] bigint NOT NULL IDENTITY,
+    [fecha] datetimeoffset(0) NOT NULL DEFAULT (SYSDATETIMEOFFSET()),
+    [id_empleado] int NULL,
+    [id_cliente] int NULL,
+    [rol] nvarchar(20) NULL,
+    [entidad] varchar(40) NOT NULL,
+    [id_entidad] varchar(40) NULL,
+    [accion] varchar(30) NOT NULL,
+    [detalle] nvarchar(2000) NULL,
+    [ip] varchar(45) NULL,
+    CONSTRAINT [pk_auditoria] PRIMARY KEY ([id_auditoria]),
+    CONSTRAINT [ck_auditoria_quien] CHECK (id_empleado IS NULL OR id_cliente IS NULL)
+);
+GO
+
+
 CREATE TABLE [categorias] (
     [id_categoria] int NOT NULL IDENTITY,
     [nombre] nvarchar(80) NOT NULL,
-    [descripcion] nvarchar(250) NULL,
+    [descripcion] nvarchar(300) NULL,
     [activo] bit NOT NULL DEFAULT CAST(1 AS bit),
+    [row_version] rowversion NOT NULL,
     CONSTRAINT [pk_categorias] PRIMARY KEY ([id_categoria])
+);
+GO
+
+
+CREATE TABLE [claves_idempotencia] (
+    [id_clave] bigint NOT NULL IDENTITY,
+    [clave] char(36) NOT NULL,
+    [ambito] varchar(100) NOT NULL,
+    [id_usuario] int NOT NULL,
+    [tipo_usuario] varchar(10) NOT NULL,
+    [hash_cuerpo] char(64) NOT NULL,
+    [estado_http] int NULL,
+    [respuesta] nvarchar(max) NULL,
+    [fecha] datetimeoffset(0) NOT NULL,
+    [vence] datetimeoffset(0) NOT NULL,
+    CONSTRAINT [pk_claves_idempotencia] PRIMARY KEY ([id_clave]),
+    CONSTRAINT [ck_claves_idempotencia_tipo_usuario] CHECK (tipo_usuario IN ('cliente', 'empleado')),
+    CONSTRAINT [ck_claves_idempotencia_vence] CHECK (vence > fecha)
 );
 GO
 
@@ -107,9 +119,12 @@ CREATE TABLE [clientes] (
     [direccion] nvarchar(255) NULL,
     [password_hash] varchar(100) NULL,
     [registrado] AS CONVERT(BIT, CASE WHEN password_hash IS NOT NULL THEN 1 ELSE 0 END) PERSISTED,
-    [fecha_registro] datetime2(0) NOT NULL DEFAULT (SYSDATETIME()),
+    [fecha_registro] datetime2(0) NOT NULL DEFAULT (CONVERT(datetime2(0), SYSDATETIMEOFFSET() AT TIME ZONE 'Pacific SA Standard Time')),
     [activo] bit NOT NULL DEFAULT CAST(1 AS bit),
     [fecha_verificacion_correo] datetimeoffset(0) NULL,
+    [row_version] rowversion NOT NULL,
+    [recibe_avisos_estado] bit NOT NULL DEFAULT CAST(1 AS bit),
+    [inhabilitado_en] datetimeoffset(0) NULL,
     CONSTRAINT [pk_clientes] PRIMARY KEY ([id_cliente]),
     CONSTRAINT [ck_clientes_cuenta_con_correo] CHECK (password_hash IS NULL OR email IS NOT NULL),
     CONSTRAINT [ck_clientes_email] CHECK (email IS NULL OR (email LIKE N'%_@_%._%' AND email NOT LIKE N'% %'))
@@ -132,25 +147,17 @@ CREATE TABLE [consultas_contacto] (
 GO
 
 
-CREATE TABLE [correos_salientes] (
-    [id_correo] bigint NOT NULL IDENTITY,
-    [tipo] varchar(40) NOT NULL,
-    [referencia] varchar(64) NULL,
-    [destinatarios] nvarchar(1000) NOT NULL,
-    [responder_a] nvarchar(254) NULL,
-    [asunto] nvarchar(200) NOT NULL,
-    [cuerpo_html] nvarchar(max) NOT NULL,
-    [cuerpo_texto] nvarchar(max) NOT NULL,
-    [estado] varchar(10) NOT NULL DEFAULT 'pendiente',
-    [intentos] int NOT NULL,
-    [proximo_intento] datetimeoffset(0) NOT NULL,
-    [bloqueado_hasta] datetimeoffset(0) NULL,
-    [ultimo_error] nvarchar(200) NULL,
-    [fecha_creacion] datetimeoffset(0) NOT NULL DEFAULT (SYSDATETIMEOFFSET()),
-    [fecha_envio] datetimeoffset(0) NULL,
-    CONSTRAINT [pk_correos_salientes] PRIMARY KEY ([id_correo]),
-    CONSTRAINT [ck_correos_salientes_estado] CHECK (estado IN ('pendiente', 'enviando', 'enviado', 'fallido')),
-    CONSTRAINT [ck_correos_salientes_intentos] CHECK (intentos >= 0)
+CREATE TABLE [desafios_rostro] (
+    [id_desafio] int NOT NULL IDENTITY,
+    [token_hash] char(64) NOT NULL,
+    [correo_hash] char(64) NOT NULL,
+    [orden] varchar(17) NOT NULL,
+    [emitido] datetimeoffset(0) NOT NULL,
+    [vence] datetimeoffset(0) NOT NULL,
+    [usado] datetimeoffset(0) NULL,
+    CONSTRAINT [pk_desafios_rostro] PRIMARY KEY ([id_desafio]),
+    CONSTRAINT [ck_desafios_rostro_orden] CHECK (orden IN ('izquierda_derecha', 'derecha_izquierda')),
+    CONSTRAINT [ck_desafios_rostro_vigencia] CHECK (vence > emitido AND (usado IS NULL OR usado >= emitido))
 );
 GO
 
@@ -165,23 +172,10 @@ CREATE TABLE [empleados] (
     [password_hash] varchar(100) NOT NULL,
     [rol] nvarchar(20) NOT NULL DEFAULT N'administrador',
     [activo] bit NOT NULL DEFAULT CAST(1 AS bit),
+    [row_version] rowversion NOT NULL,
     CONSTRAINT [pk_empleados] PRIMARY KEY ([id_empleado]),
     CONSTRAINT [ck_empleados_email] CHECK (email LIKE N'%_@_%._%' AND email NOT LIKE N'% %'),
     CONSTRAINT [ck_empleados_rol] CHECK (rol IN (N'administrador', N'dueño', N'diseñador', N'operario'))
-);
-GO
-
-
-CREATE TABLE [horarios_atencion] (
-    [id_horario] int NOT NULL IDENTITY,
-    [dia_semana] tinyint NOT NULL,
-    [nombre_dia] nvarchar(15) NOT NULL,
-    [hora_inicio] time(0) NULL,
-    [hora_fin] time(0) NULL,
-    [abierto] bit NOT NULL DEFAULT CAST(1 AS bit),
-    CONSTRAINT [pk_horarios_atencion] PRIMARY KEY ([id_horario]),
-    CONSTRAINT [ck_horarios_dia] CHECK (dia_semana BETWEEN 1 AND 7),
-    CONSTRAINT [ck_horarios_rango] CHECK (abierto = 0 OR (hora_inicio IS NOT NULL AND hora_fin IS NOT NULL AND hora_fin > hora_inicio))
 );
 GO
 
@@ -192,6 +186,7 @@ CREATE TABLE [materiales] (
     [unidad_medida] nvarchar(30) NOT NULL,
     [costo_unitario_aprox] decimal(12,2) NOT NULL,
     [activo] bit NOT NULL DEFAULT CAST(1 AS bit),
+    [row_version] rowversion NOT NULL,
     CONSTRAINT [pk_materiales] PRIMARY KEY ([id_material]),
     CONSTRAINT [ck_materiales_costo] CHECK (costo_unitario_aprox >= 0)
 );
@@ -202,12 +197,40 @@ CREATE TABLE [productos] (
     [id_producto] int NOT NULL IDENTITY,
     [id_categoria] int NOT NULL,
     [nombre] nvarchar(100) NOT NULL,
-    [descripcion] nvarchar(250) NULL,
+    [descripcion] nvarchar(500) NULL,
     [precio_base_ref] decimal(12,2) NULL,
     [activo] bit NOT NULL DEFAULT CAST(1 AS bit),
+    [ancho_min_mm] int NULL,
+    [ancho_max_mm] int NULL,
+    [alto_min_mm] int NULL,
+    [alto_max_mm] int NULL,
+    [row_version] rowversion NOT NULL,
     CONSTRAINT [pk_productos] PRIMARY KEY ([id_producto]),
+    CONSTRAINT [ck_productos_medidas] CHECK ((ancho_min_mm IS NULL AND ancho_max_mm IS NULL AND alto_min_mm IS NULL AND alto_max_mm IS NULL) OR (ancho_min_mm > 0 AND ancho_max_mm >= ancho_min_mm AND alto_min_mm > 0 AND alto_max_mm >= alto_min_mm)),
     CONSTRAINT [ck_productos_precio] CHECK (precio_base_ref IS NULL OR precio_base_ref >= 0),
     CONSTRAINT [fk_productos_categoria] FOREIGN KEY ([id_categoria]) REFERENCES [categorias] ([id_categoria]) ON DELETE NO ACTION
+);
+GO
+
+
+CREATE TABLE [calibracion_rostro] (
+    [id_medicion] int NOT NULL IDENTITY,
+    [id_empleado] int NOT NULL,
+    [etiqueta] varchar(12) NOT NULL,
+    [distancia_frente] float NOT NULL,
+    [distancia_primer_giro] float NOT NULL,
+    [distancia_segundo_giro] float NOT NULL,
+    [distancia_max_entre_capturas] float NOT NULL,
+    [giro_frente] float NOT NULL,
+    [giro_primero] float NOT NULL,
+    [giro_segundo] float NOT NULL,
+    [umbral_vigente] float NOT NULL,
+    [id_empleado_registra] int NOT NULL,
+    [fecha] datetimeoffset(0) NOT NULL,
+    CONSTRAINT [pk_calibracion_rostro] PRIMARY KEY ([id_medicion]),
+    CONSTRAINT [ck_calibracion_rostro_etiqueta] CHECK (etiqueta IN ('propio', 'otra_persona')),
+    CONSTRAINT [fk_calibracion_rostro_empleado] FOREIGN KEY ([id_empleado]) REFERENCES [empleados] ([id_empleado]),
+    CONSTRAINT [fk_calibracion_rostro_registra] FOREIGN KEY ([id_empleado_registra]) REFERENCES [empleados] ([id_empleado])
 );
 GO
 
@@ -216,9 +239,10 @@ CREATE TABLE [cartel_digital] (
     [id_cartel] int NOT NULL,
     [abierto_en_local] bit NOT NULL DEFAULT CAST(1 AS bit),
     [mensaje_estado] nvarchar(250) NOT NULL DEFAULT N'Local abierto y atendiendo',
-    [tiempo_estimado_regreso] nvarchar(80) NULL,
-    [fecha_ultima_modificacion] datetime2(0) NOT NULL DEFAULT (SYSDATETIME()),
+    [tiempo_estimado_regreso] nvarchar(100) NULL,
+    [fecha_ultima_modificacion] datetime2(0) NOT NULL DEFAULT (CONVERT(datetime2(0), SYSDATETIMEOFFSET() AT TIME ZONE 'Pacific SA Standard Time')),
     [id_empleado_modifica] int NULL,
+    [row_version] rowversion NOT NULL,
     CONSTRAINT [pk_cartel_digital] PRIMARY KEY ([id_cartel]),
     CONSTRAINT [ck_cartel_unico] CHECK (id_cartel = 1),
     CONSTRAINT [fk_cartel_digital_empleado] FOREIGN KEY ([id_empleado_modifica]) REFERENCES [empleados] ([id_empleado])
@@ -258,10 +282,115 @@ CREATE TABLE [consentimientos] (
     [fecha_revocacion] datetimeoffset(0) NULL,
     CONSTRAINT [pk_consentimientos] PRIMARY KEY ([id_consentimiento]),
     CONSTRAINT [ck_consentimientos_revocacion] CHECK (fecha_revocacion IS NULL OR fecha_revocacion >= fecha_aceptacion),
-    CONSTRAINT [ck_consentimientos_tipo] CHECK (tipo IN ('privacidad', 'terminos', 'marketing', 'cookies')),
+    CONSTRAINT [ck_consentimientos_tipo] CHECK (tipo IN ('privacidad', 'terminos', 'marketing', 'cookies', 'avisos_estado')),
     CONSTRAINT [ck_consentimientos_titular] CHECK ((CASE WHEN id_cliente IS NULL THEN 0 ELSE 1 END) + (CASE WHEN id_empleado IS NULL THEN 0 ELSE 1 END) + (CASE WHEN referencia_envio IS NULL THEN 0 ELSE 1 END) = 1),
     CONSTRAINT [fk_consentimientos_cliente] FOREIGN KEY ([id_cliente]) REFERENCES [clientes] ([id_cliente]),
     CONSTRAINT [fk_consentimientos_empleado] FOREIGN KEY ([id_empleado]) REFERENCES [empleados] ([id_empleado])
+);
+GO
+
+
+CREATE TABLE [correos_salientes] (
+    [id_correo] bigint NOT NULL IDENTITY,
+    [tipo] varchar(40) NOT NULL,
+    [referencia] varchar(64) NULL,
+    [destinatarios] nvarchar(1000) NOT NULL,
+    [responder_a] nvarchar(254) NULL,
+    [asunto] nvarchar(200) NOT NULL,
+    [cuerpo_html] nvarchar(max) NOT NULL,
+    [cuerpo_texto] nvarchar(max) NOT NULL,
+    [estado] varchar(10) NOT NULL DEFAULT 'pendiente',
+    [intentos] int NOT NULL,
+    [proximo_intento] datetimeoffset(0) NOT NULL,
+    [bloqueado_hasta] datetimeoffset(0) NULL,
+    [ultimo_error] nvarchar(200) NULL,
+    [fecha_creacion] datetimeoffset(0) NOT NULL DEFAULT (SYSDATETIMEOFFSET()),
+    [fecha_envio] datetimeoffset(0) NULL,
+    [enlace_baja] varchar(400) NULL,
+    [revisado] bit NOT NULL DEFAULT CAST(0 AS bit),
+    [reenviado_como] bigint NULL,
+    [id_empleado_reenvia] int NULL,
+    [fecha_reenvio] datetimeoffset(0) NULL,
+    CONSTRAINT [pk_correos_salientes] PRIMARY KEY ([id_correo]),
+    CONSTRAINT [ck_correos_salientes_estado] CHECK (estado IN ('pendiente', 'enviando', 'enviado', 'fallido')),
+    CONSTRAINT [ck_correos_salientes_intentos] CHECK (intentos >= 0),
+    CONSTRAINT [fk_correos_salientes_empleado_reenvia] FOREIGN KEY ([id_empleado_reenvia]) REFERENCES [empleados] ([id_empleado])
+);
+GO
+
+
+CREATE TABLE [destinatarios_avisos] (
+    [id_destinatario] int NOT NULL IDENTITY,
+    [correo] nvarchar(254) NOT NULL,
+    [estado] varchar(10) NOT NULL,
+    [id_reemplaza] int NULL,
+    [token_hash] char(64) NULL,
+    [vence] datetimeoffset(0) NULL,
+    [id_empleado_solicita] int NOT NULL,
+    [fecha_solicitud] datetimeoffset(0) NOT NULL,
+    [fecha_confirmacion] datetimeoffset(0) NULL,
+    [fecha_retiro] datetimeoffset(0) NULL,
+    [recibe_en_linea] bit NOT NULL DEFAULT CAST(1 AS bit),
+    [recibe_presenciales] bit NOT NULL DEFAULT CAST(0 AS bit),
+    [row_version] rowversion NOT NULL,
+    CONSTRAINT [pk_destinatarios_avisos] PRIMARY KEY ([id_destinatario]),
+    CONSTRAINT [ck_destinatarios_avisos_correo] CHECK (correo COLLATE Latin1_General_100_BIN2 = LOWER(correo) COLLATE Latin1_General_100_BIN2 AND correo LIKE N'%_@_%._%' AND correo NOT LIKE N'% %'),
+    CONSTRAINT [ck_destinatarios_avisos_enlace] CHECK ((estado = 'pendiente' AND token_hash IS NOT NULL AND vence IS NOT NULL) OR (estado <> 'pendiente' AND token_hash IS NULL AND vence IS NULL)),
+    CONSTRAINT [ck_destinatarios_avisos_estado] CHECK (estado IN ('pendiente', 'activo', 'retirado', 'cancelado')),
+    CONSTRAINT [ck_destinatarios_avisos_preferencia] CHECK (recibe_en_linea = 1 OR recibe_presenciales = 1),
+    CONSTRAINT [fk_destinatarios_avisos_empleado] FOREIGN KEY ([id_empleado_solicita]) REFERENCES [empleados] ([id_empleado]),
+    CONSTRAINT [fk_destinatarios_avisos_reemplaza] FOREIGN KEY ([id_reemplaza]) REFERENCES [destinatarios_avisos] ([id_destinatario])
+);
+GO
+
+
+CREATE TABLE [disponibilidad_empleados] (
+    [id_disponibilidad] int NOT NULL IDENTITY,
+    [id_empleado] int NOT NULL,
+    [dia_semana] tinyint NOT NULL,
+    [hora_inicio] time(0) NOT NULL,
+    [hora_fin] time(0) NOT NULL,
+    CONSTRAINT [pk_disponibilidad_empleados] PRIMARY KEY ([id_disponibilidad]),
+    CONSTRAINT [ck_disponibilidad_dia] CHECK (dia_semana BETWEEN 1 AND 7),
+    CONSTRAINT [ck_disponibilidad_rango] CHECK (hora_inicio < hora_fin),
+    CONSTRAINT [fk_disponibilidad_empleado] FOREIGN KEY ([id_empleado]) REFERENCES [empleados] ([id_empleado])
+);
+GO
+
+
+CREATE TABLE [horarios_atencion] (
+    [id_horario] int NOT NULL IDENTITY,
+    [dia_semana] tinyint NOT NULL,
+    [nombre_dia] nvarchar(15) NOT NULL,
+    [hora_inicio] time(0) NULL,
+    [hora_fin] time(0) NULL,
+    [abierto] bit NOT NULL DEFAULT CAST(1 AS bit),
+    [id_empleado_modifica] int NULL,
+    [fecha_modificacion] datetimeoffset(0) NULL,
+    [row_version] rowversion NOT NULL,
+    CONSTRAINT [pk_horarios_atencion] PRIMARY KEY ([id_horario]),
+    CONSTRAINT [ck_horarios_cerrado] CHECK (abierto = 1 OR (hora_inicio IS NULL AND hora_fin IS NULL)),
+    CONSTRAINT [ck_horarios_dia] CHECK (dia_semana BETWEEN 1 AND 7),
+    CONSTRAINT [ck_horarios_rango] CHECK (abierto = 0 OR (hora_inicio IS NOT NULL AND hora_fin IS NOT NULL AND hora_fin > hora_inicio)),
+    CONSTRAINT [fk_horarios_empleado_modifica] FOREIGN KEY ([id_empleado_modifica]) REFERENCES [empleados] ([id_empleado])
+);
+GO
+
+
+CREATE TABLE [identidades_externas] (
+    [id_identidad] int NOT NULL IDENTITY,
+    [id_cliente] int NULL,
+    [id_empleado] int NULL,
+    [proveedor] varchar(20) NOT NULL,
+    [sub] varchar(255) COLLATE Latin1_General_BIN2 NOT NULL,
+    [correo] nvarchar(254) NOT NULL,
+    [fecha_vinculacion] datetimeoffset(0) NOT NULL,
+    [fecha_ultimo_ingreso] datetimeoffset(0) NULL,
+    CONSTRAINT [pk_identidades_externas] PRIMARY KEY ([id_identidad]),
+    CONSTRAINT [ck_identidades_externas_destino] CHECK ((CASE WHEN id_cliente IS NULL THEN 0 ELSE 1 END) + (CASE WHEN id_empleado IS NULL THEN 0 ELSE 1 END) = 1),
+    CONSTRAINT [ck_identidades_externas_proveedor] CHECK (proveedor IN ('google')),
+    CONSTRAINT [fk_identidades_externas_cliente] FOREIGN KEY ([id_cliente]) REFERENCES [clientes] ([id_cliente]) ON DELETE CASCADE,
+    CONSTRAINT [fk_identidades_externas_empleado] FOREIGN KEY ([id_empleado]) REFERENCES [empleados] ([id_empleado]) ON DELETE CASCADE
 );
 GO
 
@@ -294,8 +423,15 @@ CREATE TABLE [rostros_empleado] (
     [bloqueado_hasta] datetimeoffset(0) NULL,
     [token_equipo_hash] varbinary(32) NULL,
     [fecha_autorizacion_equipo] datetimeoffset(0) NULL,
+    [descriptor_frente] varbinary(1024) NULL,
+    [descriptor_izquierda] varbinary(1024) NULL,
+    [descriptor_derecha] varbinary(1024) NULL,
+    [id_empleado_registra] int NULL,
+    [formato_muestras] tinyint NULL,
     CONSTRAINT [pk_rostros_empleado] PRIMARY KEY ([id_rostro]),
-    CONSTRAINT [fk_rostros_empleado_empleado] FOREIGN KEY ([id_empleado]) REFERENCES [empleados] ([id_empleado])
+    CONSTRAINT [ck_rostros_empleado_muestras] CHECK ((formato_muestras IS NULL AND descriptor_frente IS NULL AND descriptor_izquierda IS NULL AND descriptor_derecha IS NULL) OR (formato_muestras IN (2, 3) AND ((fecha_revocacion IS NULL AND descriptor_frente IS NOT NULL AND descriptor_izquierda IS NOT NULL AND descriptor_derecha IS NOT NULL) OR (fecha_revocacion IS NOT NULL AND descriptor_frente IS NULL AND descriptor_izquierda IS NULL AND descriptor_derecha IS NULL)))),
+    CONSTRAINT [fk_rostros_empleado_empleado] FOREIGN KEY ([id_empleado]) REFERENCES [empleados] ([id_empleado]),
+    CONSTRAINT [fk_rostros_empleado_registra] FOREIGN KEY ([id_empleado_registra]) REFERENCES [empleados] ([id_empleado])
 );
 GO
 
@@ -306,7 +442,7 @@ CREATE TABLE [solicitudes] (
     [id_empleado_registra] int NULL,
     [origen] AS CASE WHEN id_empleado_registra IS NULL THEN N'online' ELSE N'presencial' END PERSISTED,
     [descripcion_general] nvarchar(2000) NULL,
-    [fecha_solicitud] datetime2(0) NOT NULL DEFAULT (SYSDATETIME()),
+    [fecha_solicitud] datetime2(0) NOT NULL DEFAULT (CONVERT(datetime2(0), SYSDATETIMEOFFSET() AT TIME ZONE 'Pacific SA Standard Time')),
     [estado] nvarchar(15) NOT NULL DEFAULT N'solicitado',
     [motivo_rechazo] nvarchar(500) NULL,
     [eliminado_logico] bit NOT NULL DEFAULT CAST(0 AS bit),
@@ -339,6 +475,77 @@ CREATE TABLE [tokens_renovacion] (
 GO
 
 
+CREATE TABLE [trabajos_exportacion] (
+    [id_trabajo] uniqueidentifier NOT NULL,
+    [reporte] varchar(20) NOT NULL,
+    [formato] varchar(5) NOT NULL,
+    [filtros] varchar(1000) NOT NULL,
+    [estado] varchar(12) NOT NULL DEFAULT 'pendiente',
+    [id_empleado] int NOT NULL,
+    [rol_solicitante] nvarchar(20) NOT NULL,
+    [fecha_pedido] datetimeoffset(0) NOT NULL,
+    [fecha_inicio] datetimeoffset(0) NULL,
+    [fecha_termino] datetimeoffset(0) NULL,
+    [fecha_vencimiento] datetimeoffset(0) NULL,
+    [bloqueado_hasta] datetimeoffset(0) NULL,
+    [intentos] tinyint NOT NULL DEFAULT CAST(0 AS tinyint),
+    [nombre_archivo] varchar(80) NULL,
+    [tamano_bytes] int NULL,
+    [filas] int NULL,
+    [error] nvarchar(300) NULL,
+    [archivo_borrado_en] datetimeoffset(0) NULL,
+    CONSTRAINT [pk_trabajos_exportacion] PRIMARY KEY ([id_trabajo]),
+    CONSTRAINT [ck_trabajos_exportacion_estado] CHECK (estado IN ('pendiente', 'procesando', 'listo', 'fallido')),
+    CONSTRAINT [ck_trabajos_exportacion_fallido] CHECK (estado <> 'fallido' OR error IS NOT NULL),
+    CONSTRAINT [ck_trabajos_exportacion_formato] CHECK (formato IN ('xlsx', 'csv', 'pdf')),
+    CONSTRAINT [ck_trabajos_exportacion_intentos] CHECK (intentos >= 0),
+    CONSTRAINT [ck_trabajos_exportacion_listo] CHECK (estado <> 'listo' OR (fecha_termino IS NOT NULL AND fecha_vencimiento IS NOT NULL AND nombre_archivo IS NOT NULL AND filas IS NOT NULL)),
+    CONSTRAINT [ck_trabajos_exportacion_reporte] CHECK (reporte IN ('operativo', 'gerencial', 'parametrizable')),
+    CONSTRAINT [fk_trabajos_exportacion_empleado] FOREIGN KEY ([id_empleado]) REFERENCES [empleados] ([id_empleado])
+);
+GO
+
+
+CREATE TABLE [producto_medidas_fijas] (
+    [id_medida] int NOT NULL IDENTITY,
+    [id_producto] int NOT NULL,
+    [ancho_mm] int NOT NULL,
+    [alto_mm] int NOT NULL,
+    CONSTRAINT [pk_producto_medidas_fijas] PRIMARY KEY ([id_medida]),
+    CONSTRAINT [ck_producto_medidas_fijas] CHECK (ancho_mm > 0 AND alto_mm > 0),
+    CONSTRAINT [fk_producto_medidas_fijas_producto] FOREIGN KEY ([id_producto]) REFERENCES [productos] ([id_producto]) ON DELETE CASCADE
+);
+GO
+
+
+CREATE TABLE [producto_opciones] (
+    [id_opcion] int NOT NULL IDENTITY,
+    [id_producto] int NOT NULL,
+    [grupo] nvarchar(60) NOT NULL,
+    [valor] nvarchar(80) NOT NULL,
+    [orden] int NOT NULL,
+    CONSTRAINT [pk_producto_opciones] PRIMARY KEY ([id_opcion]),
+    CONSTRAINT [fk_producto_opciones_producto] FOREIGN KEY ([id_producto]) REFERENCES [productos] ([id_producto]) ON DELETE CASCADE
+);
+GO
+
+
+CREATE TABLE [destinatarios_avisos_historial] (
+    [id_historial] int NOT NULL IDENTITY,
+    [accion] varchar(12) NOT NULL,
+    [correo_enmascarado] nvarchar(254) NOT NULL,
+    [id_destinatario] int NULL,
+    [id_empleado] int NULL,
+    [fecha] datetimeoffset(0) NOT NULL,
+    [detalle] nvarchar(300) NULL,
+    CONSTRAINT [pk_destinatarios_avisos_historial] PRIMARY KEY ([id_historial]),
+    CONSTRAINT [ck_destinatarios_avisos_historial_accion] CHECK (accion IN ('agregar', 'reemplazar', 'confirmar', 'cancelar', 'quitar', 'reenviar', 'probar', 'preferencia')),
+    CONSTRAINT [fk_destinatarios_avisos_historial_destino] FOREIGN KEY ([id_destinatario]) REFERENCES [destinatarios_avisos] ([id_destinatario]),
+    CONSTRAINT [fk_destinatarios_avisos_historial_empleado] FOREIGN KEY ([id_empleado]) REFERENCES [empleados] ([id_empleado])
+);
+GO
+
+
 CREATE TABLE [catalogo] (
     [id_catalogo] int NOT NULL IDENTITY,
     [id_producto] int NOT NULL,
@@ -350,11 +557,12 @@ CREATE TABLE [catalogo] (
     [ancho_mm] int NULL,
     [alto_mm] int NULL,
     [precio_referencial] decimal(12,2) NULL,
-    [fecha_publicacion] datetime2(0) NOT NULL DEFAULT (SYSDATETIME()),
+    [fecha_publicacion] datetime2(0) NOT NULL DEFAULT (CONVERT(datetime2(0), SYSDATETIMEOFFSET() AT TIME ZONE 'Pacific SA Standard Time')),
     [visible] bit NOT NULL DEFAULT CAST(1 AS bit),
     [incluye_logo_cliente] bit NOT NULL DEFAULT CAST(0 AS bit),
     [id_empleado_autoriza_logo] int NULL,
     [fecha_autorizacion_logo] datetimeoffset(0) NULL,
+    [row_version] rowversion NOT NULL,
     CONSTRAINT [pk_catalogo] PRIMARY KEY ([id_catalogo]),
     CONSTRAINT [ck_catalogo_autorizacion_logo] CHECK ((id_empleado_autoriza_logo IS NULL AND fecha_autorizacion_logo IS NULL) OR (id_empleado_autoriza_logo IS NOT NULL AND fecha_autorizacion_logo IS NOT NULL)),
     CONSTRAINT [ck_catalogo_logo] CHECK (visible = 0 OR incluye_logo_cliente = 0 OR fecha_autorizacion_logo IS NOT NULL),
@@ -398,7 +606,7 @@ CREATE TABLE [cotizaciones] (
     [id_cotizacion] int NOT NULL IDENTITY,
     [id_solicitud] int NOT NULL,
     [id_empleado] int NOT NULL,
-    [fecha_cotizacion] datetime2(0) NOT NULL DEFAULT (SYSDATETIME()),
+    [fecha_cotizacion] datetime2(0) NOT NULL DEFAULT (CONVERT(datetime2(0), SYSDATETIMEOFFSET() AT TIME ZONE 'Pacific SA Standard Time')),
     [observaciones] nvarchar(2000) NULL,
     [costo_materiales_total] decimal(12,2) NOT NULL DEFAULT 0.0,
     [costo_mano_obra] decimal(12,2) NOT NULL DEFAULT 0.0,
@@ -434,6 +642,7 @@ CREATE TABLE [solicitud_detalles] (
     [alto_mm] int NULL,
     [cantidad] int NOT NULL DEFAULT 1,
     [area_m2] AS CONVERT(DECIMAL(12,4), CONVERT(BIGINT, ancho_mm) * alto_mm / 1000000.0) PERSISTED,
+    [opciones] nvarchar(500) NULL,
     CONSTRAINT [pk_solicitud_detalles] PRIMARY KEY ([id_solicitud_detalle]),
     CONSTRAINT [ck_sol_detalles_cantidad] CHECK (cantidad > 0),
     CONSTRAINT [ck_sol_detalles_medidas] CHECK ((ancho_mm IS NULL AND alto_mm IS NULL) OR (ancho_mm > 0 AND alto_mm > 0)),
@@ -486,7 +695,7 @@ CREATE TABLE [pedidos] (
     [id_cotizacion] int NULL,
     [origen] nvarchar(15) NOT NULL DEFAULT N'cotizacion',
     [id_empleado_responsable] int NOT NULL,
-    [fecha_pedido] datetime2(0) NOT NULL DEFAULT (SYSDATETIME()),
+    [fecha_pedido] datetime2(0) NOT NULL DEFAULT (CONVERT(datetime2(0), SYSDATETIMEOFFSET() AT TIME ZONE 'Pacific SA Standard Time')),
     [fecha_entrega_estimada] datetime2(0) NOT NULL,
     [fecha_entrega_real] datetime2(0) NULL,
     [modalidad_entrega] nvarchar(25) NOT NULL DEFAULT N'retiro_local',
@@ -524,11 +733,11 @@ CREATE TABLE [pagos] (
     [id_pago] int NOT NULL IDENTITY,
     [id_pedido] int NOT NULL,
     [monto] int NOT NULL,
-    [fecha_pago] date NOT NULL DEFAULT (CONVERT(DATE, SYSDATETIME())),
+    [fecha_pago] date NOT NULL DEFAULT (CONVERT(date, SYSDATETIMEOFFSET() AT TIME ZONE 'Pacific SA Standard Time')),
     [medio_pago] nvarchar(15) NOT NULL,
     [observacion] nvarchar(300) NULL,
     [id_empleado_registra] int NOT NULL,
-    [fecha_registro] datetime2(0) NOT NULL DEFAULT (SYSDATETIME()),
+    [fecha_registro] datetime2(0) NOT NULL DEFAULT (CONVERT(datetime2(0), SYSDATETIMEOFFSET() AT TIME ZONE 'Pacific SA Standard Time')),
     [anulado] bit NOT NULL DEFAULT CAST(0 AS bit),
     [motivo_anulacion] nvarchar(300) NULL,
     [id_empleado_anula] int NULL,
@@ -572,26 +781,25 @@ GO
 IF EXISTS (SELECT * FROM [sys].[identity_columns] WHERE [name] IN (N'id_categoria', N'activo', N'descripcion', N'nombre') AND [object_id] = OBJECT_ID(N'[categorias]'))
     SET IDENTITY_INSERT [categorias] ON;
 INSERT INTO [categorias] ([id_categoria], [activo], [descripcion], [nombre])
-VALUES (1, CAST(1 AS bit), N'Letreros comerciales, luminosos, palomitas, metálicos o en madera', N'Letreros'),
-(2, CAST(1 AS bit), N'Rotulación, ploteo y gráficas para vehículos', N'Vehículos'),
-(3, CAST(1 AS bit), N'Estampado textil, promocional y serigrafía', N'Estampados'),
-(4, CAST(1 AS bit), N'Pintura mural, fachadas y gráfica de gran formato', N'Muros'),
-(5, CAST(1 AS bit), N'Trabajos especiales a medida del cliente', N'Personalizado / Otro');
+VALUES (1, CAST(1 AS bit), N'Gigantografías, banners, posteras, pendones, roll up, X banner, demo stand, adhesivos y vinilos', N'Impresión y publicidad gráfica'),
+(2, CAST(1 AS bit), N'Letreros luminosos, letras corpóreas, señalizaciones, caballetes y rotulación vehicular', N'Letreros y estructuras'),
+(3, CAST(1 AS bit), N'Tarjetas de presentación y folletería', N'Papelería e impresión pequeña'),
+(4, CAST(1 AS bit), N'Tazas, poleras, bufandas y llaveros', N'Estampados y personalización');
 IF EXISTS (SELECT * FROM [sys].[identity_columns] WHERE [name] IN (N'id_categoria', N'activo', N'descripcion', N'nombre') AND [object_id] = OBJECT_ID(N'[categorias]'))
     SET IDENTITY_INSERT [categorias] OFF;
 GO
 
 
-IF EXISTS (SELECT * FROM [sys].[identity_columns] WHERE [name] IN (N'id_horario', N'abierto', N'dia_semana', N'hora_fin', N'hora_inicio', N'nombre_dia') AND [object_id] = OBJECT_ID(N'[horarios_atencion]'))
+IF EXISTS (SELECT * FROM [sys].[identity_columns] WHERE [name] IN (N'id_horario', N'abierto', N'dia_semana', N'fecha_modificacion', N'hora_fin', N'hora_inicio', N'id_empleado_modifica', N'nombre_dia') AND [object_id] = OBJECT_ID(N'[horarios_atencion]'))
     SET IDENTITY_INSERT [horarios_atencion] ON;
-INSERT INTO [horarios_atencion] ([id_horario], [abierto], [dia_semana], [hora_fin], [hora_inicio], [nombre_dia])
-VALUES (1, CAST(1 AS bit), CAST(1 AS tinyint), '18:30:00', '09:00:00', N'Lunes'),
-(2, CAST(1 AS bit), CAST(2 AS tinyint), '18:30:00', '09:00:00', N'Martes'),
-(3, CAST(1 AS bit), CAST(3 AS tinyint), '18:30:00', '09:00:00', N'Miércoles'),
-(4, CAST(1 AS bit), CAST(4 AS tinyint), '18:30:00', '09:00:00', N'Jueves'),
-(5, CAST(1 AS bit), CAST(5 AS tinyint), '18:30:00', '09:00:00', N'Viernes'),
-(6, CAST(1 AS bit), CAST(6 AS tinyint), '14:00:00', '09:00:00', N'Sábado');
-IF EXISTS (SELECT * FROM [sys].[identity_columns] WHERE [name] IN (N'id_horario', N'abierto', N'dia_semana', N'hora_fin', N'hora_inicio', N'nombre_dia') AND [object_id] = OBJECT_ID(N'[horarios_atencion]'))
+INSERT INTO [horarios_atencion] ([id_horario], [abierto], [dia_semana], [fecha_modificacion], [hora_fin], [hora_inicio], [id_empleado_modifica], [nombre_dia])
+VALUES (1, CAST(1 AS bit), CAST(1 AS tinyint), NULL, '18:30:00', '09:00:00', NULL, N'Lunes'),
+(2, CAST(1 AS bit), CAST(2 AS tinyint), NULL, '18:30:00', '09:00:00', NULL, N'Martes'),
+(3, CAST(1 AS bit), CAST(3 AS tinyint), NULL, '18:30:00', '09:00:00', NULL, N'Miércoles'),
+(4, CAST(1 AS bit), CAST(4 AS tinyint), NULL, '18:30:00', '09:00:00', NULL, N'Jueves'),
+(5, CAST(1 AS bit), CAST(5 AS tinyint), NULL, '18:30:00', '09:00:00', NULL, N'Viernes'),
+(6, CAST(1 AS bit), CAST(6 AS tinyint), NULL, '14:00:00', '09:00:00', NULL, N'Sábado');
+IF EXISTS (SELECT * FROM [sys].[identity_columns] WHERE [name] IN (N'id_horario', N'abierto', N'dia_semana', N'fecha_modificacion', N'hora_fin', N'hora_inicio', N'id_empleado_modifica', N'nombre_dia') AND [object_id] = OBJECT_ID(N'[horarios_atencion]'))
     SET IDENTITY_INSERT [horarios_atencion] OFF;
 GO
 
@@ -609,15 +817,125 @@ IF EXISTS (SELECT * FROM [sys].[identity_columns] WHERE [name] IN (N'id_material
 GO
 
 
-IF EXISTS (SELECT * FROM [sys].[identity_columns] WHERE [name] IN (N'id_producto', N'activo', N'descripcion', N'id_categoria', N'nombre', N'precio_base_ref') AND [object_id] = OBJECT_ID(N'[productos]'))
+IF EXISTS (SELECT * FROM [sys].[identity_columns] WHERE [name] IN (N'id_producto', N'activo', N'alto_max_mm', N'alto_min_mm', N'ancho_max_mm', N'ancho_min_mm', N'descripcion', N'id_categoria', N'nombre', N'precio_base_ref') AND [object_id] = OBJECT_ID(N'[productos]'))
     SET IDENTITY_INSERT [productos] ON;
-INSERT INTO [productos] ([id_producto], [activo], [descripcion], [id_categoria], [nombre], [precio_base_ref])
-VALUES (1, CAST(1 AS bit), N'Estructura metálica con gráfica impresa', 1, N'Cartel metálico impreso', 45000.0),
-(2, CAST(1 AS bit), N'Lienzo PVC con ojetillos perimetrales', 1, N'Lienzo publicitario', 25000.0),
-(3, CAST(1 AS bit), N'Letrero publicitario doble cara plegable', 1, N'Letrero tipo Palomita', 35000.0),
-(4, CAST(1 AS bit), N'Diseño y fabricación según medidas', 1, N'Trabajo personalizado', NULL);
-IF EXISTS (SELECT * FROM [sys].[identity_columns] WHERE [name] IN (N'id_producto', N'activo', N'descripcion', N'id_categoria', N'nombre', N'precio_base_ref') AND [object_id] = OBJECT_ID(N'[productos]'))
+INSERT INTO [productos] ([id_producto], [activo], [alto_max_mm], [alto_min_mm], [ancho_max_mm], [ancho_min_mm], [descripcion], [id_categoria], [nombre], [precio_base_ref])
+VALUES (1, CAST(1 AS bit), 50000, 10, 50000, 10, N'Impresión en tela PVC, brillante o mate. Ancho y alto de 1 a 5000 cm', 1, N'Impresión en tela PVC / Gigantografías', NULL),
+(2, CAST(1 AS bit), 50000, 10, 50000, 10, N'Tela PVC de 13 onzas o papel vinílico de una micra. Ancho y alto de 1 a 5000 cm', 1, N'Banners', NULL),
+(3, CAST(1 AS bit), 2000, 300, 2000, 300, N'Impresión en tela PVC con bastidor. Ancho y alto de 30 a 200 cm', 1, N'Posteras', NULL),
+(4, CAST(1 AS bit), 50000, 10, 50000, 10, N'Tela PVC. Ancho y alto de 1 a 5000 cm', 1, N'Pendones', NULL),
+(5, CAST(1 AS bit), 3000, 2000, 1500, 800, N'Estructura de aluminio con bolso de transporte. Ancho de 80 a 150 cm y alto de 200 a 300 cm', 1, N'Roll Up / Pendones Roller', NULL),
+(6, CAST(1 AS bit), NULL, NULL, NULL, NULL, N'Estructura de aluminio con bolso de transporte. Medida única: 80 x 200 cm', 1, N'X Banner / banner araña', NULL),
+(7, CAST(1 AS bit), NULL, NULL, NULL, NULL, N'Marco de aluminio con gráfica en tela PVC. Medida única: 300 x 300 cm', 1, N'Demo Stand', NULL),
+(8, CAST(1 AS bit), 50000, 10, 50000, 10, N'Material según la variante elegida. Ancho y alto de 1 a 5000 cm', 1, N'Adhesivos y vinilos', NULL),
+(9, CAST(1 AS bit), 2000, 10, 2000, 10, N'Plancha galvanizada con iluminación LED y estructura metálica. Ancho y alto de 1 a 200 cm', 2, N'Letreros luminosos', NULL),
+(10, CAST(1 AS bit), 2000, 10, 2000, 10, N'Con iluminación LED. Ancho y alto de 1 a 200 cm', 2, N'Letras corpóreas', NULL),
+(11, CAST(1 AS bit), NULL, NULL, NULL, NULL, N'Material y soporte en zincalum, diseño predeterminado', 2, N'Señalizaciones', NULL),
+(12, CAST(1 AS bit), NULL, NULL, NULL, NULL, N'Gráfica en tela PVC sobre estructura de madera. Medidas disponibles: 100 x 50, 120 x 60 y 150 x 80 cm', 2, N'Caballete publicitario / Paloma', NULL),
+(13, CAST(1 AS bit), 50000, 10, 50000, 10, N'Diseño del cliente. Ancho y alto de 1 a 5000 cm', 2, N'Rotulación vehicular y general', NULL),
+(14, CAST(1 AS bit), NULL, NULL, NULL, NULL, N'Opalina lisa, una cara. Medida única: 9 x 5,5 cm', 3, N'Tarjetas de presentación', NULL),
+(15, CAST(1 AS bit), NULL, NULL, NULL, NULL, N'Couché de 130 gramos, una cara. Tamaños: 10 x 15, 21 x 15 y 21 x 29,7 cm', 3, N'Flyers / Folletería', NULL),
+(16, CAST(1 AS bit), NULL, NULL, NULL, NULL, N'Material según el producto. Indica la ubicación del estampado en la descripción', 4, N'Estampados', NULL);
+IF EXISTS (SELECT * FROM [sys].[identity_columns] WHERE [name] IN (N'id_producto', N'activo', N'alto_max_mm', N'alto_min_mm', N'ancho_max_mm', N'ancho_min_mm', N'descripcion', N'id_categoria', N'nombre', N'precio_base_ref') AND [object_id] = OBJECT_ID(N'[productos]'))
     SET IDENTITY_INSERT [productos] OFF;
+GO
+
+
+IF EXISTS (SELECT * FROM [sys].[identity_columns] WHERE [name] IN (N'id_medida', N'alto_mm', N'ancho_mm', N'id_producto') AND [object_id] = OBJECT_ID(N'[producto_medidas_fijas]'))
+    SET IDENTITY_INSERT [producto_medidas_fijas] ON;
+INSERT INTO [producto_medidas_fijas] ([id_medida], [alto_mm], [ancho_mm], [id_producto])
+VALUES (1, 2000, 800, 6),
+(2, 3000, 3000, 7),
+(3, 500, 1000, 12),
+(4, 600, 1200, 12),
+(5, 800, 1500, 12),
+(6, 55, 90, 14),
+(7, 150, 100, 15),
+(8, 150, 210, 15),
+(9, 297, 210, 15);
+IF EXISTS (SELECT * FROM [sys].[identity_columns] WHERE [name] IN (N'id_medida', N'alto_mm', N'ancho_mm', N'id_producto') AND [object_id] = OBJECT_ID(N'[producto_medidas_fijas]'))
+    SET IDENTITY_INSERT [producto_medidas_fijas] OFF;
+GO
+
+
+IF EXISTS (SELECT * FROM [sys].[identity_columns] WHERE [name] IN (N'id_opcion', N'grupo', N'id_producto', N'orden', N'valor') AND [object_id] = OBJECT_ID(N'[producto_opciones]'))
+    SET IDENTITY_INSERT [producto_opciones] ON;
+INSERT INTO [producto_opciones] ([id_opcion], [grupo], [id_producto], [orden], [valor])
+VALUES (1, N'Acabado', 1, 1, N'Brillante'),
+(2, N'Acabado', 1, 2, N'Mate'),
+(3, N'Diseño', 1, 1, N'Del cliente'),
+(4, N'Diseño', 1, 2, N'Desarrollado por la oficina'),
+(5, N'Material', 2, 1, N'Tela PVC de 13 onzas'),
+(6, N'Material', 2, 2, N'Papel vinílico de una micra'),
+(7, N'Terminaciones', 2, 1, N'Ojetillos con refuerzo perimetral'),
+(8, N'Terminaciones', 2, 2, N'Solo tela impresa'),
+(9, N'Diseño', 2, 1, N'Del cliente'),
+(10, N'Diseño', 2, 2, N'Desarrollado por la oficina'),
+(11, N'Bastidor', 3, 1, N'Madera'),
+(12, N'Bastidor', 3, 2, N'Metálico'),
+(13, N'Diseño', 3, 1, N'Del cliente'),
+(14, N'Diseño', 3, 2, N'Desarrollado por la oficina'),
+(15, N'Terminaciones', 4, 1, N'Ojetillos'),
+(16, N'Terminaciones', 4, 2, N'Bolsillos'),
+(17, N'Diseño', 4, 1, N'Del cliente'),
+(18, N'Diseño', 4, 2, N'Desarrollado por la oficina'),
+(19, N'Diseño', 5, 1, N'Del cliente'),
+(20, N'Diseño', 5, 2, N'Desarrollado por la oficina'),
+(21, N'Diseño', 6, 1, N'Del cliente'),
+(22, N'Diseño', 6, 2, N'Desarrollado por la oficina'),
+(23, N'Diseño', 7, 1, N'Del cliente'),
+(24, N'Diseño', 7, 2, N'Desarrollado por la oficina'),
+(25, N'Variante', 8, 1, N'Stickers'),
+(26, N'Variante', 8, 2, N'Vinilo transparente'),
+(27, N'Variante', 8, 3, N'Vinilo adhesivo'),
+(28, N'Variante', 8, 4, N'Vinilo de recorte'),
+(29, N'Variante', 8, 5, N'Vinilo microperforado'),
+(30, N'Variante', 8, 6, N'Floor Graphic'),
+(31, N'Diseño', 8, 1, N'Del cliente'),
+(32, N'Diseño', 8, 2, N'Desarrollado por la oficina'),
+(33, N'Diseño', 9, 1, N'Del cliente'),
+(34, N'Diseño', 9, 2, N'Desarrollado por la oficina'),
+(35, N'Material', 10, 1, N'Acrílico'),
+(36, N'Material', 10, 2, N'Aluminio'),
+(37, N'Material', 10, 3, N'Madera'),
+(38, N'Espesor', 10, 1, N'2 mm'),
+(39, N'Espesor', 10, 2, N'3 mm'),
+(40, N'Espesor', 10, 3, N'4 mm'),
+(41, N'Espesor', 10, 4, N'5 mm'),
+(42, N'Espesor', 10, 5, N'6 mm');
+INSERT INTO [producto_opciones] ([id_opcion], [grupo], [id_producto], [orden], [valor])
+VALUES (43, N'Espesor', 10, 6, N'7 mm'),
+(44, N'Espesor', 10, 7, N'8 mm'),
+(45, N'Espesor', 10, 8, N'9 mm'),
+(46, N'Espesor', 10, 9, N'10 mm'),
+(47, N'Diseño', 10, 1, N'Personalizado'),
+(48, N'Diseño', 10, 2, N'Tipografía del cliente'),
+(49, N'Tipo', 11, 1, N'Vial'),
+(50, N'Tipo', 11, 2, N'Industrial'),
+(51, N'Diseño', 12, 1, N'Del cliente'),
+(52, N'Diseño', 12, 2, N'Desarrollado por la oficina'),
+(53, N'Material', 13, 1, N'Vinilo adhesivo'),
+(54, N'Material', 13, 2, N'Vinilo de corte'),
+(55, N'Material', 13, 3, N'Vinilo microperforado'),
+(56, N'Material', 13, 4, N'Vinilo reflectante'),
+(57, N'Material', 13, 5, N'Otro (especificar en la descripción)'),
+(58, N'Acabado', 14, 1, N'Mate'),
+(59, N'Acabado', 14, 2, N'Brillante'),
+(60, N'Diseño', 14, 1, N'Del cliente'),
+(61, N'Diseño', 14, 2, N'Desarrollado por la oficina'),
+(62, N'Diseño', 15, 1, N'Del cliente'),
+(63, N'Diseño', 15, 2, N'Desarrollado por la oficina'),
+(64, N'Producto', 16, 1, N'Tazas'),
+(65, N'Producto', 16, 2, N'Poleras'),
+(66, N'Producto', 16, 3, N'Bufandas'),
+(67, N'Producto', 16, 4, N'Llaveros'),
+(68, N'Técnica de estampado', 16, 1, N'Sublimación'),
+(69, N'Técnica de estampado', 16, 2, N'Termotransferencia'),
+(70, N'Técnica de estampado', 16, 3, N'DTF'),
+(71, N'Diseño', 16, 1, N'Del cliente'),
+(72, N'Diseño', 16, 2, N'Desarrollado por la oficina');
+IF EXISTS (SELECT * FROM [sys].[identity_columns] WHERE [name] IN (N'id_opcion', N'grupo', N'id_producto', N'orden', N'valor') AND [object_id] = OBJECT_ID(N'[producto_opciones]'))
+    SET IDENTITY_INSERT [producto_opciones] OFF;
 GO
 
 
@@ -634,6 +952,34 @@ GO
 
 
 CREATE UNIQUE INDEX [uq_adjuntos_solicitud_clave] ON [adjuntos_solicitud] ([clave]);
+GO
+
+
+CREATE INDEX [ix_auditoria_cliente] ON [auditoria] ([id_cliente], [fecha] DESC) WHERE [id_cliente] IS NOT NULL;
+GO
+
+
+CREATE INDEX [ix_auditoria_empleado] ON [auditoria] ([id_empleado], [fecha] DESC, [id_auditoria] DESC) WHERE [id_empleado] IS NOT NULL;
+GO
+
+
+CREATE INDEX [ix_auditoria_entidad] ON [auditoria] ([entidad], [id_entidad]);
+GO
+
+
+CREATE INDEX [ix_auditoria_fecha] ON [auditoria] ([fecha] DESC, [id_auditoria] DESC);
+GO
+
+
+CREATE INDEX [ix_auditoria_ip_vigente] ON [auditoria] ([fecha]) WHERE [ip] IS NOT NULL;
+GO
+
+
+CREATE INDEX [ix_calibracion_rostro_empleado] ON [calibracion_rostro] ([id_empleado]);
+GO
+
+
+CREATE INDEX [ix_calibracion_rostro_registra] ON [calibracion_rostro] ([id_empleado_registra]);
 GO
 
 
@@ -662,6 +1008,14 @@ GO
 
 
 CREATE UNIQUE INDEX [uq_categorias_nombre] ON [categorias] ([nombre]);
+GO
+
+
+CREATE INDEX [ix_claves_idempotencia_vence] ON [claves_idempotencia] ([vence]);
+GO
+
+
+CREATE UNIQUE INDEX [uq_claves_idempotencia] ON [claves_idempotencia] ([clave], [ambito], [tipo_usuario], [id_usuario]);
 GO
 
 
@@ -721,6 +1075,14 @@ CREATE INDEX [ix_consultas_contacto_bandeja] ON [consultas_contacto] ([revisada]
 GO
 
 
+CREATE INDEX [ix_correos_salientes_empleado_reenvia] ON [correos_salientes] ([id_empleado_reenvia]) WHERE [id_empleado_reenvia] IS NOT NULL;
+GO
+
+
+CREATE INDEX [ix_correos_salientes_fallidos] ON [correos_salientes] ([proximo_intento], [revisado]) WHERE [estado] = 'fallido';
+GO
+
+
 CREATE INDEX [ix_correos_salientes_fecha] ON [correos_salientes] ([fecha_creacion]);
 GO
 
@@ -757,6 +1119,46 @@ CREATE UNIQUE INDEX [uq_cotizaciones_una_pendiente] ON [cotizaciones] ([id_solic
 GO
 
 
+CREATE INDEX [ix_desafios_rostro_emitido] ON [desafios_rostro] ([emitido]);
+GO
+
+
+CREATE UNIQUE INDEX [uq_desafios_rostro_token] ON [desafios_rostro] ([token_hash]);
+GO
+
+
+CREATE INDEX [ix_destinatarios_avisos_empleado] ON [destinatarios_avisos] ([id_empleado_solicita]);
+GO
+
+
+CREATE INDEX [ix_destinatarios_avisos_reemplaza] ON [destinatarios_avisos] ([id_reemplaza]);
+GO
+
+
+CREATE UNIQUE INDEX [uq_destinatarios_avisos_token] ON [destinatarios_avisos] ([token_hash]) WHERE [token_hash] IS NOT NULL;
+GO
+
+
+CREATE UNIQUE INDEX [uq_destinatarios_avisos_vigente] ON [destinatarios_avisos] ([correo]) WHERE [estado] IN ('activo', 'pendiente');
+GO
+
+
+CREATE INDEX [ix_destinatarios_avisos_historial_destino] ON [destinatarios_avisos_historial] ([id_destinatario], [accion], [fecha]);
+GO
+
+
+CREATE INDEX [ix_destinatarios_avisos_historial_empleado] ON [destinatarios_avisos_historial] ([id_empleado]);
+GO
+
+
+CREATE INDEX [ix_destinatarios_avisos_historial_fecha] ON [destinatarios_avisos_historial] ([fecha]);
+GO
+
+
+CREATE INDEX [ix_disponibilidad_empleado_dia] ON [disponibilidad_empleados] ([id_empleado], [dia_semana]);
+GO
+
+
 CREATE UNIQUE INDEX [uq_empleados_email] ON [empleados] ([email]);
 GO
 
@@ -765,7 +1167,23 @@ CREATE UNIQUE INDEX [uq_empleados_rut] ON [empleados] ([rut]);
 GO
 
 
+CREATE INDEX [ix_horarios_empleado_modifica] ON [horarios_atencion] ([id_empleado_modifica]);
+GO
+
+
 CREATE UNIQUE INDEX [uq_horarios_dia] ON [horarios_atencion] ([dia_semana]);
+GO
+
+
+CREATE UNIQUE INDEX [uq_identidades_externas_cliente] ON [identidades_externas] ([id_cliente], [proveedor]) WHERE [id_cliente] IS NOT NULL;
+GO
+
+
+CREATE UNIQUE INDEX [uq_identidades_externas_empleado] ON [identidades_externas] ([id_empleado], [proveedor]) WHERE [id_empleado] IS NOT NULL;
+GO
+
+
+CREATE UNIQUE INDEX [uq_identidades_externas_sub] ON [identidades_externas] ([proveedor], [sub]);
 GO
 
 
@@ -801,11 +1219,19 @@ CREATE INDEX [ix_pedidos_cobranza] ON [pedidos] ([estado_pago], [estado_pedido])
 GO
 
 
+CREATE INDEX [ix_pedidos_entrega_real] ON [pedidos] ([fecha_entrega_real]) INCLUDE ([fecha_entrega_estimada], [monto_total_final], [id_solicitud]) WHERE [estado_pedido] = N'entregado' AND [eliminado_logico] = 0;
+GO
+
+
 CREATE INDEX [ix_pedidos_fecha_estado] ON [pedidos] ([fecha_pedido], [estado_pedido]);
 GO
 
 
 CREATE INDEX [IX_pedidos_id_empleado_responsable] ON [pedidos] ([id_empleado_responsable]);
+GO
+
+
+CREATE INDEX [ix_pedidos_indicadores_fecha] ON [pedidos] ([fecha_pedido]) INCLUDE ([estado_pedido], [estado_pago], [monto_total_final], [monto_abonado], [saldo_pendiente], [id_solicitud]) WHERE [eliminado_logico] = 0;
 GO
 
 
@@ -825,11 +1251,23 @@ CREATE INDEX [ix_pedidos_historial_pedido] ON [pedidos_historial] ([id_pedido], 
 GO
 
 
+CREATE UNIQUE INDEX [uq_producto_medidas_fijas] ON [producto_medidas_fijas] ([id_producto], [ancho_mm], [alto_mm]);
+GO
+
+
+CREATE UNIQUE INDEX [uq_producto_opciones] ON [producto_opciones] ([id_producto], [grupo], [valor]);
+GO
+
+
 CREATE INDEX [ix_productos_categoria] ON [productos] ([id_categoria], [activo]);
 GO
 
 
 CREATE UNIQUE INDEX [uq_productos_nombre] ON [productos] ([nombre]);
+GO
+
+
+CREATE INDEX [ix_rostros_empleado_registra] ON [rostros_empleado] ([id_empleado_registra]);
 GO
 
 
@@ -841,7 +1279,7 @@ CREATE INDEX [ix_sol_detalles_producto] ON [solicitud_detalles] ([id_producto]);
 GO
 
 
-CREATE INDEX [ix_sol_detalles_solicitud] ON [solicitud_detalles] ([id_solicitud]);
+CREATE INDEX [ix_sol_detalles_solicitud] ON [solicitud_detalles] ([id_solicitud]) INCLUDE ([id_producto], [cantidad]);
 GO
 
 
@@ -892,22 +1330,137 @@ GO
 CREATE UNIQUE INDEX [uq_tokens_renovacion_hash] ON [tokens_renovacion] ([hash_token]);
 GO
 
--- -------------------------------------------------------------------------------------
--- 2. Objetos que el modelo no expresa (migraciones ObjetosProgramablesV6, SepararEstadoPedidoYPago, HistorialDePagos y CotizacionesYPedidos)
--- -------------------------------------------------------------------------------------
 
--- El cartel digital es una sola fila: su id vale 1 por defecto.
-ALTER TABLE dbo.cartel_digital ADD CONSTRAINT df_cartel_id DEFAULT (1) FOR id_cartel;
+CREATE INDEX [ix_trabajos_exportacion_empleado] ON [trabajos_exportacion] ([id_empleado], [fecha_pedido]);
 GO
 
--- El domingo, cerrado.
+
+CREATE INDEX [ix_trabajos_exportacion_estado] ON [trabajos_exportacion] ([estado], [fecha_pedido]);
+GO
+
+
+CREATE INDEX [ix_trabajos_exportacion_vencimiento] ON [trabajos_exportacion] ([fecha_vencimiento]) WHERE [estado] = 'listo' AND [archivo_borrado_en] IS NULL;
+GO
+
+
+CREATE UNIQUE INDEX [ux_trabajos_exportacion_activo] ON [trabajos_exportacion] ([id_empleado]) WHERE [estado] IN ('pendiente', 'procesando');
+GO
+
+
+
+-- -------------------------------------------------------------------------------------
+-- 2. Vistas, procedimiento almacenado y triggers (los crean las migraciones; el modelo no los expresa)
+-- -------------------------------------------------------------------------------------
+-- Lo que el modelo tampoco expresa (migración ObjetosProgramablesV6): el cartel único se crea con
+-- id 1 por omisión, y el domingo, cerrado, porque HasData omite los valores false.
+ALTER TABLE dbo.cartel_digital ADD CONSTRAINT df_cartel_id DEFAULT (1) FOR id_cartel;
 INSERT INTO dbo.horarios_atencion (dia_semana, nombre_dia, hora_inicio, hora_fin, abierto)
 VALUES (7, N'Domingo', NULL, NULL, 0);
 GO
 
--- Recalcula el costo de materiales de una cotizacion cuando cambian sus lineas.
+CREATE   VIEW dbo.vw_metricas_conversion_online
+AS
+SELECT
+    YEAR(s.fecha_solicitud)  AS anio,
+    MONTH(s.fecha_solicitud) AS mes,
+    COUNT(s.id_solicitud)    AS total_solicitudes_online,
+    COUNT(p.id_pedido)       AS solicitudes_concretadas_en_pedido,
+    CAST(
+        CASE WHEN COUNT(s.id_solicitud) = 0 THEN 0
+             ELSE (COUNT(p.id_pedido) * 100.0) / COUNT(s.id_solicitud)
+        END AS DECIMAL(5,2)
+    ) AS porcentaje_conversion
+FROM dbo.solicitudes s
+LEFT JOIN dbo.pedidos p ON p.id_solicitud = s.id_solicitud AND p.estado_pedido <> N'anulado'
+WHERE s.origen = N'online'
+GROUP BY YEAR(s.fecha_solicitud), MONTH(s.fecha_solicitud);
+
 GO
-CREATE OR ALTER TRIGGER dbo.trg_cotizacion_materiales_recalcular_total
+
+CREATE   VIEW dbo.vw_indicadores_pedidos
+AS
+SELECT
+    p.id_pedido,
+    p.id_solicitud,
+    s.id_cliente,
+    s.origen                                  AS origen_solicitud,
+    CONVERT(date, p.fecha_pedido)             AS fecha_pedido,
+    CONVERT(date, p.fecha_entrega_estimada)   AS fecha_entrega_estimada,
+    CONVERT(date, p.fecha_entrega_real)       AS fecha_entrega_real,
+    p.estado_pedido,
+    p.estado_pago,
+    CONVERT(int, p.monto_total_final)         AS monto_total_final,
+    p.monto_abonado,
+    p.saldo_pendiente
+FROM dbo.pedidos p
+JOIN dbo.solicitudes s ON s.id_solicitud = p.id_solicitud
+WHERE p.eliminado_logico = 0;
+
+GO
+
+CREATE   VIEW dbo.vw_indicadores_solicitudes
+AS
+SELECT
+    s.id_solicitud,
+    s.id_cliente,
+    s.origen,
+    CONVERT(date, s.fecha_solicitud) AS fecha_solicitud,
+    (SELECT TOP (1) pr.id_categoria
+       FROM dbo.solicitud_detalles d
+       JOIN dbo.productos pr ON pr.id_producto = d.id_producto
+      WHERE d.id_solicitud = s.id_solicitud
+      ORDER BY d.id_solicitud_detalle)         AS id_categoria_principal,
+    CONVERT(bit, CASE WHEN EXISTS (SELECT 1 FROM dbo.cotizaciones c
+                                    WHERE c.id_solicitud = s.id_solicitud AND c.eliminado_logico = 0)
+                      THEN 1 ELSE 0 END)       AS cotizada,
+    CONVERT(bit, CASE WHEN EXISTS (SELECT 1 FROM dbo.cotizaciones c
+                                    WHERE c.id_solicitud = s.id_solicitud AND c.eliminado_logico = 0
+                                      AND c.estado = N'aprobada')
+                      THEN 1 ELSE 0 END)       AS aprobada,
+    CONVERT(bit, CASE WHEN EXISTS (SELECT 1 FROM dbo.pedidos p
+                                    WHERE p.id_solicitud = s.id_solicitud AND p.eliminado_logico = 0
+                                      AND p.estado_pedido <> N'anulado')
+                      THEN 1 ELSE 0 END)       AS concretada
+FROM dbo.solicitudes s
+WHERE s.eliminado_logico = 0;
+
+GO
+
+CREATE   VIEW dbo.vw_indicadores_items
+AS
+SELECT
+    d.id_solicitud_detalle,
+    p.id_pedido,
+    d.id_producto,
+    pr.id_categoria,
+    d.cantidad,
+    CONVERT(decimal(19, 4), p.monto_total_final) * d.cantidad
+        / NULLIF(SUM(d.cantidad) OVER (PARTITION BY p.id_pedido), 0) AS monto_asignado
+FROM dbo.pedidos p
+JOIN dbo.solicitud_detalles d ON d.id_solicitud = p.id_solicitud
+JOIN dbo.productos pr ON pr.id_producto = d.id_producto
+WHERE p.eliminado_logico = 0;
+
+GO
+
+CREATE   PROCEDURE dbo.sp_depurar_solicitudes_no_concretadas
+    @meses_antiguedad INT = 12
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+
+    DELETE s
+    FROM dbo.solicitudes s
+    LEFT JOIN dbo.pedidos p ON p.id_solicitud = s.id_solicitud
+    WHERE p.id_pedido IS NULL
+      AND (s.eliminado_logico = 1 OR s.estado = N'rechazado')
+      AND s.fecha_solicitud < DATEADD(MONTH, -@meses_antiguedad, CONVERT(datetime2(0), SYSDATETIMEOFFSET() AT TIME ZONE 'Pacific SA Standard Time'));
+END
+
+GO
+
+CREATE   TRIGGER dbo.trg_cotizacion_materiales_recalcular_total
 ON dbo.cotizacion_materiales
 AFTER INSERT, UPDATE, DELETE
 AS
@@ -928,11 +1481,36 @@ BEGIN
       FROM dbo.cotizaciones c
       JOIN cotizaciones_afectadas ca ON ca.id_cotizacion = c.id_cotizacion;
 END
+
 GO
 
--- Mantiene pedidos.monto_abonado igual a la suma de los pagos no anulados del pedido.
+CREATE   TRIGGER dbo.trg_auditoria_inmutable ON dbo.auditoria
+INSTEAD OF UPDATE, DELETE
+AS
+BEGIN
+    SET NOCOUNT ON;
+    -- Una sentencia que no alcanza ninguna fila no cambia nada: no hay nada que rechazar.
+    IF NOT EXISTS (SELECT 1 FROM deleted) RETURN;
+    -- Unica excepcion (RNFE01, fase 12B): poner en NULL la IP de filas de mas de 90 dias. Todo lo demas, rechazado.
+    IF EXISTS (SELECT 1 FROM inserted)
+       AND (SELECT COUNT(*) FROM inserted) = (SELECT COUNT(*) FROM deleted)
+       AND NOT EXISTS (SELECT 1 FROM inserted WHERE ip IS NOT NULL)
+       AND NOT EXISTS (SELECT 1 FROM deleted WHERE ip IS NULL OR fecha > DATEADD(DAY, -90, SYSDATETIMEOFFSET()))
+       AND NOT EXISTS (SELECT i.id_auditoria, i.fecha, i.id_empleado, i.id_cliente, i.rol, i.entidad, i.id_entidad, i.accion, i.detalle
+                         FROM inserted i
+                       EXCEPT
+                       SELECT d.id_auditoria, d.fecha, d.id_empleado, d.id_cliente, d.rol, d.entidad, d.id_entidad, d.accion, d.detalle
+                         FROM deleted d)
+    BEGIN
+        UPDATE a SET ip = NULL FROM dbo.auditoria a JOIN inserted i ON i.id_auditoria = a.id_auditoria;
+        RETURN;
+    END;
+    THROW 50125, N'La bitácora de auditoría no se modifica ni se borra.', 1;
+END
+
 GO
-CREATE OR ALTER TRIGGER dbo.trg_pagos_recalcular_monto_abonado
+
+CREATE   TRIGGER dbo.trg_pagos_recalcular_monto_abonado
 ON dbo.pagos
 AFTER INSERT, UPDATE, DELETE
 AS
@@ -958,329 +1536,12 @@ BEGIN
       JOIN diferencias d ON d.id_pedido = p.id_pedido
      WHERE d.diferencia <> 0;
 END
+
 GO
 
--- Conversion de solicitudes en linea en pedidos no anulados, por anio y mes.
-GO
-CREATE OR ALTER VIEW dbo.vw_metricas_conversion_online
-AS
-SELECT
-    YEAR(s.fecha_solicitud)  AS anio,
-    MONTH(s.fecha_solicitud) AS mes,
-    COUNT(s.id_solicitud)    AS total_solicitudes_online,
-    COUNT(p.id_pedido)       AS solicitudes_concretadas_en_pedido,
-    CAST(
-        CASE WHEN COUNT(s.id_solicitud) = 0 THEN 0
-             ELSE (COUNT(p.id_pedido) * 100.0) / COUNT(s.id_solicitud)
-        END AS DECIMAL(5,2)
-    ) AS porcentaje_conversion
-FROM dbo.solicitudes s
-LEFT JOIN dbo.pedidos p ON p.id_solicitud = s.id_solicitud AND p.estado_pedido <> N'anulado'
-WHERE s.origen = N'online'
-GROUP BY YEAR(s.fecha_solicitud), MONTH(s.fecha_solicitud);
-GO
-
--- Depura solicitudes rechazadas o eliminadas sin pedido, con mas de N meses (RNFO04).
-GO
-CREATE OR ALTER PROCEDURE dbo.sp_depurar_solicitudes_no_concretadas
-    @meses_antiguedad INT = 12
-AS
-BEGIN
-    SET NOCOUNT ON;
-    SET XACT_ABORT ON;
-
-    DELETE s
-    FROM dbo.solicitudes s
-    LEFT JOIN dbo.pedidos p ON p.id_solicitud = s.id_solicitud
-    WHERE p.id_pedido IS NULL
-      AND (s.eliminado_logico = 1 OR s.estado = N'rechazado')
-      AND s.fecha_solicitud < DATEADD(MONTH, -@meses_antiguedad, SYSDATETIME());
-END
-GO
 
 -- -------------------------------------------------------------------------------------
--- 2b. Fase 9: mantenedores y avisos del taller (migración MantenedoresYAvisos)
--- -------------------------------------------------------------------------------------
-DECLARE @var nvarchar(max);
-SELECT @var = QUOTENAME([d].[name])
-FROM [sys].[default_constraints] [d]
-INNER JOIN [sys].[columns] [c] ON [d].[parent_column_id] = [c].[column_id] AND [d].[parent_object_id] = [c].[object_id]
-WHERE ([d].[parent_object_id] = OBJECT_ID(N'[cartel_digital]') AND [c].[name] = N'tiempo_estimado_regreso');
-IF @var IS NOT NULL EXEC(N'ALTER TABLE [cartel_digital] DROP CONSTRAINT ' + @var + ';');
-ALTER TABLE [cartel_digital] ALTER COLUMN [tiempo_estimado_regreso] nvarchar(100) NULL;
-
-DECLARE @var1 nvarchar(max);
-SELECT @var1 = QUOTENAME([d].[name])
-FROM [sys].[default_constraints] [d]
-INNER JOIN [sys].[columns] [c] ON [d].[parent_column_id] = [c].[column_id] AND [d].[parent_object_id] = [c].[object_id]
-WHERE ([d].[parent_object_id] = OBJECT_ID(N'[productos]') AND [c].[name] = N'descripcion');
-IF @var1 IS NOT NULL EXEC(N'ALTER TABLE [productos] DROP CONSTRAINT ' + @var1 + ';');
-ALTER TABLE [productos] ALTER COLUMN [descripcion] nvarchar(500) NULL;
-
-ALTER TABLE [productos] ADD [row_version] rowversion NOT NULL;
-
-ALTER TABLE [materiales] ADD [row_version] rowversion NOT NULL;
-
-ALTER TABLE [horarios_atencion] ADD [fecha_modificacion] datetimeoffset(0) NULL;
-
-ALTER TABLE [horarios_atencion] ADD [id_empleado_modifica] int NULL;
-
-ALTER TABLE [empleados] ADD [row_version] rowversion NOT NULL;
-
-ALTER TABLE [clientes] ADD [row_version] rowversion NOT NULL;
-
-DECLARE @var2 nvarchar(max);
-SELECT @var2 = QUOTENAME([d].[name])
-FROM [sys].[default_constraints] [d]
-INNER JOIN [sys].[columns] [c] ON [d].[parent_column_id] = [c].[column_id] AND [d].[parent_object_id] = [c].[object_id]
-WHERE ([d].[parent_object_id] = OBJECT_ID(N'[categorias]') AND [c].[name] = N'descripcion');
-IF @var2 IS NOT NULL EXEC(N'ALTER TABLE [categorias] DROP CONSTRAINT ' + @var2 + ';');
-ALTER TABLE [categorias] ALTER COLUMN [descripcion] nvarchar(300) NULL;
-
-ALTER TABLE [categorias] ADD [row_version] rowversion NOT NULL;
-
-ALTER TABLE [catalogo] ADD [row_version] rowversion NOT NULL;
-
-CREATE TABLE [destinatarios_avisos] (
-    [id_destinatario] int NOT NULL IDENTITY,
-    [correo] nvarchar(254) NOT NULL,
-    [estado] varchar(10) NOT NULL,
-    [id_reemplaza] int NULL,
-    [token_hash] char(64) NULL,
-    [vence] datetimeoffset(0) NULL,
-    [id_empleado_solicita] int NOT NULL,
-    [fecha_solicitud] datetimeoffset(0) NOT NULL,
-    [fecha_confirmacion] datetimeoffset(0) NULL,
-    [fecha_retiro] datetimeoffset(0) NULL,
-    CONSTRAINT [pk_destinatarios_avisos] PRIMARY KEY ([id_destinatario]),
-    CONSTRAINT [ck_destinatarios_avisos_correo] CHECK (correo COLLATE Latin1_General_100_BIN2 = LOWER(correo) COLLATE Latin1_General_100_BIN2 AND correo LIKE N'%_@_%._%' AND correo NOT LIKE N'% %'),
-    CONSTRAINT [ck_destinatarios_avisos_enlace] CHECK ((estado = 'pendiente' AND token_hash IS NOT NULL AND vence IS NOT NULL) OR (estado <> 'pendiente' AND token_hash IS NULL AND vence IS NULL)),
-    CONSTRAINT [ck_destinatarios_avisos_estado] CHECK (estado IN ('pendiente', 'activo', 'retirado', 'cancelado')),
-    CONSTRAINT [fk_destinatarios_avisos_empleado] FOREIGN KEY ([id_empleado_solicita]) REFERENCES [empleados] ([id_empleado]),
-    CONSTRAINT [fk_destinatarios_avisos_reemplaza] FOREIGN KEY ([id_reemplaza]) REFERENCES [destinatarios_avisos] ([id_destinatario])
-);
-
-CREATE TABLE [disponibilidad_empleados] (
-    [id_disponibilidad] int NOT NULL IDENTITY,
-    [id_empleado] int NOT NULL,
-    [dia_semana] tinyint NOT NULL,
-    [hora_inicio] time(0) NOT NULL,
-    [hora_fin] time(0) NOT NULL,
-    CONSTRAINT [pk_disponibilidad_empleados] PRIMARY KEY ([id_disponibilidad]),
-    CONSTRAINT [ck_disponibilidad_dia] CHECK (dia_semana BETWEEN 1 AND 7),
-    CONSTRAINT [ck_disponibilidad_rango] CHECK (hora_inicio < hora_fin),
-    CONSTRAINT [fk_disponibilidad_empleado] FOREIGN KEY ([id_empleado]) REFERENCES [empleados] ([id_empleado])
-);
-
-CREATE TABLE [destinatarios_avisos_historial] (
-    [id_historial] int NOT NULL IDENTITY,
-    [accion] varchar(12) NOT NULL,
-    [correo_enmascarado] nvarchar(254) NOT NULL,
-    [id_destinatario] int NULL,
-    [id_empleado] int NULL,
-    [fecha] datetimeoffset(0) NOT NULL,
-    [detalle] nvarchar(300) NULL,
-    CONSTRAINT [pk_destinatarios_avisos_historial] PRIMARY KEY ([id_historial]),
-    CONSTRAINT [ck_destinatarios_avisos_historial_accion] CHECK (accion IN ('agregar', 'reemplazar', 'confirmar', 'cancelar', 'quitar', 'reenviar', 'probar')),
-    CONSTRAINT [fk_destinatarios_avisos_historial_destino] FOREIGN KEY ([id_destinatario]) REFERENCES [destinatarios_avisos] ([id_destinatario]),
-    CONSTRAINT [fk_destinatarios_avisos_historial_empleado] FOREIGN KEY ([id_empleado]) REFERENCES [empleados] ([id_empleado])
-);
-
-CREATE INDEX [ix_horarios_empleado_modifica] ON [horarios_atencion] ([id_empleado_modifica]);
-
-ALTER TABLE [horarios_atencion] ADD CONSTRAINT [ck_horarios_cerrado] CHECK (abierto = 1 OR (hora_inicio IS NULL AND hora_fin IS NULL));
-
-CREATE INDEX [ix_destinatarios_avisos_empleado] ON [destinatarios_avisos] ([id_empleado_solicita]);
-
-CREATE INDEX [ix_destinatarios_avisos_reemplaza] ON [destinatarios_avisos] ([id_reemplaza]);
-
-CREATE UNIQUE INDEX [uq_destinatarios_avisos_token] ON [destinatarios_avisos] ([token_hash]) WHERE [token_hash] IS NOT NULL;
-
-CREATE UNIQUE INDEX [uq_destinatarios_avisos_vigente] ON [destinatarios_avisos] ([correo]) WHERE [estado] IN ('activo', 'pendiente');
-
-CREATE INDEX [ix_destinatarios_avisos_historial_destino] ON [destinatarios_avisos_historial] ([id_destinatario], [accion], [fecha]);
-
-CREATE INDEX [ix_destinatarios_avisos_historial_empleado] ON [destinatarios_avisos_historial] ([id_empleado]);
-
-CREATE INDEX [ix_destinatarios_avisos_historial_fecha] ON [destinatarios_avisos_historial] ([fecha]);
-
-CREATE INDEX [ix_disponibilidad_empleado_dia] ON [disponibilidad_empleados] ([id_empleado], [dia_semana]);
-
-ALTER TABLE [horarios_atencion] ADD CONSTRAINT [fk_horarios_empleado_modifica] FOREIGN KEY ([id_empleado_modifica]) REFERENCES [empleados] ([id_empleado]);
-GO
-
--- -------------------------------------------------------------------------------------
--- 2c. Fase 10: rostro con prueba de vida (migración RostroConPruebaDeVida)
--- -------------------------------------------------------------------------------------
-ALTER TABLE [rostros_empleado] ADD [descriptor_derecha] varbinary(1024) NULL;
-
-ALTER TABLE [rostros_empleado] ADD [descriptor_frente] varbinary(1024) NULL;
-
-ALTER TABLE [rostros_empleado] ADD [descriptor_izquierda] varbinary(1024) NULL;
-
-ALTER TABLE [rostros_empleado] ADD [formato_muestras] tinyint NULL;
-
-ALTER TABLE [rostros_empleado] ADD [id_empleado_registra] int NULL;
-GO
-
--- Las columnas nuevas ya existen: lo que sigue puede usarlas.
-CREATE TABLE [calibracion_rostro] (
-    [id_medicion] int NOT NULL IDENTITY,
-    [id_empleado] int NOT NULL,
-    [etiqueta] varchar(12) NOT NULL,
-    [distancia_frente] float NOT NULL,
-    [distancia_primer_giro] float NOT NULL,
-    [distancia_segundo_giro] float NOT NULL,
-    [distancia_max_entre_capturas] float NOT NULL,
-    [giro_frente] float NOT NULL,
-    [giro_primero] float NOT NULL,
-    [giro_segundo] float NOT NULL,
-    [umbral_vigente] float NOT NULL,
-    [id_empleado_registra] int NOT NULL,
-    [fecha] datetimeoffset(0) NOT NULL,
-    CONSTRAINT [pk_calibracion_rostro] PRIMARY KEY ([id_medicion]),
-    CONSTRAINT [ck_calibracion_rostro_etiqueta] CHECK (etiqueta IN ('propio', 'otra_persona')),
-    CONSTRAINT [fk_calibracion_rostro_empleado] FOREIGN KEY ([id_empleado]) REFERENCES [empleados] ([id_empleado]),
-    CONSTRAINT [fk_calibracion_rostro_registra] FOREIGN KEY ([id_empleado_registra]) REFERENCES [empleados] ([id_empleado])
-);
-
-CREATE TABLE [desafios_rostro] (
-    [id_desafio] int NOT NULL IDENTITY,
-    [token_hash] char(64) NOT NULL,
-    [correo_hash] char(64) NOT NULL,
-    [orden] varchar(17) NOT NULL,
-    [emitido] datetimeoffset(0) NOT NULL,
-    [vence] datetimeoffset(0) NOT NULL,
-    [usado] datetimeoffset(0) NULL,
-    CONSTRAINT [pk_desafios_rostro] PRIMARY KEY ([id_desafio]),
-    CONSTRAINT [ck_desafios_rostro_orden] CHECK (orden IN ('izquierda_derecha', 'derecha_izquierda')),
-    CONSTRAINT [ck_desafios_rostro_vigencia] CHECK (vence > emitido AND (usado IS NULL OR usado >= emitido))
-);
-
-CREATE INDEX [ix_rostros_empleado_registra] ON [rostros_empleado] ([id_empleado_registra]);
-
-ALTER TABLE [rostros_empleado] ADD CONSTRAINT [ck_rostros_empleado_muestras] CHECK ((formato_muestras IS NULL AND descriptor_frente IS NULL AND descriptor_izquierda IS NULL AND descriptor_derecha IS NULL) OR (formato_muestras = 2 AND ((fecha_revocacion IS NULL AND descriptor_frente IS NOT NULL AND descriptor_izquierda IS NOT NULL AND descriptor_derecha IS NOT NULL) OR (fecha_revocacion IS NOT NULL AND descriptor_frente IS NULL AND descriptor_izquierda IS NULL AND descriptor_derecha IS NULL))));
-
-CREATE INDEX [ix_calibracion_rostro_empleado] ON [calibracion_rostro] ([id_empleado]);
-
-CREATE INDEX [ix_calibracion_rostro_registra] ON [calibracion_rostro] ([id_empleado_registra]);
-
-CREATE INDEX [ix_desafios_rostro_emitido] ON [desafios_rostro] ([emitido]);
-
-CREATE UNIQUE INDEX [uq_desafios_rostro_token] ON [desafios_rostro] ([token_hash]);
-
-ALTER TABLE [rostros_empleado] ADD CONSTRAINT [fk_rostros_empleado_registra] FOREIGN KEY ([id_empleado_registra]) REFERENCES [empleados] ([id_empleado]);
-GO
-
--- -------------------------------------------------------------------------------------
--- 2d. Fase 10, seguimiento: muestras atadas a su lado (migración RostroMuestrasPorLado)
--- -------------------------------------------------------------------------------------
-ALTER TABLE [rostros_empleado] DROP CONSTRAINT [ck_rostros_empleado_muestras];
-
-ALTER TABLE [rostros_empleado] ADD CONSTRAINT [ck_rostros_empleado_muestras] CHECK ((formato_muestras IS NULL AND descriptor_frente IS NULL AND descriptor_izquierda IS NULL AND descriptor_derecha IS NULL) OR (formato_muestras IN (2, 3) AND ((fecha_revocacion IS NULL AND descriptor_frente IS NOT NULL AND descriptor_izquierda IS NOT NULL AND descriptor_derecha IS NOT NULL) OR (fecha_revocacion IS NOT NULL AND descriptor_frente IS NULL AND descriptor_izquierda IS NULL AND descriptor_derecha IS NULL))));
-GO
-
--- -------------------------------------------------------------------------------------
--- 2e. Fase 11: notificaciones, auditoría y privacidad (migración NotificacionesYAuditoria)
--- -------------------------------------------------------------------------------------
-ALTER TABLE [destinatarios_avisos_historial] DROP CONSTRAINT [ck_destinatarios_avisos_historial_accion];
-
-ALTER TABLE [consentimientos] DROP CONSTRAINT [ck_consentimientos_tipo];
-
-ALTER TABLE [horarios_atencion] ADD [row_version] rowversion NOT NULL;
-
-ALTER TABLE [destinatarios_avisos] ADD [recibe_en_linea] bit NOT NULL DEFAULT CAST(1 AS bit);
-
-ALTER TABLE [destinatarios_avisos] ADD [recibe_presenciales] bit NOT NULL DEFAULT CAST(0 AS bit);
-
-ALTER TABLE [destinatarios_avisos] ADD [row_version] rowversion NOT NULL;
-
-ALTER TABLE [correos_salientes] ADD [enlace_baja] varchar(400) NULL;
-
-ALTER TABLE [correos_salientes] ADD [fecha_reenvio] datetimeoffset(0) NULL;
-
-ALTER TABLE [correos_salientes] ADD [id_empleado_reenvia] int NULL;
-
-ALTER TABLE [correos_salientes] ADD [reenviado_como] bigint NULL;
-
-ALTER TABLE [correos_salientes] ADD [revisado] bit NOT NULL DEFAULT CAST(0 AS bit);
-
-ALTER TABLE [clientes] ADD [inhabilitado_en] datetimeoffset(0) NULL;
-
-ALTER TABLE [clientes] ADD [recibe_avisos_estado] bit NOT NULL DEFAULT CAST(1 AS bit);
-
-ALTER TABLE [cartel_digital] ADD [row_version] rowversion NOT NULL;
-GO
-
--- Las columnas nuevas ya existen: lo que sigue puede usarlas.
-
-CREATE TABLE [auditoria] (
-    [id_auditoria] bigint NOT NULL IDENTITY,
-    [fecha] datetimeoffset(0) NOT NULL DEFAULT (SYSDATETIMEOFFSET()),
-    [id_empleado] int NULL,
-    [id_cliente] int NULL,
-    [rol] nvarchar(20) NULL,
-    [entidad] varchar(40) NOT NULL,
-    [id_entidad] varchar(40) NULL,
-    [accion] varchar(30) NOT NULL,
-    [detalle] nvarchar(2000) NULL,
-    [ip] varchar(45) NULL,
-    CONSTRAINT [pk_auditoria] PRIMARY KEY ([id_auditoria]),
-    CONSTRAINT [ck_auditoria_quien] CHECK (id_empleado IS NULL OR id_cliente IS NULL)
-);
-
-CREATE TABLE [claves_idempotencia] (
-    [id_clave] bigint NOT NULL IDENTITY,
-    [clave] char(36) NOT NULL,
-    [ambito] varchar(100) NOT NULL,
-    [id_usuario] int NOT NULL,
-    [tipo_usuario] varchar(10) NOT NULL,
-    [hash_cuerpo] char(64) NOT NULL,
-    [estado_http] int NULL,
-    [respuesta] nvarchar(max) NULL,
-    [fecha] datetimeoffset(0) NOT NULL,
-    [vence] datetimeoffset(0) NOT NULL,
-    CONSTRAINT [pk_claves_idempotencia] PRIMARY KEY ([id_clave]),
-    CONSTRAINT [ck_claves_idempotencia_tipo_usuario] CHECK (tipo_usuario IN ('cliente', 'empleado')),
-    CONSTRAINT [ck_claves_idempotencia_vence] CHECK (vence > fecha)
-);
-
-ALTER TABLE [destinatarios_avisos_historial] ADD CONSTRAINT [ck_destinatarios_avisos_historial_accion] CHECK (accion IN ('agregar', 'reemplazar', 'confirmar', 'cancelar', 'quitar', 'reenviar', 'probar', 'preferencia'));
-
-ALTER TABLE [destinatarios_avisos] ADD CONSTRAINT [ck_destinatarios_avisos_preferencia] CHECK (recibe_en_linea = 1 OR recibe_presenciales = 1);
-
-CREATE INDEX [ix_correos_salientes_empleado_reenvia] ON [correos_salientes] ([id_empleado_reenvia]) WHERE [id_empleado_reenvia] IS NOT NULL;
-
-CREATE INDEX [ix_correos_salientes_fallidos] ON [correos_salientes] ([proximo_intento], [revisado]) WHERE [estado] = 'fallido';
-
-ALTER TABLE [consentimientos] ADD CONSTRAINT [ck_consentimientos_tipo] CHECK (tipo IN ('privacidad', 'terminos', 'marketing', 'cookies', 'avisos_estado'));
-
-CREATE INDEX [ix_auditoria_cliente] ON [auditoria] ([id_cliente], [fecha] DESC) WHERE [id_cliente] IS NOT NULL;
-
-CREATE INDEX [ix_auditoria_empleado] ON [auditoria] ([id_empleado], [fecha] DESC, [id_auditoria] DESC) WHERE [id_empleado] IS NOT NULL;
-
-CREATE INDEX [ix_auditoria_entidad] ON [auditoria] ([entidad], [id_entidad]);
-
-CREATE INDEX [ix_auditoria_fecha] ON [auditoria] ([fecha] DESC, [id_auditoria] DESC);
-
-CREATE INDEX [ix_claves_idempotencia_vence] ON [claves_idempotencia] ([vence]);
-
-CREATE UNIQUE INDEX [uq_claves_idempotencia] ON [claves_idempotencia] ([clave], [ambito], [tipo_usuario], [id_usuario]);
-
-ALTER TABLE [correos_salientes] ADD CONSTRAINT [fk_correos_salientes_empleado_reenvia] FOREIGN KEY ([id_empleado_reenvia]) REFERENCES [empleados] ([id_empleado]);
-
-GO
-CREATE TRIGGER dbo.trg_auditoria_inmutable ON dbo.auditoria
-INSTEAD OF UPDATE, DELETE
-AS
-BEGIN
-    SET NOCOUNT ON;
-    THROW 50125, N'La bitácora de auditoría no se modifica ni se borra.', 1;
-END
-GO
-
--- -------------------------------------------------------------------------------------
--- 3. Historial de migraciones: la API reconoce la base como actualizada.
+-- 3. Historial de migraciones: la API reconoce la base como actualizada
 -- -------------------------------------------------------------------------------------
 CREATE TABLE [__EFMigrationsHistory] (
     [MigrationId] nvarchar(150) NOT NULL,
@@ -1289,22 +1550,24 @@ CREATE TABLE [__EFMigrationsHistory] (
 );
 GO
 
-INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion]) VALUES
-    (N'20261106031123_InitialCreateV6', N'10.0.11'),
-    (N'20261106031126_ObjetosProgramablesV6', N'10.0.11'),
-    (N'20261106094459_AgregarRostrosEmpleado', N'10.0.11'),
-    (N'20261112224624_SepararEstadoPedidoYPago', N'10.0.11'),
-    (N'20261113010201_HistorialDePagos', N'10.0.11'),
-    (N'20261113111453_ServiciosComunes', N'10.0.11'),
-    (N'20261113154234_PortadaPublica', N'10.0.11'),
-    (N'20261114002321_CuentasYSesion', N'10.0.11'),
-    (N'20261114035839_SolicitudesYAdjuntos', N'10.0.11'),
-    (N'20261114220104_CotizacionesYPedidos', N'10.0.11'),
-    (N'20261115021638_MantenedoresYAvisos', N'10.0.11'),
-    (N'20261115131307_RostroConPruebaDeVida', N'10.0.11'),
-    (N'20261115151730_RostroMuestrasPorLado', N'10.0.11'),
-    (N'20261116002312_NotificacionesYAuditoria', N'10.0.11');
-GO
-
-SET NOEXEC OFF;
+INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion]) VALUES (N'20261106031123_InitialCreateV6', N'10.0.11');
+INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion]) VALUES (N'20261106031126_ObjetosProgramablesV6', N'10.0.11');
+INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion]) VALUES (N'20261106094459_AgregarRostrosEmpleado', N'10.0.11');
+INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion]) VALUES (N'20261112224624_SepararEstadoPedidoYPago', N'10.0.11');
+INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion]) VALUES (N'20261113010201_HistorialDePagos', N'10.0.11');
+INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion]) VALUES (N'20261113111453_ServiciosComunes', N'10.0.11');
+INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion]) VALUES (N'20261113154234_PortadaPublica', N'10.0.11');
+INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion]) VALUES (N'20261114002321_CuentasYSesion', N'10.0.11');
+INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion]) VALUES (N'20261114035839_SolicitudesYAdjuntos', N'10.0.11');
+INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion]) VALUES (N'20261114220104_CotizacionesYPedidos', N'10.0.11');
+INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion]) VALUES (N'20261115021638_MantenedoresYAvisos', N'10.0.11');
+INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion]) VALUES (N'20261115131307_RostroConPruebaDeVida', N'10.0.11');
+INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion]) VALUES (N'20261115151730_RostroMuestrasPorLado', N'10.0.11');
+INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion]) VALUES (N'20261116002312_NotificacionesYAuditoria', N'10.0.11');
+INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion]) VALUES (N'20261117043056_CatalogoRealDelTaller', N'10.0.11');
+INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion]) VALUES (N'20261117044730_IndicadoresDashboard', N'10.0.11');
+INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion]) VALUES (N'20261120231956_ExportacionesDeReportes', N'10.0.11');
+INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion]) VALUES (N'20261121083930_IngresoConGoogle', N'10.0.11');
+INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion]) VALUES (N'20261121161200_GoogleParaPersonal', N'10.0.11');
+INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion]) VALUES (N'20261122073024_HoraDeChileEnLaBase', N'10.0.11');
 GO

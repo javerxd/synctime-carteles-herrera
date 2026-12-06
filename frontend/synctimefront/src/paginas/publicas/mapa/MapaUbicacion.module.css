@@ -13,7 +13,6 @@
   background: var(--color-fondo-hundido);
 }
 
-.imagen,
 .interactivo {
   display: block;
   border: 0;
@@ -48,4 +47,30 @@
   .marco {
     aspect-ratio: 4 / 3;
   }
+}
+
+/* Fase 17: recuadro propio con la dirección, en lugar de la imagen hecha con teselas de OpenStreetMap. */
+.recuadro {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--espacio-1);
+  block-size: 100%;
+  padding: var(--espacio-4);
+  padding-block-end: calc(var(--espacio-4) + 3rem);
+  text-align: center;
+  color: var(--color-texto-secundario);
+}
+
+.pin {
+  inline-size: 2.5rem;
+  block-size: 2.5rem;
+  color: var(--color-acento);
+}
+
+.direccion {
+  font-size: var(--tamano-lg);
+  font-weight: 600;
+  color: var(--color-texto);
 }
