@@ -194,6 +194,50 @@ test('el formulario de contacto valida, exige la privacidad y confirma el envío
   await expect(formulario.getByText('Consulta enviada')).toBeVisible();
 });
 
+// Fase 17 (bloque B): en un teléfono angosto los botones del mapa tapaban la ciudad del recuadro de la dirección.
+for (const ancho of [360, 768, 1440]) {
+  test(`el recuadro de la dirección no queda tapado por los botones del mapa a ${ancho} px`, async ({ page }) => {
+    await simularApiPublica(page);
+    await page.addInitScript(() => localStorage.setItem('synctime_cookies', JSON.stringify({ analitica: false })));
+    await page.setViewportSize({ width: ancho, height: 900 });
+    await page.goto('/#ubicacion');
+    const ubicacion = page.locator('#ubicacion');
+    const ciudad = ubicacion.locator('figure').getByText('Los Ángeles, Región del Biobío', { exact: true });
+    const boton = ubicacion.getByRole('button', { name: 'Mapa interactivo' });
+    await expect(ciudad).toBeVisible();
+    await expect(boton).toBeVisible();
+    const cajaCiudad = await ciudad.boundingBox();
+    expect(cajaCiudad.y + cajaCiudad.height).toBeLessThanOrEqual((await boton.boundingBox()).y);
+  });
+
+  // Revisión de ECC: si el archivo del mapa no carga, el recuadro de respaldo tampoco puede quedar tapado por «Ver la fachada».
+  test(`si el mapa no carga, el recuadro con «Reintentar» no queda tapado a ${ancho} px`, async ({ page }) => {
+    await simularApiPublica(page);
+    await page.route(/MapaInteractivo/, (r) => r.abort());
+    await page.addInitScript(() => localStorage.setItem('synctime_cookies', JSON.stringify({ analitica: false })));
+    await page.setViewportSize({ width: ancho, height: 900 });
+    await page.goto('/#ubicacion');
+    const ubicacion = page.locator('#ubicacion');
+    await ubicacion.getByRole('button', { name: 'Mapa interactivo' }).click();
+    const reintentar = ubicacion.getByRole('button', { name: /Reintentar/ });
+    const fachada = ubicacion.getByRole('button', { name: 'Ver la fachada' });
+    const ciudad = ubicacion.locator('figure').getByText('Los Ángeles, Región del Biobío', { exact: true });
+    await expect(reintentar).toBeVisible();
+    await expect(fachada).toHaveCount(1);
+    const fondoCiudad = await ciudad.boundingBox().then((c) => c.y + c.height);
+    expect(fondoCiudad).toBeLessThanOrEqual((await reintentar.boundingBox()).y);
+    expect(fondoCiudad).toBeLessThanOrEqual((await fachada.boundingBox()).y);
+    // Los dos botones pueden ir uno al lado del otro o uno bajo el otro, pero sin montarse.
+    const [a, b] = [await reintentar.boundingBox(), await fachada.boundingBox()];
+    const seMontan = a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+    expect(seMontan).toBe(false);
+    // Todo el recuadro se ve dentro del marco: nada queda cortado.
+    const marco = await ubicacion.locator('figure > div').first().boundingBox();
+    const caja = await fachada.boundingBox();
+    expect(caja.y + caja.height).toBeLessThanOrEqual(marco.y + marco.height);
+  });
+}
+
 test('el mapa no contacta a OpenStreetMap ni a Google hasta que el visitante lo activa', async ({ page }) => {
   const osm = [];
   const google = [];
