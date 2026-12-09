@@ -136,7 +136,16 @@ public class ArquitecturaTests
         ("Services/ServiciosSolicitudes.cs", "Cotizaciones", 1, "rechazar la cotizacion pendiente al editar o rechazar la solicitud"),
         ("Services/ServiciosPedidos.cs", "Pedidos", 2, "factura que trae el abono; borrado logico condicionado"),
         ("Services/ServiciosRostro.cs", "RostrosEmpleado", 4, "contadores de intentos (tecnicos) y borrado de las muestras"),
-        ("Services/ServiciosMantenedores.cs", "RostrosEmpleado", 1, "borrar el rostro al desactivar a un empleado")
+        ("Services/ServiciosMantenedores.cs", "RostrosEmpleado", 1, "borrar el rostro al desactivar a un empleado"),
+        // Fase 17 (bloque H): el comando borrar-sintetico quita en masa solo lo que lleva la marca sintetica y deja una
+        // fila a mano en la bitacora («datos_sinteticos», con los totales), en la misma transaccion.
+        ("Datos/SemillaSintetica.cs", "Pagos", 1, "borrar-sintetico: abonos de los pedidos sinteticos"),
+        ("Datos/SemillaSintetica.cs", "Pedidos", 1, "borrar-sintetico: pedidos sinteticos"),
+        ("Datos/SemillaSintetica.cs", "Cotizaciones", 1, "borrar-sintetico: cotizaciones sinteticas"),
+        ("Datos/SemillaSintetica.cs", "SolicitudDetalles", 1, "borrar-sintetico: detalle de las solicitudes sinteticas"),
+        ("Datos/SemillaSintetica.cs", "Solicitudes", 1, "borrar-sintetico: solicitudes sinteticas"),
+        ("Datos/SemillaSintetica.cs", "Clientes", 1, "borrar-sintetico: clientes con la marca completa"),
+        ("Datos/SemillaSintetica.cs", "Empleados", 1, "borrar-sintetico: personal con la marca completa")
     ];
 
     // Sentencias sin el DbSet a la vista, revisadas: ninguna toca una tabla auditada.

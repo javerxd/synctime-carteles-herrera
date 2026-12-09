@@ -1,4 +1,7 @@
+using System.Linq.Expressions;
 using System.Security.Cryptography;
+using System.Text.Json;
+using LetrerosHerreraSYNCTIMEapi.Datos.Auditoria;
 using LetrerosHerreraSYNCTIMEapi.Models;
 using LetrerosHerreraSYNCTIMEapi.Negocio;
 using LetrerosHerreraSYNCTIMEapi.Security;
@@ -23,6 +26,7 @@ public static class SemillaSintetica
     public const string ConfirmacionBaseReal = "--confirmo-base-real";
     public const string PrefijoTelefono = "91000";
     public const string DominioPersonal = "@sintetico.test";
+    public const string EntidadAuditoria = "datos_sinteticos";
 
     public static async Task<int> EjecutarAsync(IServiceProvider services, string[] args, string nombreBase, ILogger logger)
     {
@@ -37,7 +41,7 @@ public static class SemillaSintetica
         var db = scope.ServiceProvider.GetRequiredService<LetrerosHerreradbContext>();
         if (args.Contains(ComandoBorrar))
         {
-            var borrados = await BorrarAsync(db);
+            var borrados = await BorrarAsync(db, scope.ServiceProvider.GetRequiredService<IAuditoria>());
             logger.LogInformation("Datos sinteticos borrados de {Base}: {Clientes} cliente(s), {Pedidos} pedido(s), {Solicitudes} solicitud(es).",
                 nombreBase, borrados.Clientes, borrados.Pedidos, borrados.Solicitudes);
             return 0;
@@ -95,17 +99,18 @@ public static class SemillaSintetica
     private static readonly string[] DireccionesClientes = Enumerable.Range(0, Nombres.Length).Select(DireccionCliente).ToArray();
     private static readonly string[] RutsPersonal = Enumerable.Range(47900001, 5).Select(RutDe).ToArray();
 
-    private static IQueryable<Cliente> ClientesSinteticos(LetrerosHerreradbContext db) => db.Clientes.Where(c =>
+    // Expresiones (no consultas armadas) para que cada borrado nombre su tabla: la prueba de arquitectura las cuenta.
+    private static readonly Expression<Func<Cliente, bool>> EsClienteSintetico = c =>
         TelefonosClientes.Contains(c.Telefono) && c.Direccion != null && DireccionesClientes.Contains(c.Direccion)
-        && c.Email == null && c.PasswordHash == null && !c.Registrado);
+        && c.Email == null && c.PasswordHash == null && !c.Registrado;
 
-    private static IQueryable<Empleado> PersonalSintetico(LetrerosHerreradbContext db) =>
-        db.Empleados.Where(e => e.Email.EndsWith(DominioPersonal) && RutsPersonal.Contains(e.Rut));
+    private static readonly Expression<Func<Empleado, bool>> EsPersonalSintetico = e =>
+        e.Email.EndsWith(DominioPersonal) && RutsPersonal.Contains(e.Rut);
 
     /// <summary>Carga un año de datos sinteticos. Devuelve null, sin cambiar nada, si ya estaban cargados.</summary>
     public static async Task<Resumen?> SembrarAsync(LetrerosHerreradbContext db, string hashPersonal, int semilla = 2026)
     {
-        if (await ClientesSinteticos(db).AnyAsync() || await PersonalSintetico(db).AnyAsync())
+        if (await db.Clientes.Where(EsClienteSintetico).AnyAsync() || await db.Empleados.Where(EsPersonalSintetico).AnyAsync())
             return null;
 
         var productos = await db.Productos.Where(p => p.Activo).Select(p => p.IdProducto).ToListAsync();
@@ -323,11 +328,12 @@ public static class SemillaSintetica
 
     public sealed record Borrado(int Clientes, int Solicitudes, int Pedidos);
 
-    /// <summary>Borra todo lo que lleva la marca sintetica, incluido lo que alguien le haya agregado despues en la web.</summary>
-    public static async Task<Borrado> BorrarAsync(LetrerosHerreradbContext db)
+    /// <summary>Borra todo lo que lleva la marca sintetica, incluido lo que alguien le haya agregado despues en la web.
+    /// El borrado en masa no pasa por el interceptor de la bitacora: deja una fila a mano, en la misma transaccion.</summary>
+    public static async Task<Borrado> BorrarAsync(LetrerosHerreradbContext db, IAuditoria auditoria)
     {
         await using var tx = await db.Database.BeginTransactionAsync();
-        var clientes = ClientesSinteticos(db).Select(c => c.IdCliente);
+        var clientes = db.Clientes.Where(EsClienteSintetico).Select(c => c.IdCliente);
         var solicitudes = db.Solicitudes.Where(s => clientes.Contains(s.IdCliente)).Select(s => s.IdSolicitud);
         var pedidos = db.Pedidos.Where(p => solicitudes.Contains(p.IdSolicitud)).Select(p => p.IdPedido);
         var cotizaciones = db.Cotizaciones.Where(c => solicitudes.Contains(c.IdSolicitud)).Select(c => c.IdCotizacion);
@@ -340,8 +346,10 @@ public static class SemillaSintetica
         await db.SolicitudesHistorial.Where(h => solicitudes.Contains(h.IdSolicitud)).ExecuteDeleteAsync();
         await db.SolicitudDetalles.Where(d => solicitudes.Contains(d.IdSolicitud)).ExecuteDeleteAsync();
         var nSolicitudes = await db.Solicitudes.Where(s => clientes.Contains(s.IdCliente)).ExecuteDeleteAsync();
-        var nClientes = await ClientesSinteticos(db).ExecuteDeleteAsync();
-        await PersonalSintetico(db).ExecuteDeleteAsync();
+        var nClientes = await db.Clientes.Where(EsClienteSintetico).ExecuteDeleteAsync();
+        var nPersonal = await db.Empleados.Where(EsPersonalSintetico).ExecuteDeleteAsync();
+        var detalle = JsonSerializer.Serialize(new { clientes = nClientes, personal = nPersonal, solicitudes = nSolicitudes, pedidos = nPedidos });
+        await auditoria.RegistrarAsync(EntidadAuditoria, null, AccionesAuditoria.Eliminar, detalle, CancellationToken.None, ActorAuditoria.Sistema);
         await tx.CommitAsync();
         return new Borrado(nClientes, nSolicitudes, nPedidos);
     }

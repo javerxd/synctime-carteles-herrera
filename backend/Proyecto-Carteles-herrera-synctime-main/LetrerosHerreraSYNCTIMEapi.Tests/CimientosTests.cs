@@ -435,9 +435,10 @@ public class CimientosTests(ApiFixture api)
             await db.Database.MigrateAsync();
             // Datos reales que el borrado no puede tocar (fase 17, bloque H): un cliente cualquiera, uno cuyo telefono
             // tambien empieza en 91000 (un movil real puede hacerlo) y un empleado.
+            var hoy = ApiFixture.HoyChile().ToDateTime(TimeOnly.MinValue);
             db.Clientes.AddRange(
-                new Cliente { Nombre = "Real", Apellido = "Uno", Telefono = "987654321", FechaRegistro = DateTime.Today },
-                new Cliente { Nombre = "Real", Apellido = "Parecido", Telefono = $"{SemillaSintetica.PrefijoTelefono}0099", FechaRegistro = DateTime.Today });
+                new Cliente { Nombre = "Real", Apellido = "Uno", Telefono = "987654321", FechaRegistro = hoy },
+                new Cliente { Nombre = "Real", Apellido = "Parecido", Telefono = $"{SemillaSintetica.PrefijoTelefono}0099", FechaRegistro = hoy });
             db.Empleados.Add(new Empleado
             {
                 Rut = $"12345678-{Rut.DigitoVerificador("12345678")}", Nombre = "Real", Apellido = "Empleado", Telefono = "987654322",
@@ -465,12 +466,17 @@ public class CimientosTests(ApiFixture api)
             // Nadie recibe avisos: ningun cliente sintetico tiene correo ni avisos encendidos.
             Assert.False(await db.Clientes.AnyAsync(c => c.Nombre != "Real" && (c.Email != null || c.RecibeAvisosEstado)));
 
-            var borrado = await SemillaSintetica.BorrarAsync(db);
+            var borrado = await SemillaSintetica.BorrarAsync(db, new LetrerosHerreraSYNCTIMEapi.Datos.Auditoria.Auditoria(db, new LetrerosHerreraSYNCTIMEapi.Datos.Auditoria.SinActor(), TimeProvider.System));
             Assert.Equal(resumen.Pedidos, borrado.Pedidos);
             Assert.False(await db.Pedidos.AnyAsync());
             Assert.False(await db.Solicitudes.AnyAsync());
             Assert.Equal(["Parecido", "Uno"], (await db.Clientes.Select(c => c.Apellido).ToListAsync()).Order());
             Assert.Equal(["real@letreria.test"], await db.Empleados.Select(e => e.Email).ToListAsync());
+            // El borrado en masa no pasa por el interceptor: deja una sola fila a mano en la bitacora, a nombre del sistema.
+            var registro = Assert.Single(await db.Auditoria.Where(a => a.Entidad == SemillaSintetica.EntidadAuditoria).ToListAsync());
+            Assert.Equal(AccionesAuditoria.Eliminar, registro.Accion);
+            Assert.Equal(AccionesAuditoria.RolSistema, registro.Rol);
+            Assert.Contains($"\"pedidos\":{resumen.Pedidos}", registro.Detalle);
         }
         finally
         {

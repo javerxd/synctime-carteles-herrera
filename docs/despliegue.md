@@ -403,7 +403,7 @@ Ninguna está en el repositorio. Rotar es una acción en la nube (con parada); d
 
 - **Nadie recibe nada:** los clientes inventados no tienen correo, cuenta ni avisos, y el personal inventado (`@sintetico.test`) tiene una contraseña al azar que nadie conoce.
 - **El borrado solo reconoce lo que generó la semilla:** el teléfono **y** la dirección exactos de cada cliente inventado, sin correo ni cuenta, y el personal con el dominio de prueba **y** uno de sus cinco RUT. Borra también las solicitudes, cotizaciones, pedidos y abonos de esos clientes, en una sola transacción.
-- **Queda rastro en la bitácora:** las altas sintéticas se registran y la bitácora no se puede borrar.
+- **Queda rastro en la bitácora:** las altas sintéticas se registran y la bitácora no se puede borrar. El borrado, que es en masa, deja una sola fila a nombre del sistema (entidad `datos_sinteticos`, con los totales borrados).
 - **Antes del primer cliente real**, correr `borrar-sintetico` en producción, con la cadena de conexión puesta solo en la ventana de PowerShell y nunca en un archivo.
 
 ### Rutinas
