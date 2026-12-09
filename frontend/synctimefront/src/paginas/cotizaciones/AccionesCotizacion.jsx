@@ -6,7 +6,7 @@ import { cotizaciones } from '../../api/cotizaciones';
 import { useAvisos } from '../../avisos/Avisos';
 import { GESTION } from '../../estructuras/navegacion';
 import { useSesion } from '../../sesion/sesion';
-import { Confirmacion } from '../compartidos/Dialogos';
+import { avisoExito, confirmarEliminar, mostrarError } from '../compartidos/alertas';
 import { DialogoRespuesta } from './DialogoRespuesta';
 import { numeroCotizacion } from './reglasCotizacion';
 import estilos from './Cotizaciones.module.css';
@@ -45,10 +45,16 @@ export function AccionesCotizacion({ cotizacion, alCambiar, conVer = false, anch
     alCambiar?.();
   }
 
+  // Fase 18: se confirma con alertas.js; si se cancela, no se llama a la API.
   async function eliminar() {
-    await conRecarga(() => cotizaciones.eliminar(id, cotizacion.rowVersion));
-    setDialogo(null);
-    anunciar({ tono: 'exito', titulo: `Cotización ${numero} eliminada` });
+    if (!(await confirmarEliminar(`Cotización ${numero}`))) return;
+    try {
+      await conRecarga(() => cotizaciones.eliminar(id, cotizacion.rowVersion));
+    } catch (falla) {
+      await mostrarError('No pudimos eliminar la cotización', falla?.message || 'Inténtalo de nuevo.');
+      return;
+    }
+    avisoExito(`Cotización ${numero} eliminada`);
     if (alEliminar) alEliminar();
     else navegar('/panel/cotizaciones', { replace: true });
   }
@@ -78,15 +84,10 @@ export function AccionesCotizacion({ cotizacion, alCambiar, conVer = false, anch
         </Boton>
       )}
       {puedeEliminar && (
-        <Boton variante="fantasma" iconoInicio={Trash2} onClick={() => setDialogo('eliminar')} {...comun}>Eliminar cotización</Boton>
+        <Boton variante="fantasma" iconoInicio={Trash2} onClick={eliminar} {...comun}>Eliminar cotización</Boton>
       )}
 
       <DialogoRespuesta cotizacion={cotizacion} abierto={dialogo === 'respuesta'} alCerrar={() => setDialogo(null)} alResponder={responder} />
-      <Confirmacion abierto={dialogo === 'eliminar'} titulo={`¿Eliminar la cotización ${numero}?`} entidad="esta cotización"
-        descripcion={cotizacion.estado === 'pendiente'
-          ? 'Deja de verse en el panel y la solicitud vuelve a «Solicitada». Queda guardada en la base.'
-          : 'Deja de verse en el panel. Queda guardada en la base.'}
-        accion="Eliminar cotización" variante="peligro" icono={Trash2} alCerrar={() => setDialogo(null)} alConfirmar={eliminar} />
     </div>
   );
 }

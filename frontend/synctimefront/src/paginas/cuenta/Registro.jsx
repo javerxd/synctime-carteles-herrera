@@ -9,6 +9,7 @@ import { Consentimientos } from './Consentimientos';
 import { LIMITES, ORDEN_REGISTRO, validarRegistro } from './reglasCuenta';
 import { useFormulario } from './useFormulario';
 import estilos from './Cuenta.module.css';
+import { RequisitosPassword } from './RequisitosPassword';
 
 const VACIO = {
   nombre: '', apellido: '', telefono: '', correo: '', rut: '', direccion: '', password: '',
@@ -117,7 +118,8 @@ export default function Registro() {
           <Campo etiqueta="Dirección" maxLength={LIMITES.direccion} autoComplete="street-address" ayuda="Opcional."
             {...texto('direccion')} />
           <Campo etiqueta="Contraseña" requerido type="password" maxLength={LIMITES.passwordMaxima} autoComplete="new-password"
-            ayuda={`Entre ${LIMITES.passwordMinima} y ${LIMITES.passwordMaxima} caracteres.`} {...texto('password')} />
+            ayuda="Debe cumplir lo de la lista." {...texto('password')} />
+          <RequisitosPassword password={formulario.datos.password} />
 
           <Consentimientos formulario={formulario} deshabilitado={deshabilitado} />
 

@@ -152,7 +152,7 @@ public abstract record ResultadoRestablecer
 {
     public sealed record Restablecida(TitularSesion Titular) : ResultadoRestablecer;
     public sealed record Invalido : ResultadoRestablecer;
-    public sealed record PasswordInvalida : ResultadoRestablecer;
+    public sealed record PasswordInvalida(string Mensaje) : ResultadoRestablecer;
 }
 
 public sealed class ServicioCodigosCuenta(
@@ -277,8 +277,8 @@ public sealed class ServicioCodigosCuenta(
 
     public async Task<ResultadoRestablecer> RestablecerAsync(string tipo, string? correoEscrito, string? codigoEscrito, string? passwordNueva, CancellationToken ct)
     {
-        if (!AuthService.EsPasswordValida(passwordNueva))
-            return new ResultadoRestablecer.PasswordInvalida();
+        if (AuthService.ProblemaPassword(passwordNueva) is { } problema)
+            return new ResultadoRestablecer.PasswordInvalida(problema);
         var codigoLimpio = (codigoEscrito ?? "").Trim();
         var correoNormalizado = NormalizarCorreo(correoEscrito);
         if (codigoLimpio.Length != 6 || !codigoLimpio.All(char.IsAsciiDigit) || !Reglas.EsCorreo(correoNormalizado))
@@ -451,8 +451,8 @@ public sealed class ServicioMiCuenta(
         var errores = ValidacionCuenta.Validar(datos.Rut, datos.Nombre, datos.Apellido, datos.Telefono, datos.Direccion);
         var correo = ServicioCodigosCuenta.NormalizarCorreo(datos.Correo);
         ValidacionCuenta.ValidarCorreo(correo, errores);
-        if (google is null && !AuthService.EsPasswordValida(datos.Password))
-            errores["password"] = [AuthService.MensajePasswordInvalida];
+        if (google is null && AuthService.ProblemaPassword(datos.Password) is { } problema)
+            errores["password"] = [problema];
         if (!datos.AceptaTerminosYPrivacidad)
             errores["aceptaTerminosYPrivacidad"] = ["Para crear la cuenta debes aceptar los términos y condiciones y la política de privacidad."];
         if (errores.Count > 0)
@@ -615,8 +615,8 @@ public sealed class ServicioMiCuenta(
         var cliente = await db.Clientes.FirstOrDefaultAsync(c => c.IdCliente == idCliente && c.Activo && c.InhabilitadoEn == null, ct);
         if (cliente?.PasswordHash is null || string.IsNullOrEmpty(actual) || !auth.VerifyPassword(actual, cliente.PasswordHash))
             return new(null, new Dictionary<string, string[]> { ["passwordActual"] = [MensajePasswordActual] });
-        if (!AuthService.EsPasswordValida(nueva))
-            return new(null, new Dictionary<string, string[]> { ["passwordNueva"] = [AuthService.MensajePasswordInvalida] });
+        if (AuthService.ProblemaPassword(nueva) is { } problema)
+            return new(null, new Dictionary<string, string[]> { ["passwordNueva"] = [problema] });
 
         await using var transaccion = await db.Database.BeginTransactionAsync(ct);
         cliente.PasswordHash = auth.HashPassword(nueva!);

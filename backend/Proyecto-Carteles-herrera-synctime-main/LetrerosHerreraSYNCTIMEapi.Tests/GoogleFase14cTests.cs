@@ -430,7 +430,7 @@ public sealed class GoogleFase14cTests(ApiFixture api)
         var ficha = await admin.GetAsync($"/api/v1/empleados/{idEmpleado}").EsperarAsync(HttpStatusCode.OK);
         var peticion = new HttpRequestMessage(HttpMethod.Patch, $"/api/v1/empleados/{idEmpleado}/activo")
         {
-            Content = JsonContent.Create(new { activo, rowVersion = ficha.GetProperty("rowVersion").GetString() })
+            Content = JsonContent.Create(new { activo, motivo = "Prueba de la desactivación", rowVersion = ficha.GetProperty("rowVersion").GetString() })
         };
         using var respuesta = await admin.SendAsync(peticion);
         Assert.True(respuesta.StatusCode == HttpStatusCode.OK, await respuesta.Content.ReadAsStringAsync());

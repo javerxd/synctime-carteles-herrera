@@ -202,6 +202,13 @@
         ],
         "summary": "Modifica una categoría. Exige la versión vista (If-Match con el ETag, o rowVersion): 400 sin_version, 409 version_obsoleta.",
         "x-acceso": "gestion"
+      },
+      "delete": {
+        "tags": [
+          "Catálogo"
+        ],
+        "summary": "Borra una categoría sin tipos de letrero (fase 18). Exige la versión vista (If-Match): 204; 409 en_uso si tiene tipos de letrero (desactívala), 409 version_obsoleta.",
+        "x-acceso": "gestion"
       }
     },
     "/api/v1/productos": {
@@ -233,6 +240,13 @@
           "Catálogo"
         ],
         "summary": "Modifica un tipo de letrero. Exige la versión vista (If-Match con el ETag, o rowVersion): 400 sin_version, 409 version_obsoleta.",
+        "x-acceso": "gestion"
+      },
+      "delete": {
+        "tags": [
+          "Catálogo"
+        ],
+        "summary": "Borra un tipo de letrero sin solicitudes ni publicaciones en la vitrina, con sus medidas fijas y opciones (fase 18). Exige If-Match: 204; 409 en_uso, 409 version_obsoleta.",
         "x-acceso": "gestion"
       }
     },
@@ -274,6 +288,13 @@
           "Catálogo"
         ],
         "summary": "Modifica una publicación. Exige la versión vista (If-Match con el ETag, o rowVersion): 400 sin_version, 409 version_obsoleta. Visible con logo sin autorización vigente: 409 logo_sin_autorizacion (también si lo rechaza ck_catalogo_logo en la base)",
+        "x-acceso": "gestion"
+      },
+      "delete": {
+        "tags": [
+          "Catálogo"
+        ],
+        "summary": "Borra una publicación de la vitrina y su imagen si ninguna otra la usa (fase 18). Exige If-Match: 204; 409 version_obsoleta.",
         "x-acceso": "gestion"
       }
     },
@@ -934,7 +955,7 @@
         "tags": [
           "Catálogo"
         ],
-        "summary": "Activa o desactiva una categoría { activo } (no hay borrado físico). Exige la versión vista (If-Match con el ETag, o rowVersion): 400 sin_version, 409 version_obsoleta.",
+        "summary": "Activa o desactiva una categoría { activo } (no hay borrado físico). Exige la versión vista (If-Match con el ETag, o rowVersion): 400 sin_version, 409 version_obsoleta. Fase 18: desactivar exige { motivo } (3 a 200 caracteres, 400 con errores.motivo), que queda en la auditoría.",
         "x-acceso": "gestion"
       }
     },
@@ -943,7 +964,7 @@
         "tags": [
           "Catálogo"
         ],
-        "summary": "Activa o desactiva un tipo de letrero { activo }. Exige la versión vista (If-Match con el ETag, o rowVersion): 400 sin_version, 409 version_obsoleta.",
+        "summary": "Activa o desactiva un tipo de letrero { activo }. Exige la versión vista (If-Match con el ETag, o rowVersion): 400 sin_version, 409 version_obsoleta. Fase 18: desactivar exige { motivo } (3 a 200 caracteres, 400 con errores.motivo), que queda en la auditoría.",
         "x-acceso": "gestion"
       }
     },
@@ -970,6 +991,13 @@
         ],
         "summary": "Modifica un material; las cotizaciones ya emitidas no cambian. Exige la versión vista (If-Match con el ETag, o rowVersion): 400 sin_version, 409 version_obsoleta.",
         "x-acceso": "gestion"
+      },
+      "delete": {
+        "tags": [
+          "Catálogo"
+        ],
+        "summary": "Borra un material que no está en ninguna cotización (fase 18). Exige If-Match: 204; 409 en_uso, 409 version_obsoleta.",
+        "x-acceso": "gestion"
       }
     },
     "/api/v1/materiales/{id}/activo": {
@@ -977,7 +1005,7 @@
         "tags": [
           "Catálogo"
         ],
-        "summary": "Activa o desactiva un material { activo }. Exige la versión vista (If-Match con el ETag, o rowVersion): 400 sin_version, 409 version_obsoleta.",
+        "summary": "Activa o desactiva un material { activo }. Exige la versión vista (If-Match con el ETag, o rowVersion): 400 sin_version, 409 version_obsoleta. Fase 18: desactivar exige { motivo } (3 a 200 caracteres, 400 con errores.motivo), que queda en la auditoría.",
         "x-acceso": "gestion"
       }
     },
@@ -1045,7 +1073,7 @@
         "tags": [
           "Personal"
         ],
-        "summary": "Activa o desactiva { activo }. Desactivar, en una transacción, borra su rostro y cierra sus sesiones. Exige la versión vista (If-Match con el ETag, o rowVersion): 400 sin_version, 409 version_obsoleta. 409 propio o ultimo_dueno",
+        "summary": "Activa o desactiva { activo }. Desactivar, en una transacción, borra su rostro y cierra sus sesiones. Exige la versión vista (If-Match con el ETag, o rowVersion): 400 sin_version, 409 version_obsoleta. 409 propio o ultimo_dueno Fase 18: desactivar exige { motivo } (3 a 200 caracteres, 400 con errores.motivo), que queda en la auditoría.",
         "x-acceso": "gestion"
       }
     },

@@ -302,7 +302,6 @@ public sealed class ServicioRostros(
     private async Task<RostroRegistrado> GuardarAsync(int idTitular, int idRegistra, MuestrasRostro muestras, bool conEquipo, CancellationToken ct)
     {
         var ahora = reloj.GetUtcNow();
-        var token = conEquipo ? RostroFacialService.CrearTokenEquipo() : null;
 
         // Volver a registrar cierra el registro anterior, que queda como constancia. Se guarda en dos pasos
         // porque el indice unico exige revocar la fila vigente antes de insertar la nueva; el bloqueo por
@@ -326,18 +325,30 @@ public sealed class ServicioRostros(
             IdEmpleadoRegistra = idRegistra,
             FechaConsentimiento = ahora,
             VersionConsentimiento = ConsentimientoFacial.Version,
-            TokenEquipoHash = token is null ? null : RostroFacialService.HashToken(token),
-            FechaAutorizacionEquipo = token is null ? null : ahora
+            FechaAutorizacionEquipo = conEquipo ? ahora : null
         };
         db.RostrosEmpleado.Add(rostro);
         await db.SaveChangesAsync(ct);
         await transaccion.CommitAsync(CancellationToken.None);
+        // Fase 18: el token va firmado con el id del rostro nuevo, que solo existe después de guardar.
+        var token = conEquipo ? rostros.CrearTokenEquipoFirmado(idTitular, rostro.IdRostro, ahora) : null;
 
         if (idRegistra == idTitular)
             logger.LogInformation("Empleado {IdEmpleado} registro su acceso facial", idTitular);
         else
             logger.LogInformation("Empleado {IdRegistra} registro el acceso facial del empleado {IdEmpleado}, con su contraseña", idRegistra, idTitular);
         return new RostroRegistrado(idTitular, true, rostro.FechaConsentimiento, token, token is null ? null : rostros.VencimientoEquipo(rostro));
+    }
+
+    // Fase 18 (D1): quien inicia sesión con su contraseña deja autorizado ese equipo para su rostro, sin otro paso. Solo
+    // dueño y administración, y solo con un rostro vigente de tres muestras; si no, no hay token (null).
+    public async Task<string?> TokenEquipoAlIngresarAsync(Empleado empleado, CancellationToken ct)
+    {
+        if (!rostros.Configurado || !RostroFacialService.RequiereEquipo(empleado.Rol))
+            return null;
+        var rostro = await db.RostrosEmpleado.AsNoTracking()
+            .FirstOrDefaultAsync(r => r.IdEmpleado == empleado.IdEmpleado && r.FechaRevocacion == null, ct);
+        return rostro is { TieneTresMuestras: true } ? rostros.CrearTokenEquipoFirmado(empleado.IdEmpleado, rostro.IdRostro, reloj.GetUtcNow()) : null;
     }
 
     public async Task<ResultadoRostro<EquipoAutorizado>> AutorizarEquipoAsync(int idEmpleado, string? password, CancellationToken ct)
@@ -354,13 +365,14 @@ public sealed class ServicioRostros(
         if (rostro is null || !rostro.TieneTresMuestras)
             return new ResultadoRostro<EquipoAutorizado>.Invalido(new Dictionary<string, string[]>(), "Primero registre su rostro con las tres muestras.");
 
-        var token = RostroFacialService.CrearTokenEquipo();
-        rostro.TokenEquipoHash = RostroFacialService.HashToken(token);
-        rostro.FechaAutorizacionEquipo = reloj.GetUtcNow();
+        // Fase 18: autorizar este equipo ya no anula los demás; cada equipo recibe su propio token firmado.
+        var ahora = reloj.GetUtcNow();
+        var token = rostros.CrearTokenEquipoFirmado(idEmpleado, rostro.IdRostro, ahora)!;
+        rostro.FechaAutorizacionEquipo = ahora;
         await db.SaveChangesAsync(ct);
 
         logger.LogInformation("Empleado {IdEmpleado} autorizo un equipo para su acceso facial", idEmpleado);
-        return new ResultadoRostro<EquipoAutorizado>.Correcto(new EquipoAutorizado(token, rostros.VencimientoEquipo(rostro)));
+        return new ResultadoRostro<EquipoAutorizado>.Correcto(new EquipoAutorizado(token, rostros.VencimientoNuevoToken(ahora)));
     }
 
     // Desactivar borra las cuatro columnas cifradas y el token de equipo; queda la constancia del consentimiento.

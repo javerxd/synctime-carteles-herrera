@@ -13,6 +13,7 @@ import { IngresoConGoogle } from './IngresoConGoogle';
 import { MisDatos } from './MisDatos';
 import { useFormulario } from './useFormulario';
 import estilos from './Cuenta.module.css';
+import { RequisitosPassword } from './RequisitosPassword';
 
 const mensajeDe = (error, porDefecto) => error?.message || porDefecto;
 
@@ -201,8 +202,9 @@ function FormularioPassword() {
         <Campo etiqueta="Contraseña actual" requerido type="password" maxLength={200} autoComplete="current-password"
           {...campo('passwordActual')} />
         <Campo etiqueta="Contraseña nueva" requerido type="password" maxLength={LIMITES.passwordMaxima} autoComplete="new-password"
-          ayuda={`Entre ${LIMITES.passwordMinima} y ${LIMITES.passwordMaxima} caracteres. Se cerrará tu sesión en los demás equipos.`}
+          ayuda="Debe cumplir lo de la lista. Se cerrará tu sesión en los demás equipos."
           {...campo('passwordNueva')} />
+        <RequisitosPassword password={datos.passwordNueva} />
         <Campo etiqueta="Repite la contraseña nueva" requerido type="password" maxLength={LIMITES.passwordMaxima} autoComplete="new-password"
           {...campo('repetida')} />
         <div className={estilos.pieSeccion}>

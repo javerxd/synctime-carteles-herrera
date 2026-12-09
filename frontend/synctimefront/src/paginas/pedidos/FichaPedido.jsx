@@ -16,7 +16,8 @@ import { formatearFecha, formatearFechaHora, formatearPesos } from '../../utilid
 import { useConsulta } from '../../utilidades/useConsulta';
 import { useFormulario } from '../cuenta/useFormulario';
 import { AvisoConflicto } from '../compartidos/AvisoConflicto';
-import { AvisoFalla, Confirmacion } from '../compartidos/Dialogos';
+import { AvisoFalla } from '../compartidos/Dialogos';
+import { avisoExito, confirmarEliminar, confirmarGuardar, mostrarError } from '../compartidos/alertas';
 import { errorTrasCorte, sinRespuesta } from '../compartidos/trasCorte';
 import { useConflictoDeVersion } from '../compartidos/useConflictoDeVersion';
 import { numeroCotizacion } from '../cotizaciones/reglasCotizacion';
@@ -257,6 +258,11 @@ function Ficha({ id }) {
 
   async function avanzar(destino) {
     if (avance.destino) return;
+    // Fase 18: el cambio de estado se confirma antes de llamar a la API.
+    if (!(await confirmarGuardar({
+      titulo: `¿Pasar el pedido ${numeroPedido(pedido)} a «${textoEstado[destino] ?? destino}»?`,
+      boton: 'Sí, cambiar el estado',
+    }))) return;
     setAvance({ destino, falla: null });
     try {
       await conRecarga(() => pedidos.cambiarEstado(pedido.idPedido, { estado: destino }, pedido.rowVersion));
@@ -341,9 +347,16 @@ function Ficha({ id }) {
     consulta.recargar();
   }
 
+  // Fase 18: se confirma con alertas.js; si se cancela, no se llama a la API.
   async function eliminar() {
-    await conRecarga(() => pedidos.eliminar(pedido.idPedido, pedido.rowVersion));
-    anunciar({ tono: 'exito', titulo: `Pedido ${numeroPedido(pedido)} eliminado` });
+    if (!(await confirmarEliminar(`Pedido ${numeroPedido(pedido)}`))) return;
+    try {
+      await conRecarga(() => pedidos.eliminar(pedido.idPedido, pedido.rowVersion));
+    } catch (falla) {
+      await mostrarError('No pudimos eliminar el pedido', falla?.message || 'Inténtalo de nuevo.');
+      return;
+    }
+    avisoExito(`Pedido ${numeroPedido(pedido)} eliminado`);
     navegar('/panel/pedidos', { replace: true });
   }
 
@@ -435,7 +448,7 @@ function Ficha({ id }) {
               <p className={estilosSolicitud.nota}>Tiene o tuvo abonos: solo el dueño o el administrador pueden anularlo.</p>
             )}
             {esGestion && anulado && abonado === 0 && (
-              <div><Boton variante="fantasma" iconoInicio={Trash2} onClick={() => setDialogo('eliminar')}>Eliminar pedido</Boton></div>
+              <div><Boton variante="fantasma" iconoInicio={Trash2} onClick={eliminar}>Eliminar pedido</Boton></div>
             )}
           </Tarjeta>
           <Tarjeta como="section" aria-labelledby="titulo-montos" className={estilosSolicitud.seccion}>
@@ -527,9 +540,6 @@ function Ficha({ id }) {
       <DialogoAnularAbono pago={pagoElegido} abierto={dialogo === 'anular-abono'} alCerrar={() => setDialogo(null)} alAnular={anularAbono} />
       <DialogoEntrega pedido={pedido} hoy={hoy} abierto={dialogo === 'entrega'} alCerrar={() => setDialogo(null)} alEntregar={entregar} />
       <DialogoAnularPedido pedido={pedido} abierto={dialogo === 'anular'} alCerrar={() => setDialogo(null)} alAnular={anular} />
-      <Confirmacion abierto={dialogo === 'eliminar'} titulo={`¿Eliminar el pedido ${numeroPedido(pedido)}?`} entidad="este pedido"
-        descripcion="Deja de verse en el panel. Queda guardado en la base." accion="Eliminar pedido" variante="peligro" icono={Trash2}
-        alCerrar={() => setDialogo(null)} alConfirmar={eliminar} />
     </div>
   );
 }

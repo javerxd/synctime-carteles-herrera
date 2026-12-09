@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using LetrerosHerreraSYNCTIMEapi.Api;
+using LetrerosHerreraSYNCTIMEapi.Datos.Auditoria;
 using LetrerosHerreraSYNCTIMEapi.Negocio;
 using LetrerosHerreraSYNCTIMEapi.Negocio.Mantenedores;
 using LetrerosHerreraSYNCTIMEapi.Security;
@@ -10,7 +11,8 @@ namespace LetrerosHerreraSYNCTIMEapi.Endpoints;
 // Categorias, tipos de letrero (productos) y la vitrina (catalogo). Fase 9 (RFS07, E12, E13): las
 // lecturas siguen publicas para lo que se ofrece; administrar es de gestion, con version (If-Match) y sin
 // borrado fisico (se desactiva u oculta). Sin consultas directas a la base: todo pasa por los servicios.
-// Se retiraron los DELETE fisicos y las respuestas con la entidad de EF.
+// Se retiraron los DELETE fisicos y las respuestas con la entidad de EF. Fase 18: vuelve el DELETE, pero solo para lo que no
+// tiene nada asociado (409 en_uso si lo tiene), y desactivar pide un motivo.
 public static class CatalogoApi
 {
     public static void MapCatalogoApi(this WebApplication app)
@@ -49,15 +51,24 @@ public static class CatalogoApi
                 : RespuestasGestion.Responder(await servicio.EditarAsync(id, req.Entrada(), version, ct), http, Results.Ok, ServicioCategorias.MensajeVersionObsoleta))
             .RequireAuthorization(Politicas.Gestion);
 
-        categorias.MapPatch("/{id:int}/activo", async (int id, CambioActivoRequest req, HttpContext http, ServicioCategorias servicio, CancellationToken ct) =>
+        categorias.MapPatch("/{id:int}/activo", async (int id, CambioActivoRequest req, HttpContext http, ServicioCategorias servicio, IAuditoria auditoria, CancellationToken ct) =>
         {
             if (req.Activo is not bool activo)
                 return FaltaActivo();
+            if (RespuestasGestion.MotivoInvalido(activo, req.Motivo) is { } sinMotivo)
+                return sinMotivo;
             return !RespuestasGestion.TryVersion(http.Request, req.RowVersion, out var version)
                 ? RespuestasGestion.IfMatchIlegible()
-                : RespuestasGestion.Responder(await servicio.CambiarActivoAsync(id, activo, version, ct), http, Results.Ok, ServicioCategorias.MensajeVersionObsoleta);
+                : await RespuestasGestion.CambioActivoAsync(() => servicio.CambiarActivoAsync(id, activo, version, ct), activo, req.Motivo, "categoria", id, auditoria, http,
+                    ServicioCategorias.MensajeVersionObsoleta);
         })
         .RequireAuthorization(Politicas.Gestion);
+
+        categorias.MapDelete("/{id:int}", async (int id, HttpContext http, ServicioCategorias servicio, CancellationToken ct) =>
+            !RespuestasGestion.TryVersion(http.Request, null, out var version)
+                ? RespuestasGestion.IfMatchIlegible()
+                : RespuestasGestion.Borrado(await servicio.EliminarAsync(id, version, ct), http, ServicioCategorias.MensajeVersionObsoleta))
+            .RequireAuthorization(Politicas.Gestion);
     }
 
     private static void MapProductos(WebApplication app)
@@ -99,15 +110,24 @@ public static class CatalogoApi
                     ServicioProductos.MensajeVersionObsoleta))
             .RequireAuthorization(Politicas.Gestion);
 
-        productos.MapPatch("/{id:int}/activo", async (int id, CambioActivoRequest req, HttpContext http, ServicioProductos servicio, CancellationToken ct) =>
+        productos.MapPatch("/{id:int}/activo", async (int id, CambioActivoRequest req, HttpContext http, ServicioProductos servicio, IAuditoria auditoria, CancellationToken ct) =>
         {
             if (req.Activo is not bool activo)
                 return FaltaActivo();
+            if (RespuestasGestion.MotivoInvalido(activo, req.Motivo) is { } sinMotivo)
+                return sinMotivo;
             return !RespuestasGestion.TryVersion(http.Request, req.RowVersion, out var version)
                 ? RespuestasGestion.IfMatchIlegible()
-                : RespuestasGestion.Responder(await servicio.CambiarActivoAsync(id, activo, version, ct), http, Results.Ok, ServicioProductos.MensajeVersionObsoleta);
+                : await RespuestasGestion.CambioActivoAsync(() => servicio.CambiarActivoAsync(id, activo, version, ct), activo, req.Motivo, "producto", id, auditoria, http,
+                    ServicioProductos.MensajeVersionObsoleta);
         })
         .RequireAuthorization(Politicas.Gestion);
+
+        productos.MapDelete("/{id:int}", async (int id, HttpContext http, ServicioProductos servicio, CancellationToken ct) =>
+            !RespuestasGestion.TryVersion(http.Request, null, out var version)
+                ? RespuestasGestion.IfMatchIlegible()
+                : RespuestasGestion.Borrado(await servicio.EliminarAsync(id, version, ct), http, ServicioProductos.MensajeVersionObsoleta))
+            .RequireAuthorization(Politicas.Gestion);
     }
 
     private static void MapCatalogo(WebApplication app)
@@ -164,6 +184,13 @@ public static class CatalogoApi
                 : RespuestasGestion.Responder(await vitrina.CambiarVisibleAsync(id, visible, version, ct), http, Results.Ok, ServicioVitrina.MensajeVersionObsoleta);
         })
         .RequireAuthorization(Politicas.Gestion);
+
+        // Fase 18: una publicación se puede borrar; su imagen también, si ninguna otra la usa.
+        catalogo.MapDelete("/{id:int}", async (int id, HttpContext http, ServicioVitrina vitrina, CancellationToken ct) =>
+            !RespuestasGestion.TryVersion(http.Request, null, out var version)
+                ? RespuestasGestion.IfMatchIlegible()
+                : RespuestasGestion.Borrado(await vitrina.EliminarAsync(id, version, ct), http, ServicioVitrina.MensajeVersionObsoleta))
+            .RequireAuthorization(Politicas.Gestion);
 
         // RNFO17: quien registro la autorizacion del cliente para mostrar su logo, y cuando. Si viene If-Match,
         // se comprueba la version.

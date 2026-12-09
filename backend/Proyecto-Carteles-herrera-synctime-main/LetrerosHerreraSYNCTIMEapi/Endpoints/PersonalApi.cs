@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using LetrerosHerreraSYNCTIMEapi.Datos.Auditoria;
 using LetrerosHerreraSYNCTIMEapi.Negocio;
 using LetrerosHerreraSYNCTIMEapi.Negocio.Mantenedores;
 using LetrerosHerreraSYNCTIMEapi.Security;
@@ -54,14 +55,16 @@ public static class PersonalApi
 
         // Desactivar borra su rostro y cierra sus sesiones en el mismo paso.
         empleados.MapPatch("/{id:int}/activo", async (int id, CambioActivoRequest req, ClaimsPrincipal user, HttpContext http, ServicioEmpleados servicio,
-            CancellationToken ct) =>
+            IAuditoria auditoria, CancellationToken ct) =>
         {
             if (req.Activo is not bool activo)
                 return CatalogoApi.FaltaActivo();
+            if (RespuestasGestion.MotivoInvalido(activo, req.Motivo) is { } sinMotivo)
+                return sinMotivo;
             return !RespuestasGestion.TryVersion(http.Request, req.RowVersion, out var version)
                 ? RespuestasGestion.IfMatchIlegible()
-                : RespuestasGestion.Responder(await servicio.CambiarActivoAsync(user.IdUsuario(), id, activo, version, ct), http, Results.Ok,
-                    ServicioEmpleados.MensajeVersionObsoleta);
+                : await RespuestasGestion.CambioActivoAsync(() => servicio.CambiarActivoAsync(user.IdUsuario(), id, activo, version, ct), activo, req.Motivo,
+                    "empleado", id, auditoria, http, ServicioEmpleados.MensajeVersionObsoleta);
         });
 
         var materiales = app.MapGroup("/api/v1/materiales").WithTags("Materiales")
@@ -88,15 +91,26 @@ public static class PersonalApi
                 : RespuestasGestion.Responder(await servicio.EditarAsync(id, req.Entrada(), version, ct), http, Results.Ok, ServicioMateriales.MensajeVersionObsoleta))
             .RequireAuthorization(Politicas.Gestion);
 
-        materiales.MapPatch("/{id:int}/activo", async (int id, CambioActivoRequest req, HttpContext http, ServicioMateriales servicio, CancellationToken ct) =>
+        materiales.MapPatch("/{id:int}/activo", async (int id, CambioActivoRequest req, HttpContext http, ServicioMateriales servicio, IAuditoria auditoria,
+            CancellationToken ct) =>
         {
             if (req.Activo is not bool activo)
                 return CatalogoApi.FaltaActivo();
+            if (RespuestasGestion.MotivoInvalido(activo, req.Motivo) is { } sinMotivo)
+                return sinMotivo;
             return !RespuestasGestion.TryVersion(http.Request, req.RowVersion, out var version)
                 ? RespuestasGestion.IfMatchIlegible()
-                : RespuestasGestion.Responder(await servicio.CambiarActivoAsync(id, activo, version, ct), http, Results.Ok, ServicioMateriales.MensajeVersionObsoleta);
+                : await RespuestasGestion.CambioActivoAsync(() => servicio.CambiarActivoAsync(id, activo, version, ct), activo, req.Motivo, "material", id,
+                    auditoria, http, ServicioMateriales.MensajeVersionObsoleta);
         })
         .RequireAuthorization(Politicas.Gestion);
+
+        // Fase 18: un material que no está en ninguna cotización se puede borrar.
+        materiales.MapDelete("/{id:int}", async (int id, HttpContext http, ServicioMateriales servicio, CancellationToken ct) =>
+            !RespuestasGestion.TryVersion(http.Request, null, out var version)
+                ? RespuestasGestion.IfMatchIlegible()
+                : RespuestasGestion.Borrado(await servicio.EliminarAsync(id, version, ct), http, ServicioMateriales.MensajeVersionObsoleta))
+            .RequireAuthorization(Politicas.Gestion);
     }
 }
 

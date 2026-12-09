@@ -27,3 +27,10 @@ paths = [
   '''scripts/test_validar_contenedores\.py$''',
   '''scripts/test_validar_workflows\.py$''',
 ]
+
+[[allowlists]]
+description = "Fase 18 (9-12-2026): la contraseña INVENTADA «otra-clave-segura-1» de las pruebas de recuperacion de cuenta. Se le agrego el «-1» para cumplir la regla nueva (letra y numero) y gitleaks la marca por su forma. Solo esa cadena, en ese archivo y con esa regla."
+targetRules = ["generic-api-key"]
+paths = ['''CuentasYSesionTests\.cs$''']
+regexes = ['''otra-clave-segura-1''']
+condition = "AND"

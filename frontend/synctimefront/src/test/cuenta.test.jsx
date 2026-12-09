@@ -89,12 +89,12 @@ describe('reglas de la cuenta', () => {
     expect(validarDatos({ nombre: 'Rosa', apellido: 'Pino', telefono: '912345678', rut: '12.345.678-9' }).rut).toMatch(/RUT no es válido/);
     expect(validarDatos({ nombre: 'Rosa', apellido: 'Pino', telefono: '912345678', rut: '12.345.678-5' })).toEqual({});
     const base = { nombre: 'R', apellido: 'P', telefono: '912345678', correo: 'r@c.cl', aceptaTerminosYPrivacidad: true };
-    expect(validarRegistro({ ...base, password: '1234567' }).password).toMatch(/entre 8 y 72/);
-    expect(validarRegistro({ ...base, password: 'x'.repeat(73) }).password).toMatch(/entre 8 y 72/);
-    expect(validarRegistro({ ...base, password: 'x'.repeat(72) })).toEqual({});
+    expect(validarRegistro({ ...base, password: 'abc1234' }).password).toMatch(/al menos 8/);
+    expect(validarRegistro({ ...base, password: 'x'.repeat(72) + '1' }).password).toMatch(/hasta 72/);
+    expect(validarRegistro({ ...base, password: 'x'.repeat(71) + '1' })).toEqual({});
     // Fase 17 (L5): como la API, el máximo se cuenta en bytes; cada ñ o letra con tilde ocupa dos.
-    expect(validarRegistro({ ...base, password: 'ñ'.repeat(36) })).toEqual({});
-    expect(validarRegistro({ ...base, password: 'ñ'.repeat(37) }).password).toMatch(/tilde o ñ cuenta como dos/);
+    expect(validarRegistro({ ...base, password: 'ñ'.repeat(35) + '1a' })).toEqual({});
+    expect(validarRegistro({ ...base, password: 'ñ'.repeat(36) + '1' }).password).toMatch(/tilde o ñ cuenta como dos/);
   });
 });
 
@@ -132,7 +132,7 @@ describe('Registro', () => {
     escribir(/^apellido/i, 'Pino');
     escribir(/^teléfono/i, '9 1234 5678');
     escribir(/^correo electrónico/i, 'rosa@correo.test');
-    escribir(/^contraseña/i, 'una-clave-larga');
+    escribir(/^contraseña/i, 'una-clave-larga-1');
   }
 
   it('las dos casillas vienen desmarcadas y separadas, con enlaces a los términos y la privacidad', async () => {
@@ -182,7 +182,7 @@ describe('Registro', () => {
     expect(await screen.findByText('Mi cuenta: bienvenida')).toBeInTheDocument();
     expect(authService.registrarCliente).toHaveBeenCalledWith({
       nombre: 'Rosa', apellido: 'Pino', telefono: '9 1234 5678', correo: 'rosa@correo.test', rut: null, direccion: null,
-      password: 'una-clave-larga', aceptaTerminosYPrivacidad: true, aceptaMarketing: false,
+      password: 'una-clave-larga-1', aceptaTerminosYPrivacidad: true, aceptaMarketing: false,
       versionTerminos: 't-2', versionPrivacidad: 'p-3', versionMarketing: null,
     });
     expect(almacenSesion.obtener().usuario).toMatchObject({ tipo: 'cliente', nombre: 'Rosa' });
@@ -229,6 +229,8 @@ describe('Recuperar la contraseña', () => {
 
     expect(await screen.findByText('Si el correo tiene una cuenta, te enviamos un código.')).toBeInTheDocument();
     expect(authService.recuperar).toHaveBeenCalledWith('cliente', 'rosa@correo.test');
+    // Fase 18 (observación 4): sin revelar si la cuenta existe, se indica dónde recuperar la cuenta del personal.
+    expect(screen.getByRole('link', { name: '¿Eres del taller? Recupera tu acceso del personal' })).toHaveAttribute('href', '/cuenta/recuperar?tipo=personal');
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Escribe el código' })).toHaveFocus(), { timeout: 3000 });
 
     escribir(/código de 6 dígitos/i, '12345');
@@ -436,7 +438,7 @@ describe('correcciones de la revisión', () => {
     escribir(/^apellido/i, 'Pino');
     escribir(/^teléfono/i, '912345678');
     escribir(/^correo electrónico/i, 'rosa@correo.test');
-    escribir(/^contraseña/i, 'una-clave-larga');
+    escribir(/^contraseña/i, 'una-clave-larga-1');
     fireEvent.click(screen.getByRole('checkbox', { name: /acepto los términos/i }));
     fireEvent.click(screen.getByRole('checkbox', { name: /novedades y promociones/i }));
     fireEvent.click(screen.getByRole('button', { name: 'Crear cuenta' }));

@@ -421,7 +421,7 @@ public class CimientosTests(ApiFixture api)
     }
 
     [Fact]
-    public async Task LaSemillaSintetica_CargaUnAnioCoherenteYSeBorraSinDejarRastro()
+    public async Task LaSemillaSintetica_CargaSeisMesesCoherentesYSeBorraSinDejarRastro()
     {
         var conexion = await api.ConsultarAsync(db => Task.FromResult(db.Database.GetConnectionString()!));
         var nombre = $"{BasesDeDatos.PrefijoPruebas}sintetica_{Guid.NewGuid():N}";
@@ -452,13 +452,17 @@ public class CimientosTests(ApiFixture api)
             Assert.Null(await SemillaSintetica.SembrarAsync(db, "hash-de-prueba"));
             db.ChangeTracker.Clear();
 
-            Assert.True(resumen.Solicitudes >= 150, $"Solo {resumen.Solicitudes} solicitudes");
-            Assert.True(resumen.Pedidos >= 80, $"Solo {resumen.Pedidos} pedidos");
+            // Fase 18 (bloque F): volumen realista de un taller chico, de 5 a 8 solicitudes al mes durante seis meses.
+            Assert.InRange(resumen.Solicitudes, 30, 48);
+            Assert.InRange(resumen.Pedidos, 10, 40);
+            var porMes = await db.Solicitudes.GroupBy(s => new { s.FechaSolicitud.Year, s.FechaSolicitud.Month }).Select(g => g.Count()).ToListAsync();
+            Assert.Equal(6, porMes.Count);
+            Assert.All(porMes, n => Assert.InRange(n, 3, 10));
             var pedidos = await db.Pedidos.AsNoTracking().ToListAsync();
             Assert.Equal(["aceptado", "anulado", "en_proceso", "entregado", "terminado"], pedidos.Select(p => p.EstadoPedido).Distinct().Order());
             Assert.Equal(["abonado", "no_pagado", "pagado_total"], pedidos.Select(p => p.EstadoPago).Distinct().Order());
             Assert.Equal(["cotizacion", "directo"], pedidos.Select(p => p.Origen).Distinct().Order());
-            Assert.True(pedidos.Select(p => (p.FechaPedido.Year, p.FechaPedido.Month)).Distinct().Count() >= 11);
+            Assert.True(pedidos.Select(p => (p.FechaPedido.Year, p.FechaPedido.Month)).Distinct().Count() >= 5);
             Assert.Contains(pedidos, p => p.EstadoPedido == "entregado" && p.EstadoPago == "no_pagado");
             Assert.Contains(pedidos, p => p.FechaEntregaReal > p.FechaEntregaEstimada);
             Assert.Equal(["aceptado", "cotizado", "rechazado", "solicitado"], (await db.Solicitudes.Select(s => s.Estado).Distinct().ToListAsync()).Order());

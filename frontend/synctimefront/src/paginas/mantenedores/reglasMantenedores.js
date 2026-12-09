@@ -1,6 +1,6 @@
 // Reglas de los mantenedores (fase 9, E12–E15): filtros del listado en la dirección, validación de cada
 // formulario con los mismos límites que la API y el paso entre el formulario y la API. Sin React.
-import { errorPassword, esTelefono } from '../cuenta/reglasCuenta';
+import { errorPassword, errorRepeticion, esTelefono } from '../cuenta/reglasCuenta';
 import { pesosDesdeTexto } from '../cotizaciones/reglasCotizacion';
 import { cmAMm, numero } from '../solicitudes/reglasSolicitud';
 import { parametrosBase } from '../../utilidades/filtrosUrl';
@@ -197,11 +197,11 @@ export const ROLES = {
 const CORREO = /^[^\s@;,"]+@[^\s@;,"]+\.[^\s@;,"]+$/;
 
 export const EMPLEADO_VACIO = {
-  rut: '', nombre: '', apellido: '', telefono: '', email: '', rol: '', password: '', passwordActual: '',
+  rut: '', nombre: '', apellido: '', telefono: '', email: '', rol: '', password: '', passwordRepetida: '', passwordActual: '',
 };
 export const empleadoDesdeApi = (e) => ({
   rut: e?.rut ?? '', nombre: e?.nombre ?? '', apellido: e?.apellido ?? '', telefono: e?.telefono ?? '', email: e?.email ?? '',
-  rol: e?.rol ?? '', password: '', passwordActual: '',
+  rol: e?.rol ?? '', password: '', passwordRepetida: '', passwordActual: '',
 });
 /**
  * Cambiar el correo o el rol de otra persona pide la contraseña de quien lo cambia (la API cierra además las
@@ -233,7 +233,8 @@ export function validarEmpleado(f, { nuevo = false, requierePassword = false } =
   };
   if (nuevo) {
     errores.password = errorPassword(f.password, { vacia: 'Escribe la contraseña inicial.' });
-    errores.passwordActual = f.passwordActual ? null : 'Escribe tu contraseña para confirmar el alta.';
+    errores.passwordRepetida = errores.password ? null : errorRepeticion(f.password, f.passwordRepetida ?? '', { vacia: 'Repite la contraseña inicial.' });
+    errores.passwordActual = f.passwordActual ? null : 'Escribe tu contraseña (la de tu cuenta) para autorizar el alta.';
   } else if (requierePassword) {
     errores.passwordActual = f.passwordActual ? null : 'Escribe tu contraseña para confirmar el cambio de correo o de rol.';
   }

@@ -10,8 +10,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace LetrerosHerreraSYNCTIMEapi.Datos;
 
-// Datos sinteticos en volumen para mostrar los paneles e indicadores con movimiento: un año de solicitudes,
-// cotizaciones, pedidos y abonos. Todo lo inventado lleva una marca fija y se borra con el comando inverso:
+// Datos sinteticos para mostrar los paneles e indicadores con movimiento: seis meses de solicitudes, cotizaciones, pedidos y abonos,
+// con el volumen de un taller chico (de 5 a 8 solicitudes al mes; fase 18, bloque F). Todo lo inventado lleva una marca fija y se borra con el comando inverso:
 //   - clientes con telefono 91000xxxx y direccion «Calle Colón …» generados aqui (los dos tienen que coincidir), RUT en el
 //     rango 47 millones, sin correo ni cuenta y con los avisos apagados, asi el sistema nunca le escribe a nadie;
 //   - personal con correo «@sintetico.test» y una contraseña al azar que nadie conoce (no se puede entrar).
@@ -27,6 +27,10 @@ public static class SemillaSintetica
     public const string PrefijoTelefono = "91000";
     public const string DominioPersonal = "@sintetico.test";
     public const string EntidadAuditoria = "datos_sinteticos";
+    public const int Meses = 6;
+    public const int MinimoPorMes = 5;
+    public const int MaximoPorMes = 8;
+    public const int Clientes = 20;
 
     public static async Task<int> EjecutarAsync(IServiceProvider services, string[] args, string nombreBase, ILogger logger)
     {
@@ -107,7 +111,7 @@ public static class SemillaSintetica
     private static readonly Expression<Func<Empleado, bool>> EsPersonalSintetico = e =>
         e.Email.EndsWith(DominioPersonal) && RutsPersonal.Contains(e.Rut);
 
-    /// <summary>Carga un año de datos sinteticos. Devuelve null, sin cambiar nada, si ya estaban cargados.</summary>
+    /// <summary>Carga seis meses de datos sinteticos. Devuelve null, sin cambiar nada, si ya estaban cargados.</summary>
     public static async Task<Resumen?> SembrarAsync(LetrerosHerreradbContext db, string hashPersonal, int semilla = 2026)
     {
         if (await db.Clientes.Where(EsClienteSintetico).AnyAsync() || await db.Empleados.Where(EsPersonalSintetico).AnyAsync())
@@ -136,8 +140,9 @@ public static class SemillaSintetica
         db.Empleados.AddRange(disenadores);
         db.Empleados.AddRange(operarios);
 
+        // 20 clientes para unas 40 solicitudes: varios vuelven a encargar (la marca de borrado cubre toda la lista de nombres).
         var clientes = new List<Cliente>();
-        for (var i = 0; i < Nombres.Length; i++)
+        for (var i = 0; i < Clientes; i++)
         {
             var partes = Nombres[i].Split(' ', 2);
             var cuerpo = 47000001 + i;
@@ -149,17 +154,20 @@ public static class SemillaSintetica
                 Telefono = TelefonoCliente(i),
                 Direccion = DireccionCliente(i),
                 RecibeAvisosEstado = false,
-                FechaRegistro = hoy.AddDays(-365 + i * 3).Date.AddHours(9),
+                FechaRegistro = hoy.AddDays(-200 + i * 3).Date.AddHours(9),
             });
         }
         db.Clientes.AddRange(clientes);
 
         int solicitudes = 0, pedidos = 0, pagos = 0;
-        // Doce meses, con mas movimiento hacia el presente para que los graficos muestren crecimiento.
-        for (var mes = 11; mes >= 0; mes--)
+        // Con pocos datos el azar puede dejar fuera algun caso: los dos primeros pedidos de hace mas de un mes se fuerzan a
+        // uno anulado y uno entregado con atraso y sin pagar, para que los paneles los muestren siempre.
+        var forzadosAntiguos = 0;
+        // Seis meses (el actual y los cinco anteriores), de 5 a 8 solicitudes cada uno: el volumen de un taller chico.
+        for (var mes = Meses - 1; mes >= 0; mes--)
         {
             var inicio = new DateTime(hoy.Year, hoy.Month, 1).AddMonths(-mes);
-            var cantidad = 9 + (11 - mes) + azar.Next(0, 5);
+            var cantidad = azar.Next(MinimoPorMes, MaximoPorMes + 1);
             for (var n = 0; n < cantidad; n++)
             {
                 var fecha = inicio.AddDays(azar.Next(0, DateTime.DaysInMonth(inicio.Year, inicio.Month))).AddHours(9 + azar.Next(0, 9)).AddMinutes(azar.Next(0, 60));
@@ -259,14 +267,16 @@ public static class SemillaSintetica
                 var edadPedido = (hoy - fechaPedido).TotalDays;
                 var dias = 4 + azar.Next(0, 12);
                 var p = azar.NextDouble();
-                var estado = edadPedido > 30 ? (p < 0.06 ? "anulado" : p < 0.92 ? "entregado" : "terminado")
+                var forzado = edadPedido > 30 && forzadosAntiguos < 2 ? ++forzadosAntiguos : 0;
+                var estado = forzado == 1 ? "anulado" : forzado == 2 ? "entregado"
+                    : edadPedido > 30 ? (p < 0.06 ? "anulado" : p < 0.92 ? "entregado" : "terminado")
                     : edadPedido > 10 ? (p < 0.05 ? "anulado" : p < 0.5 ? "entregado" : p < 0.75 ? "terminado" : "en_proceso")
                     : (p < 0.45 ? "aceptado" : p < 0.85 ? "en_proceso" : "terminado");
                 var instalacion = azar.NextDouble() < 0.25 ? 15000 + azar.Next(0, 8) * 5000 : 0;
                 var modalidad = instalacion > 0 ? "instalacion_terreno" : azar.NextDouble() < 0.15 ? "entrega_domicilio" : "retiro_local";
                 var responsable = operarios[azar.Next(operarios.Length)];
                 // Una de cada cuatro entregas sale atrasada.
-                var diasReales = azar.NextDouble() < 0.25 ? dias + azar.Next(1, 6) : dias - azar.Next(0, 3);
+                var diasReales = forzado == 2 || azar.NextDouble() < 0.25 ? dias + azar.Next(1, 6) : dias - azar.Next(0, 3);
 
                 var pedido = new Pedido
                 {
@@ -299,7 +309,7 @@ public static class SemillaSintetica
                 // Pagos: los entregados casi siempre pagados; los en curso con abono o sin pagar.
                 var montoFinal = total + instalacion;
                 var q = azar.NextDouble();
-                var plan = estado == "anulado" ? 0
+                var plan = estado == "anulado" || forzado == 2 ? 0
                     : estado == "entregado" ? (q < 0.72 ? 2 : q < 0.9 ? 1 : 0)
                     : (q < 0.2 ? 2 : q < 0.7 ? 1 : 0);
                 if (plan == 0)

@@ -5,6 +5,7 @@ import authService from '../../api/authService';
 import { errorCorreo, LIMITES, validarCodigo, validarNuevaPassword } from './reglasCuenta';
 import { useFormulario } from './useFormulario';
 import estilos from './Cuenta.module.css';
+import { RequisitosPassword } from './RequisitosPassword';
 
 const ORDEN_CODIGO = ['codigo', 'password', 'repetida'];
 
@@ -23,6 +24,11 @@ const mensajeDe = (error, porDefecto) => error?.message || porDefecto;
 export default function Recuperar() {
   const [parametros] = useSearchParams();
   const tipo = parametros.get('tipo') === 'personal' ? 'personal' : 'cliente';
+  // Fase 18: el enlace a la otra recuperación cambia solo el ?tipo; con la clave, el formulario parte de cero.
+  return <RecuperarCuenta key={tipo} tipo={tipo} />;
+}
+
+function RecuperarCuenta({ tipo }) {
   const ingreso = tipo === 'personal' ? '/personal/ingresar' : '/ingresar/cliente';
   const navegar = useNavigate();
 
@@ -70,7 +76,9 @@ export default function Recuperar() {
     setEstado({ enviando: true, error: null });
     try {
       const respuesta = await authService.recuperar(tipo, correo.trim());
-      const mensaje = respuesta?.mensaje ?? 'Si el correo tiene una cuenta, te enviamos un código.';
+      const mensaje = respuesta?.mensaje ?? (tipo === 'personal'
+        ? 'Si ese correo pertenece a una cuenta del personal del taller, te enviamos un código.'
+        : 'Si ese correo pertenece a una cuenta de cliente, te enviamos un código.');
       setMensajeEnviado(paso === 'codigo' ? `${mensaje} Usa el código del correo más reciente; se puede pedir uno nuevo una vez por minuto.` : mensaje);
       setEstado({ enviando: false, error: null });
       setEnvios((n) => n + 1);
@@ -122,6 +130,11 @@ export default function Recuperar() {
           {paso === 'codigo' && mensajeEnviado && (
             <div ref={refAvisoEnvio} tabIndex={-1} className={estilos.resultado} key={envios}>
               <Aviso tono="exito" titulo={envios > 1 ? 'Te enviamos otro código' : 'Revisa tu correo'}>{mensajeEnviado}</Aviso>
+              <p className={estilos.bajada}>
+                {tipo === 'personal'
+                  ? <Enlace como={Link} to="/cuenta/recuperar">¿Eres cliente? Recupera tu contraseña de cliente</Enlace>
+                  : <Enlace como={Link} to="/cuenta/recuperar?tipo=personal">¿Eres del taller? Recupera tu acceso del personal</Enlace>}
+              </p>
             </div>
           )}
         </div>
@@ -159,7 +172,8 @@ export default function Recuperar() {
             <Campo etiqueta="Código de 6 dígitos" requerido inputMode="numeric" autoComplete="one-time-code" maxLength={6}
               {...propiedades('codigo')} disabled={deshabilitado} />
             <Campo etiqueta="Contraseña nueva" requerido type="password" autoComplete="new-password" maxLength={LIMITES.passwordMaxima}
-              ayuda={`Entre ${LIMITES.passwordMinima} y ${LIMITES.passwordMaxima} caracteres.`} {...propiedades('password')} disabled={deshabilitado} />
+              ayuda="Debe cumplir lo de la lista." {...propiedades('password')} disabled={deshabilitado} />
+            <RequisitosPassword password={formulario.datos.password} />
             <Campo etiqueta="Repite la contraseña nueva" requerido type="password" autoComplete="new-password" maxLength={LIMITES.passwordMaxima}
               {...propiedades('repetida')} disabled={deshabilitado} />
             <div className={estilos.acciones}>

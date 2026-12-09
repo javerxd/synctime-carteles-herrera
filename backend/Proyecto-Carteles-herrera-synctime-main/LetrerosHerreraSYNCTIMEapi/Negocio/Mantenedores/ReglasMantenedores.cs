@@ -8,6 +8,8 @@ namespace LetrerosHerreraSYNCTIMEapi.Negocio.Mantenedores;
 public static class CodigosMantenedores
 {
     public const string YaExiste = "ya_existe";
+    // Fase 18: el registro tiene otros asociados y no se puede borrar; se desactiva.
+    public const string EnUso = "en_uso";
     public const string Propio = "propio";
     public const string UltimoDueno = "ultimo_dueno";
     public const string LogoSinAutorizacion = "logo_sin_autorizacion";
@@ -53,6 +55,48 @@ public sealed record EntradaCartel(bool AbiertoEnLocal, string? MensajeEstado, s
 
 public static class ValidacionMantenedores
 {
+    // ── Fase 18 ──
+    public const int LargoMinimoMotivo = 3;
+    public const int LargoMaximoMotivo = 200;
+    public const string MensajeMotivoVacio = "Escribe el motivo de la desactivación.";
+
+    // El motivo de una desactivación: obligatorio, de 3 a 200 caracteres sin contar los espacios de los extremos.
+    public static string? ProblemaMotivo(string? motivo)
+    {
+        var limpio = motivo?.Trim() ?? "";
+        if (limpio.Length == 0)
+            return MensajeMotivoVacio;
+        if (limpio.Length < LargoMinimoMotivo)
+            return $"El motivo debe tener al menos {LargoMinimoMotivo} caracteres.";
+        return limpio.Length > LargoMaximoMotivo ? $"El motivo puede tener hasta {LargoMaximoMotivo} caracteres." : null;
+    }
+
+    // Para comparar nombres sin importar mayúsculas, tildes ni espacios repetidos: «ACRILICO  azul» = «Acrílico azul».
+    // La ñ se conserva: «Señal» y «Senal» son nombres distintos.
+    public static string NombreComparable(string? nombre)
+    {
+        var descompuesto = (nombre ?? "").Trim().Replace('ñ', '\u0001').Replace('Ñ', '\u0001').Normalize(System.Text.NormalizationForm.FormD);
+        var sinTildes = new System.Text.StringBuilder(descompuesto.Length);
+        var espacio = false;
+        foreach (var c in descompuesto)
+        {
+            if (System.Globalization.CharUnicodeInfo.GetUnicodeCategory(c) == System.Globalization.UnicodeCategory.NonSpacingMark)
+                continue;
+            if (char.IsWhiteSpace(c))
+            {
+                espacio = true;
+                continue;
+            }
+            if (espacio && sinTildes.Length > 0)
+                sinTildes.Append(' ');
+            espacio = false;
+            sinTildes.Append(char.ToLowerInvariant(c));
+        }
+        return sinTildes.ToString();
+    }
+
+    public static bool MismoNombre(string? a, string? b) => NombreComparable(a) == NombreComparable(b);
+
     public const int LargoNombreCategoria = 80;
     public const int LargoDescripcionCategoria = 300;
     public const int LargoNombreProducto = 100;

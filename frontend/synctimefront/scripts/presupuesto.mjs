@@ -25,6 +25,8 @@ export const PRESUPUESTO = {
   bajoDemanda: [
     { patron: /MapaInteractivo|leaflet/i, maximoJs: 60 * KB },
     { patron: /face-api/i, maximoJs: 350 * KB },
+    // Fase 18: SweetAlert2, que alertas.js carga la primera vez que se confirma algo.
+    { patron: /sweetalert2/i, maximoJs: 25 * KB },
   ],
 };
 

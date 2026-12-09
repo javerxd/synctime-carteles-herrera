@@ -12,7 +12,6 @@ const MENSAJES = {
   correo: 'Escribe un correo válido, por ejemplo nombre@correo.cl. Con él ingresas y recuperas tu contraseña.',
   telefono: 'Escribe un teléfono de 9 dígitos, por ejemplo 9 1234 5678.',
   rut: 'El RUT no es válido. Revisa el número y el dígito verificador, por ejemplo 12.345.678-5.',
-  password: `La contraseña debe tener entre ${LIMITES.passwordMinima} y ${LIMITES.passwordMaxima} caracteres (cada letra con tilde o ñ cuenta como dos).`,
 };
 
 export function esTelefono(valor) {
@@ -28,11 +27,61 @@ export function errorCorreo(correo = '') {
   return null;
 }
 
+// Fase 18: los mismos mensajes que AuthService.ProblemaPassword, para que la persona vea lo mismo antes y después de enviar.
+export const MENSAJES_PASSWORD = {
+  soloEspacios: 'La contraseña no puede ser solo espacios.',
+  espacioEnBorde: 'La contraseña no puede empezar ni terminar con un espacio.',
+  corta: `La contraseña debe tener al menos ${LIMITES.passwordMinima} caracteres.`,
+  larga: `La contraseña puede tener hasta ${LIMITES.passwordMaxima} caracteres (cada letra con tilde o ñ cuenta como dos).`,
+  faltaLetra: 'A la contraseña le falta al menos una letra.',
+  faltaNumero: 'A la contraseña le falta al menos un número.',
+  faltanAmbas: 'A la contraseña le faltan al menos una letra y un número.',
+  comun: 'Esa contraseña es muy común y fácil de adivinar. Elige otra.',
+  distintas: 'Las contraseñas no coinciden.',
+};
+
+// La misma lista corta que la API: basta para frenar lo obvio.
+const PASSWORDS_COMUNES = new Set([
+  'admin123', 'admin1234', 'administrador1', 'password1', 'password123', 'contraseña1', 'contrasena1', 'contraseña123',
+  'contrasena123', '12345678a', 'a12345678', '123456789a', 'qwerty123', 'qwerty12', 'abc12345', 'abcd1234', 'usuario123',
+  'letreros1', 'letreros123', 'synctime1', 'synctime123', 'herrera123', 'cliente123', 'dueno123', 'dueño123', '1q2w3e4r',
+]);
+
+const LETRA = /\p{L}/u;
+const NUMERO = /\p{Nd}/u;
+const ESPACIO = /\s/u;
+const bytes = (texto) => new TextEncoder().encode(texto).length;
+
+/** Lo que se ve en vivo debajo del campo: cada requisito y si ya se cumple. */
+export function requisitosPassword(password = '') {
+  return [
+    { clave: 'largo', texto: `Entre ${LIMITES.passwordMinima} y ${LIMITES.passwordMaxima} caracteres`, cumple: password.length >= LIMITES.passwordMinima && bytes(password) <= LIMITES.passwordMaxima },
+    { clave: 'letra', texto: 'Al menos una letra', cumple: LETRA.test(password) },
+    { clave: 'numero', texto: 'Al menos un número', cumple: NUMERO.test(password) },
+    { clave: 'bordes', texto: 'Sin espacios al inicio ni al final', cumple: password.length > 0 && !ESPACIO.test(password[0]) && !ESPACIO.test(password.at(-1)) },
+  ];
+}
+
 export function errorPassword(password = '', { vacia = 'Escribe una contraseña.' } = {}) {
   if (!password) return vacia;
+  if (!password.trim()) return MENSAJES_PASSWORD.soloEspacios;
+  if (ESPACIO.test(password[0]) || ESPACIO.test(password.at(-1))) return MENSAJES_PASSWORD.espacioEnBorde;
+  if (password.length < LIMITES.passwordMinima) return MENSAJES_PASSWORD.corta;
   // Fase 17 (L5): el máximo se cuenta en bytes UTF-8, como la API (BCrypt solo lee 72 bytes).
-  if (password.length < LIMITES.passwordMinima || new TextEncoder().encode(password).length > LIMITES.passwordMaxima) return MENSAJES.password;
+  if (bytes(password) > LIMITES.passwordMaxima) return MENSAJES_PASSWORD.larga;
+  const letra = LETRA.test(password);
+  const numero = NUMERO.test(password);
+  if (!letra && !numero) return MENSAJES_PASSWORD.faltanAmbas;
+  if (!letra) return MENSAJES_PASSWORD.faltaLetra;
+  if (!numero) return MENSAJES_PASSWORD.faltaNumero;
+  if (PASSWORDS_COMUNES.has(password.toLowerCase())) return MENSAJES_PASSWORD.comun;
   return null;
+}
+
+/** La segunda vez que se escribe la contraseña: tiene que ser idéntica, sin recortar nada. */
+export function errorRepeticion(password = '', repetida = '', { vacia = 'Repite la contraseña.' } = {}) {
+  if (!repetida) return vacia;
+  return repetida === password ? null : MENSAJES_PASSWORD.distintas;
 }
 
 /** Datos personales (registro y Mi cuenta). Un objeto vacío significa que se puede enviar. */

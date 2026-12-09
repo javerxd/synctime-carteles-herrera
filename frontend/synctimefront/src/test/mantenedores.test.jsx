@@ -1,7 +1,8 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { ErrorApi } from '../api/cliente';
-import { categorias, personal, vitrina } from '../api/mantenedores';
+import { categorias, materialesTaller, personal, vitrina } from '../api/mantenedores';
+import { avisoExito, confirmarEliminar, confirmarGuardar, mostrarError, pedirMotivo } from '../paginas/compartidos/alertas';
 import { ProveedorAvisos } from '../avisos/Avisos';
 import EditorMantenedor from '../paginas/mantenedores/EditorMantenedor';
 import ListaMantenedor from '../paginas/mantenedores/ListaMantenedor';
@@ -15,13 +16,19 @@ import { filtrosDesde, parametrosInvalidos } from '../utilidades/filtrosUrl';
 
 vi.mock('../api/authService', () => ({ COOKIE_CSRF: 'synctime_csrf', default: { renovar: vi.fn(), salir: vi.fn() } }));
 vi.mock('../api/mantenedores', () => {
-  const crud = () => ({ listar: vi.fn(), obtener: vi.fn(), crear: vi.fn(), editar: vi.fn(), cambiarActivo: vi.fn() });
+  const crud = () => ({ listar: vi.fn(), obtener: vi.fn(), crear: vi.fn(), editar: vi.fn(), cambiarActivo: vi.fn(), eliminar: vi.fn() });
   return {
-    categorias: crud(), productos: crud(), materialesTaller: crud(), personal: crud(),
+    categorias: crud(), productos: crud(), materialesTaller: crud(), personal: { ...crud(), eliminar: undefined },
     vitrina: { ...crud(), cambiarVisible: vi.fn(), autorizarLogo: vi.fn(), subirImagen: vi.fn() },
     todasLasPaginas: vi.fn(() => Promise.resolve([{ idProducto: 1, nombre: 'Letrero luminoso' }])),
   };
 });
+
+// Fase 18: las confirmaciones de SweetAlert2 se simulan; por defecto, se confirma.
+vi.mock('../paginas/compartidos/alertas', () => ({
+  confirmarEliminar: vi.fn(), pedirMotivo: vi.fn(), confirmarGuardar: vi.fn(), avisoExito: vi.fn(), mostrarError: vi.fn(),
+}));
+const MOTIVO = 'Ya no se ofrece';
 
 const escribir = (control, valor) => fireEvent.change(control, { target: { value: valor } });
 const pagina = (elementos) => ({ elementos, total: elementos.length, pagina: 1, tamano: 20, totalPaginas: 1 });
@@ -56,6 +63,9 @@ function entrarComo(rol, idEmpleado = 1) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  confirmarEliminar.mockResolvedValue(true);
+  confirmarGuardar.mockResolvedValue(true);
+  pedirMotivo.mockResolvedValue(MOTIVO);
   entrarComo('dueño');
 });
 afterEach(() => act(() => almacenSesion.cerrar()));
@@ -210,7 +220,7 @@ describe('ficha de un mantenedor', () => {
     escribir(nombre, 'Luminosos');
     expect(desactivar).not.toHaveAttribute('aria-disabled');
     fireEvent.click(desactivar);
-    await waitFor(() => expect(categorias.cambiarActivo).toHaveBeenCalledWith('1', false, 'v1'));
+    await waitFor(() => expect(categorias.cambiarActivo).toHaveBeenCalledWith('1', false, 'v1', MOTIVO));
     expect(await screen.findByRole('button', { name: 'Activar categoría' })).toBeInTheDocument();
     // Guardar después usa la versión nueva, sin desmontar el formulario.
     escribir(screen.getByRole('textbox', { name: /Nombre/ }), 'Cajas de luz');
@@ -289,7 +299,87 @@ describe('ficha de un mantenedor', () => {
     categorias.cambiarActivo.mockResolvedValue({});
     abrir('/panel/mantenedores/categorias/1');
     fireEvent.click(await screen.findByRole('button', { name: 'Desactivar categoría' }));
-    await waitFor(() => expect(categorias.cambiarActivo).toHaveBeenCalledWith('1', false, 'v1'));
+    await waitFor(() => expect(categorias.cambiarActivo).toHaveBeenCalledWith('1', false, 'v1', MOTIVO));
+    expect(pedirMotivo).toHaveBeenCalledWith('Desactivar «Luminosos»', expect.objectContaining({ boton: 'Sí, desactivar' }));
+  });
+
+  // Fase 18 (bloque C): cada pantalla confirma antes de llamar a la API y no la llama si se cancela.
+  it('desactivar sin motivo (cancelado) no llama a la API; activar pide confirmar', async () => {
+    categorias.obtener.mockResolvedValue({ idCategoria: 1, nombre: 'Luminosos', activo: true, rowVersion: 'v1' });
+    pedirMotivo.mockResolvedValueOnce(null);
+    abrir('/panel/mantenedores/categorias/1');
+    fireEvent.click(await screen.findByRole('button', { name: 'Desactivar categoría' }));
+    await waitFor(() => expect(pedirMotivo).toHaveBeenCalled());
+    expect(categorias.cambiarActivo).not.toHaveBeenCalled();
+  });
+
+  it('activar una categoría inactiva pide confirmar; si se cancela no se llama a la API', async () => {
+    categorias.obtener.mockResolvedValue({ idCategoria: 1, nombre: 'Luminosos', activo: false, rowVersion: 'v1' });
+    categorias.cambiarActivo.mockResolvedValue({});
+    confirmarGuardar.mockResolvedValueOnce(false);
+    abrir('/panel/mantenedores/categorias/1');
+    const activar = await screen.findByRole('button', { name: 'Activar categoría' });
+    fireEvent.click(activar);
+    await waitFor(() => expect(confirmarGuardar).toHaveBeenCalledWith(expect.objectContaining({ titulo: '¿Activar «Luminosos»?' })));
+    expect(categorias.cambiarActivo).not.toHaveBeenCalled();
+    fireEvent.click(activar);
+    await waitFor(() => expect(categorias.cambiarActivo).toHaveBeenCalledWith('1', true, 'v1', undefined));
+  });
+
+  it('editar pide «¿Guardar los cambios?»; si se cancela no se llama a la API', async () => {
+    categorias.obtener.mockResolvedValue({ idCategoria: 1, nombre: 'Luminosos', descripcion: null, activo: true, rowVersion: 'v1' });
+    categorias.editar.mockResolvedValue({});
+    confirmarGuardar.mockResolvedValueOnce(false);
+    abrir('/panel/mantenedores/categorias/1');
+    escribir(await screen.findByRole('textbox', { name: /Nombre/ }), 'Cajas de luz');
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+    await waitFor(() => expect(confirmarGuardar).toHaveBeenCalledTimes(1));
+    expect(categorias.editar).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+    await waitFor(() => expect(categorias.editar).toHaveBeenCalledWith('1', { nombre: 'Cajas de luz', descripcion: null }, 'v1'));
+  });
+
+  it('crear una categoría vuelve a la lista', async () => {
+    categorias.crear.mockResolvedValue({ idCategoria: 7, nombre: 'CATEGORIA1' });
+    categorias.listar.mockResolvedValue(pagina([]));
+    abrir('/panel/mantenedores/categorias/nuevo');
+    escribir(await screen.findByRole('textbox', { name: /Nombre/ }), 'CATEGORIA1');
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
+    await waitFor(() => expect(screen.getByTestId('ruta')).toHaveTextContent(/^\/panel\/mantenedores\/categorias$/));
+    expect(confirmarGuardar).not.toHaveBeenCalled();
+  });
+
+  it('eliminar: pide confirmar con el nombre, borra con la versión vista y vuelve a la lista', async () => {
+    categorias.obtener.mockResolvedValue({ idCategoria: 1, nombre: 'CATEGORIA1', activo: true, rowVersion: 'v1' });
+    categorias.eliminar.mockResolvedValue();
+    categorias.listar.mockResolvedValue(pagina([]));
+    abrir('/panel/mantenedores/categorias/1');
+    const boton = await screen.findByRole('button', { name: 'Eliminar categoría' });
+    expect(boton).toHaveAccessibleDescription(/no tiene tipos de letrero/);
+    confirmarEliminar.mockResolvedValueOnce(false);
+    fireEvent.click(boton);
+    await waitFor(() => expect(confirmarEliminar).toHaveBeenCalledWith('CATEGORIA1'));
+    expect(categorias.eliminar).not.toHaveBeenCalled();
+    fireEvent.click(boton);
+    await waitFor(() => expect(categorias.eliminar).toHaveBeenCalledWith('1', 'v1'));
+    expect(avisoExito).toHaveBeenCalledWith('«CATEGORIA1» quedó eliminado');
+    await waitFor(() => expect(screen.getByTestId('ruta')).toHaveTextContent(/^\/panel\/mantenedores\/categorias$/));
+  });
+
+  it('eliminar algo en uso (409 en_uso) lo explica con mostrarError y no sale de la ficha', async () => {
+    materialesTaller.obtener.mockResolvedValue({ idMaterial: 2, nombre: 'Acrílico', unidadMedida: 'm2', costoUnitarioAprox: 1000, activo: true, rowVersion: 'm2' });
+    materialesTaller.eliminar.mockRejectedValue(new ErrorApi({ estado: 409, codigo: 'en_uso', mensaje: 'Este material está en cotizaciones: desactívalo en lugar de borrarlo.' }));
+    abrir('/panel/mantenedores/materiales/2');
+    fireEvent.click(await screen.findByRole('button', { name: 'Eliminar material' }));
+    await waitFor(() => expect(mostrarError).toHaveBeenCalledWith('No se puede eliminar', 'Este material está en cotizaciones: desactívalo en lugar de borrarlo.'));
+    expect(screen.getByTestId('ruta')).toHaveTextContent('/panel/mantenedores/materiales/2');
+  });
+
+  it('el personal no se elimina: solo se desactiva', async () => {
+    personal.obtener.mockResolvedValue({ idEmpleado: 5, rut: '12.345.678-5', nombre: 'Hugo', apellido: 'Vera', telefono: '912345678', email: 'hugo@taller.cl', rol: 'operario', activo: true, rowVersion: 'e5' });
+    abrir('/panel/empleados/5');
+    await screen.findByRole('button', { name: 'Desactivar a esta persona' });
+    expect(screen.queryByRole('button', { name: /^Eliminar/ })).not.toBeInTheDocument();
   });
 
   it('vitrina: sin autorización, «Mostrar en la vitrina» queda bloqueado; el 409 logo_sin_autorizacion se explica', async () => {
@@ -316,9 +406,8 @@ describe('ficha de un mantenedor', () => {
     vitrina.autorizarLogo.mockResolvedValue({});
     abrir('/panel/mantenedores/vitrina/3');
     fireEvent.click(await screen.findByRole('button', { name: 'Registrar autorización del cliente' }));
-    const dialogo = await screen.findByRole('dialog', { name: 'Registrar la autorización del cliente' });
-    fireEvent.click(within(dialogo).getByRole('button', { name: 'Registrar autorización' }));
     await waitFor(() => expect(vitrina.autorizarLogo).toHaveBeenCalledWith('3', true, 'v3'));
+    expect(confirmarGuardar).toHaveBeenCalledWith(expect.objectContaining({ titulo: 'Registrar la autorización del cliente', boton: 'Registrar autorización' }));
   });
 
   const HUGO = { idEmpleado: 5, rut: '12.345.678-5', nombre: 'Hugo', apellido: 'Vera', telefono: '912345678', email: 'hugo@taller.cl', rol: 'operario', activo: true, rowVersion: 'e5' };
@@ -328,11 +417,10 @@ describe('ficha de un mantenedor', () => {
     personal.cambiarActivo.mockResolvedValue({});
     abrir('/panel/empleados/5');
     fireEvent.click(await screen.findByRole('button', { name: 'Desactivar a esta persona' }));
-    const dialogo = await screen.findByRole('dialog', { name: 'Desactivar a Hugo Vera' });
-    expect(dialogo).toHaveAccessibleDescription('Se borrará su acceso con rostro y se cerrarán sus sesiones.');
-    expect(within(dialogo).getByRole('button', { name: 'Cancelar' })).toHaveFocus();
-    fireEvent.click(within(dialogo).getByRole('button', { name: 'Desactivar' }));
-    await waitFor(() => expect(personal.cambiarActivo).toHaveBeenCalledWith('5', false, 'e5'));
+    await waitFor(() => expect(personal.cambiarActivo).toHaveBeenCalledWith('5', false, 'e5', MOTIVO));
+    expect(pedirMotivo).toHaveBeenCalledWith('Desactivar a «Hugo Vera»', expect.objectContaining({
+      texto: expect.stringContaining('Se borrará su acceso con rostro y se cerrarán sus sesiones.'),
+    }));
   });
 
   it('si es el último dueño (409 ultimo_dueno), el diálogo lo explica', async () => {
@@ -340,9 +428,7 @@ describe('ficha de un mantenedor', () => {
     personal.cambiarActivo.mockRejectedValue(new ErrorApi({ estado: 409, codigo: 'ultimo_dueno', mensaje: 'Otra persona cambió este registro. Recarga para ver la última versión.' }));
     abrir('/panel/empleados/5');
     fireEvent.click(await screen.findByRole('button', { name: 'Desactivar a esta persona' }));
-    const dialogo = await screen.findByRole('dialog');
-    fireEvent.click(within(dialogo).getByRole('button', { name: 'Desactivar' }));
-    expect(await within(dialogo).findByText(/al menos un dueño activo/)).toBeInTheDocument();
+    expect(await screen.findByText(/al menos un dueño activo/)).toBeInTheDocument();
   });
 
   it('nadie se desactiva ni se cambia el rol a sí mismo', async () => {
@@ -353,7 +439,7 @@ describe('ficha de un mantenedor', () => {
     expect(boton).toHaveAttribute('aria-disabled', 'true');
     expect(boton).toHaveAccessibleDescription(/No puedes desactivarte a ti mismo/);
     fireEvent.click(boton);
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(pedirMotivo).not.toHaveBeenCalled();
     expect(screen.getByRole('combobox', { name: /Rol/ })).toBeDisabled();
   });
 
@@ -369,10 +455,23 @@ describe('ficha de un mantenedor', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
     expect(await screen.findByText('Escribe la contraseña inicial.')).toBeInTheDocument();
     expect(personal.crear).not.toHaveBeenCalled();
+    // Fase 18: «admin123» es común; el mensaje dice qué falta y nunca habla de «la contraseña actual».
+    escribir(screen.getByLabelText(/^Contraseña inicial/), 'admin123');
+    escribir(screen.getByLabelText(/^Repite la contraseña inicial/), 'admin123');
+    escribir(screen.getByLabelText(/^Tu contraseña \(la de tu cuenta\)/), 'mia12345');
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
+    expect(await screen.findByText('Esa contraseña es muy común y fácil de adivinar. Elige otra.')).toBeInTheDocument();
+    expect(personal.crear).not.toHaveBeenCalled();
     escribir(screen.getByLabelText(/^Contraseña inicial/), 'inicial123');
-    escribir(screen.getByLabelText(/^Tu contraseña actual/), 'mia12345');
+    escribir(screen.getByLabelText(/^Repite la contraseña inicial/), 'inicial124');
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
+    expect(await screen.findByText('Las contraseñas no coinciden.')).toBeInTheDocument();
+    expect(personal.crear).not.toHaveBeenCalled();
+    escribir(screen.getByLabelText(/^Repite la contraseña inicial/), 'inicial123');
     fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
     await waitFor(() => expect(personal.crear).toHaveBeenCalledWith(expect.objectContaining({ password: 'inicial123', passwordActual: 'mia12345', rol: 'operario' })));
-    await waitFor(() => expect(screen.getByTestId('ruta')).toHaveTextContent('/panel/empleados/9'));
+    expect(personal.crear.mock.calls[0][0]).not.toHaveProperty('passwordRepetida');
+    // Fase 18: tras crear se vuelve a la lista.
+    await waitFor(() => expect(screen.getByTestId('ruta')).toHaveTextContent(/^\/panel\/empleados$/));
   });
 });

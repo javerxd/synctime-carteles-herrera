@@ -64,6 +64,34 @@ internal static class Versiones
     public static bool Iguales(byte[]? vista, byte[] actual) => vista is { Length: > 0 } && vista.AsSpan().SequenceEqual(actual);
 }
 
+// Fase 18: borrar un registro de un mantenedor que no tiene nada asociado. El borrado queda en la auditoría (el interceptor ve
+// el Remove). Si otra persona lo usó entre la revisión y el guardado, la clave foránea lo impide y se responde lo mismo.
+internal static class BorradoMantenedor
+{
+    public static ResultadoGestion<bool> EnUso(string mensaje, bool desdeLaBase = false) =>
+        new ResultadoGestion<bool>.Conflicto(CodigosMantenedores.EnUso, mensaje, desdeLaBase);
+
+    public static async Task<ResultadoGestion<bool>> GuardarAsync(DbContext db, string mensajeEnUso, CancellationToken ct)
+    {
+        try
+        {
+            await db.SaveChangesAsync(ct);
+            return new ResultadoGestion<bool>.Correcto(true);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return new ResultadoGestion<bool>.VersionObsoleta();
+        }
+        catch (DbUpdateException e) when (ErroresSql.EsClaveForanea(e))
+        {
+            return EnUso(mensajeEnUso, desdeLaBase: true);
+        }
+    }
+
+    public static async Task<bool> NombreRepetidoAsync(IQueryable<string> nombres, string nombre, CancellationToken ct) =>
+        (await nombres.ToListAsync(ct)).Any(n => ValidacionMantenedores.MismoNombre(n, nombre));
+}
+
 // ── Categorias ──
 
 public sealed class ServicioCategorias(LetrerosHerreradbContext db)
@@ -99,7 +127,7 @@ public sealed class ServicioCategorias(LetrerosHerreradbContext db)
         if (errores.Count > 0)
             return new ResultadoGestion<FichaCategoria>.Invalido(errores);
         var nombre = entrada.Nombre!.Trim();
-        if (await db.Categorias.AnyAsync(c => c.Nombre == nombre, ct))
+        if (await BorradoMantenedor.NombreRepetidoAsync(db.Categorias.Select(c => c.Nombre), nombre, ct))
             return YaExiste();
 
         var categoria = new Categoria { Nombre = nombre, Descripcion = ValidacionMantenedores.Limpiar(entrada.Descripcion), Activo = activo };
@@ -122,7 +150,7 @@ public sealed class ServicioCategorias(LetrerosHerreradbContext db)
         if (!Versiones.Iguales(version, categoria.RowVersion))
             return new ResultadoGestion<FichaCategoria>.VersionObsoleta();
         var nombre = entrada.Nombre!.Trim();
-        if (await db.Categorias.AnyAsync(c => c.Nombre == nombre && c.IdCategoria != id, ct))
+        if (await BorradoMantenedor.NombreRepetidoAsync(db.Categorias.Where(c => c.IdCategoria != id).Select(c => c.Nombre), nombre, ct))
             return YaExiste();
 
         categoria.Nombre = nombre;
@@ -151,8 +179,27 @@ public sealed class ServicioCategorias(LetrerosHerreradbContext db)
         return new ResultadoGestion<FichaCategoria>.Correcto((await ObtenerAsync(id, true, CancellationToken.None))!);
     }
 
+    public const string MensajeEnUso = "Esta categoría tiene tipos de letrero: desactívala en lugar de borrarla.";
+
+    // Fase 18: una categoría sin tipos de letrero (por ejemplo, una de prueba) se puede borrar.
+    public async Task<ResultadoGestion<bool>> EliminarAsync(int id, byte[]? version, CancellationToken ct)
+    {
+        if (version is not { Length: > 0 })
+            return new ResultadoGestion<bool>.SinVersion();
+        var categoria = await db.Categorias.FirstOrDefaultAsync(c => c.IdCategoria == id, ct);
+        if (categoria is null)
+            return new ResultadoGestion<bool>.NoEncontrado();
+        if (!Versiones.Iguales(version, categoria.RowVersion))
+            return new ResultadoGestion<bool>.VersionObsoleta();
+        if (await db.Productos.AnyAsync(p => p.IdCategoria == id, ct))
+            return BorradoMantenedor.EnUso(MensajeEnUso);
+        db.Entry(categoria).Property(c => c.RowVersion).OriginalValue = version;
+        db.Categorias.Remove(categoria);
+        return await BorradoMantenedor.GuardarAsync(db, MensajeEnUso, ct);
+    }
+
     private static ResultadoGestion<FichaCategoria> YaExiste(bool desdeLaBase = false) =>
-        new ResultadoGestion<FichaCategoria>.Conflicto(CodigosMantenedores.YaExiste, "Ya existe una categoría con ese nombre.", desdeLaBase);
+        new ResultadoGestion<FichaCategoria>.Conflicto(CodigosMantenedores.YaExiste, "Ya existe una categoría con ese nombre (sin importar mayúsculas ni tildes).", desdeLaBase);
 
     private async Task<ResultadoGestion<FichaCategoria>?> GuardarAsync(CancellationToken ct)
     {
@@ -222,7 +269,7 @@ public sealed class ServicioProductos(LetrerosHerreradbContext db)
         if (errores.Count > 0)
             return new ResultadoGestion<FichaProducto>.Invalido(errores);
         var nombre = entrada.Nombre!.Trim();
-        if (await db.Productos.AnyAsync(p => p.Nombre == nombre, ct))
+        if (await BorradoMantenedor.NombreRepetidoAsync(db.Productos.Select(p => p.Nombre), nombre, ct))
             return YaExiste();
 
         var producto = new Producto
@@ -255,7 +302,7 @@ public sealed class ServicioProductos(LetrerosHerreradbContext db)
         if (entrada.IdCategoria != producto.IdCategoria && !await db.Categorias.AnyAsync(c => c.IdCategoria == entrada.IdCategoria && c.Activo, ct))
             return new ResultadoGestion<FichaProducto>.Invalido(new Dictionary<string, string[]> { ["idCategoria"] = ["La categoría no existe o está desactivada."] });
         var nombre = entrada.Nombre!.Trim();
-        if (await db.Productos.AnyAsync(p => p.Nombre == nombre && p.IdProducto != id, ct))
+        if (await BorradoMantenedor.NombreRepetidoAsync(db.Productos.Where(p => p.IdProducto != id).Select(p => p.Nombre), nombre, ct))
             return YaExiste();
 
         producto.IdCategoria = entrada.IdCategoria!.Value;
@@ -349,8 +396,28 @@ public sealed class ServicioProductos(LetrerosHerreradbContext db)
     }
 
     // La base no admite dos tipos de letrero con el mismo nombre, aunque sean de categorias distintas.
+    public const string MensajeEnUso = "Este tipo de letrero está en solicitudes o en la vitrina: desactívalo en lugar de borrarlo.";
+
+    // Fase 18: un tipo de letrero sin solicitudes (y por eso sin cotizaciones) ni publicaciones en la vitrina se puede borrar.
+    // Sus medidas fijas y opciones son parte de él y se borran con él.
+    public async Task<ResultadoGestion<bool>> EliminarAsync(int id, byte[]? version, CancellationToken ct)
+    {
+        if (version is not { Length: > 0 })
+            return new ResultadoGestion<bool>.SinVersion();
+        var producto = await db.Productos.Include(p => p.MedidasFijas).Include(p => p.Opciones).FirstOrDefaultAsync(p => p.IdProducto == id, ct);
+        if (producto is null)
+            return new ResultadoGestion<bool>.NoEncontrado();
+        if (!Versiones.Iguales(version, producto.RowVersion))
+            return new ResultadoGestion<bool>.VersionObsoleta();
+        if (await db.SolicitudDetalles.AnyAsync(d => d.IdProducto == id, ct) || await db.Catalogos.AnyAsync(c => c.IdProducto == id, ct))
+            return BorradoMantenedor.EnUso(MensajeEnUso);
+        db.Entry(producto).Property(p => p.RowVersion).OriginalValue = version;
+        db.Productos.Remove(producto);
+        return await BorradoMantenedor.GuardarAsync(db, MensajeEnUso, ct);
+    }
+
     private static ResultadoGestion<FichaProducto> YaExiste(bool desdeLaBase = false) =>
-        new ResultadoGestion<FichaProducto>.Conflicto(CodigosMantenedores.YaExiste, "Ya existe un tipo de letrero con ese nombre.", desdeLaBase);
+        new ResultadoGestion<FichaProducto>.Conflicto(CodigosMantenedores.YaExiste, "Ya existe un tipo de letrero con ese nombre (sin importar mayúsculas ni tildes).", desdeLaBase);
 
     private async Task<ResultadoGestion<FichaProducto>?> GuardarAsync(CancellationToken ct)
     {
@@ -415,7 +482,7 @@ public sealed class ServicioMateriales(LetrerosHerreradbContext db)
         if (errores.Count > 0)
             return new ResultadoGestion<FichaMaterial>.Invalido(errores);
         var nombre = entrada.Nombre!.Trim();
-        if (await db.Materiales.AnyAsync(m => m.Nombre == nombre, ct))
+        if (await BorradoMantenedor.NombreRepetidoAsync(db.Materiales.Select(m => m.Nombre), nombre, ct))
             return YaExiste();
 
         var material = new Material { Nombre = nombre, UnidadMedida = entrada.UnidadMedida!.Trim(), CostoUnitarioAprox = entrada.CostoUnitarioAprox!.Value };
@@ -439,7 +506,7 @@ public sealed class ServicioMateriales(LetrerosHerreradbContext db)
         if (!Versiones.Iguales(version, material.RowVersion))
             return new ResultadoGestion<FichaMaterial>.VersionObsoleta();
         var nombre = entrada.Nombre!.Trim();
-        if (await db.Materiales.AnyAsync(m => m.Nombre == nombre && m.IdMaterial != id, ct))
+        if (await BorradoMantenedor.NombreRepetidoAsync(db.Materiales.Where(m => m.IdMaterial != id).Select(m => m.Nombre), nombre, ct))
             return YaExiste();
 
         material.Nombre = nombre;
@@ -468,8 +535,27 @@ public sealed class ServicioMateriales(LetrerosHerreradbContext db)
         return new ResultadoGestion<FichaMaterial>.Correcto((await ObtenerAsync(id, true, CancellationToken.None))!);
     }
 
+    public const string MensajeEnUso = "Este material está en cotizaciones: desactívalo en lugar de borrarlo.";
+
+    // Fase 18: un material que no está en ninguna cotización se puede borrar.
+    public async Task<ResultadoGestion<bool>> EliminarAsync(int id, byte[]? version, CancellationToken ct)
+    {
+        if (version is not { Length: > 0 })
+            return new ResultadoGestion<bool>.SinVersion();
+        var material = await db.Materiales.FirstOrDefaultAsync(m => m.IdMaterial == id, ct);
+        if (material is null)
+            return new ResultadoGestion<bool>.NoEncontrado();
+        if (!Versiones.Iguales(version, material.RowVersion))
+            return new ResultadoGestion<bool>.VersionObsoleta();
+        if (await db.CotizacionMateriales.AnyAsync(c => c.IdMaterial == id, ct))
+            return BorradoMantenedor.EnUso(MensajeEnUso);
+        db.Entry(material).Property(m => m.RowVersion).OriginalValue = version;
+        db.Materiales.Remove(material);
+        return await BorradoMantenedor.GuardarAsync(db, MensajeEnUso, ct);
+    }
+
     private static ResultadoGestion<FichaMaterial> YaExiste(bool desdeLaBase = false) =>
-        new ResultadoGestion<FichaMaterial>.Conflicto(CodigosMantenedores.YaExiste, "Ya existe un material con ese nombre.", desdeLaBase);
+        new ResultadoGestion<FichaMaterial>.Conflicto(CodigosMantenedores.YaExiste, "Ya existe un material con ese nombre (sin importar mayúsculas ni tildes).", desdeLaBase);
 
     private async Task<ResultadoGestion<FichaMaterial>?> GuardarAsync(CancellationToken ct)
     {
@@ -549,8 +635,8 @@ public sealed class ServicioEmpleados(
     public async Task<ResultadoGestion<FichaEmpleado>> CrearAsync(EntradaAltaEmpleado entrada, CancellationToken ct)
     {
         var errores = ValidacionMantenedores.Empleado(entrada.Datos, RolesValidos);
-        if (!AuthService.EsPasswordValida(entrada.Password))
-            errores["password"] = [AuthService.MensajePasswordInvalida];
+        if (AuthService.ProblemaPassword(entrada.Password) is { } problema)
+            errores["password"] = [problema];
         if (errores.Count > 0)
             return new ResultadoGestion<FichaEmpleado>.Invalido(errores);
 

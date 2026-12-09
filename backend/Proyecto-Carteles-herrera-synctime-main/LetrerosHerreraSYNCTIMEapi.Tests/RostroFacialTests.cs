@@ -508,6 +508,8 @@ public sealed class RostroFacialTests(ApiFixture api)
 
         await IngresarAsync(empleado with { TokenEquipo = token }).EsperarAsync(HttpStatusCode.Unauthorized);
         await IngresarAsync(empleado with { TokenEquipo = token, Persona = nueva }).EsperarAsync(HttpStatusCode.OK);
+        // Fase 18: el token del rostro anterior queda sin valor, aunque el rostro coincida.
+        await IngresarAsync(empleado with { Persona = nueva }).EsperarAsync(HttpStatusCode.Unauthorized);
     }
 
     // ── Rostro anterior a la fase 10 ──
@@ -600,7 +602,7 @@ public sealed class RostroFacialTests(ApiFixture api)
         var ficha = await admin.GetAsync($"/api/v1/empleados/{empleado.Id}").EsperarAsync(HttpStatusCode.OK);
 
         await admin.SendAsync(ApiFixture.ConVersion(HttpMethod.Patch, $"/api/v1/empleados/{empleado.Id}/activo", ficha.GetProperty("rowVersion").GetString()!,
-            new { activo = false })).EsperarAsync(HttpStatusCode.OK);
+            new { activo = false, motivo = "Prueba de la desactivación" })).EsperarAsync(HttpStatusCode.OK);
 
         await RevocadoSinDatosAsync(empleado.Id);
         await IngresarAsync(empleado).EsperarAsync(HttpStatusCode.Unauthorized);
@@ -819,17 +821,21 @@ public sealed class RostroFacialTests(ApiFixture api)
     // ── Equipo autorizado ──
 
     [Fact]
-    public async Task ElEquipo_EsObligatorio_YSeGuardaSoloSuHash()
+    public async Task ElEquipo_EsObligatorio_YElTokenNoSeGuarda()
     {
         var empleado = await GestionConRostroAsync(50);
 
         await IngresarAsync(empleado with { TokenEquipo = null! }).EsperarAsync(HttpStatusCode.Unauthorized);
         await IngresarAsync(empleado with { TokenEquipo = "token-falso" }).EsperarAsync(HttpStatusCode.Unauthorized);
+        // Fase 18: un token firmado con otra firma, o para otro rostro, tampoco sirve.
+        var partes = empleado.TokenEquipo.Split('.');
+        await IngresarAsync(empleado with { TokenEquipo = string.Join('.', partes[..4]) + ".AAAA" }).EsperarAsync(HttpStatusCode.Unauthorized);
+        await IngresarAsync(empleado with { TokenEquipo = $"{partes[0]}.{partes[1]}.{int.Parse(partes[2]) + 1}.{partes[3]}.{partes[4]}" }).EsperarAsync(HttpStatusCode.Unauthorized);
         await IngresarAsync(empleado).EsperarAsync(HttpStatusCode.OK);
 
+        // Fase 18: el token va firmado y no se guarda en la base.
         var fila = await FilaVigenteAsync(empleado.Id);
-        Assert.NotEqual(Encoding.UTF8.GetBytes(empleado.TokenEquipo), fila.TokenEquipoHash);
-        Assert.Equal(32, fila.TokenEquipoHash!.Length);
+        Assert.Null(fila.TokenEquipoHash);
     }
 
     [Fact]
@@ -837,19 +843,50 @@ public sealed class RostroFacialTests(ApiFixture api)
     {
         var empleado = await GestionConRostroAsync(51);
         var cliente = api.Cliente(empleado.Token);
-
-        await api.ConsultarAsync(db => db.RostrosEmpleado.Where(r => r.IdEmpleado == empleado.Id)
-            .ExecuteUpdateAsync(s => s.SetProperty(r => r.FechaAutorizacionEquipo, DateTimeOffset.UtcNow.AddDays(-31))));
-        await IngresarAsync(empleado).EsperarAsync(HttpStatusCode.Unauthorized);
-        Assert.False((await cliente.GetAsync("/api/v1/auth/rostro").EsperarAsync(HttpStatusCode.OK)).GetProperty("equipoVigente").GetBoolean());
+        var fila = await FilaVigenteAsync(empleado.Id);
+        var vencido = api.Services.GetRequiredService<RostroFacialService>()
+            .CrearTokenEquipoFirmado(empleado.Id, fila.IdRostro, DateTimeOffset.UtcNow.AddDays(-31))!;
+        await IngresarAsync(empleado with { TokenEquipo = vencido }).EsperarAsync(HttpStatusCode.Unauthorized);
 
         await cliente.PostAsJsonAsync("/api/v1/auth/rostro/equipo", new { password = "no-es-mi-password" }).EsperarAsync(HttpStatusCode.BadRequest);
         await cliente.PostAsJsonAsync("/api/v1/auth/rostro/equipo", new { }).EsperarAsync(HttpStatusCode.BadRequest);
         var nuevo = (await cliente.PostAsJsonAsync("/api/v1/auth/rostro/equipo", new { password = ApiFixture.AdminPassword }).EsperarAsync(HttpStatusCode.OK))
             .GetProperty("tokenEquipo").GetString()!;
 
+        // Fase 18: autorizar otro equipo ya no anula el anterior.
         await IngresarAsync(empleado with { TokenEquipo = nuevo }).EsperarAsync(HttpStatusCode.OK);
-        await IngresarAsync(empleado).EsperarAsync(HttpStatusCode.Unauthorized);
+        await IngresarAsync(empleado).EsperarAsync(HttpStatusCode.OK);
+    }
+
+    // Fase 18 (D1): iniciar sesión con la contraseña deja autorizado ese equipo, y cada equipo conserva el suyo.
+    [Fact]
+    public async Task ElIngresoConContraseña_AutorizaCadaEquipo_SinAnularLosDemas()
+    {
+        var empleado = await GestionConRostroAsync(52);
+        async Task<string> TokenDelIngresoAsync() =>
+            (await api.Cliente().PostAsJsonAsync("/api/v1/auth/login", new { email = empleado.Email, password = ApiFixture.AdminPassword })
+                .EsperarAsync(HttpStatusCode.OK)).GetProperty("tokenEquipo").GetString()!;
+
+        var celular = await TokenDelIngresoAsync();
+        var pc = await TokenDelIngresoAsync();
+
+        await IngresarAsync(empleado with { TokenEquipo = celular }).EsperarAsync(HttpStatusCode.OK);
+        await IngresarAsync(empleado with { TokenEquipo = pc }).EsperarAsync(HttpStatusCode.OK);
+        await IngresarAsync(empleado).EsperarAsync(HttpStatusCode.OK);
+    }
+
+    [Fact]
+    public async Task ElIngresoConContraseña_SinRostroONoDeGestion_NoEntregaToken()
+    {
+        var sinRostro = await api.CrearEmpleadoAsync(Roles.Administrador);
+        var respuesta = await api.Cliente().PostAsJsonAsync("/api/v1/auth/login", new { email = sinRostro.Email, password = ApiFixture.AdminPassword })
+            .EsperarAsync(HttpStatusCode.OK);
+        Assert.False(respuesta.TryGetProperty("tokenEquipo", out _));
+
+        var operario = await api.CrearEmpleadoAsync(Roles.Operario);
+        respuesta = await api.Cliente().PostAsJsonAsync("/api/v1/auth/login", new { email = operario.Email, password = ApiFixture.AdminPassword })
+            .EsperarAsync(HttpStatusCode.OK);
+        Assert.False(respuesta.TryGetProperty("tokenEquipo", out _));
     }
 
     [Fact]

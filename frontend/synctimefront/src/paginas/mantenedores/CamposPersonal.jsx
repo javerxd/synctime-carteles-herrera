@@ -4,6 +4,7 @@ import { LIMITES as LIMITES_CUENTA } from '../cuenta/reglasCuenta';
 import { ETIQUETA_PASSWORD } from '../compartidos/reautenticacion';
 import { LIMITES, ROLES } from './reglasMantenedores';
 import estilos from './Mantenedores.module.css';
+import { RequisitosPassword } from '../cuenta/RequisitosPassword';
 
 /**
  * Formulario de una persona del taller (E15, RNFO08). En el alta, la contraseña inicial la escribe quien da el
@@ -12,6 +13,7 @@ import estilos from './Mantenedores.module.css';
 export function CamposPersonal({ campo, nuevo, esUnoMismo, pidePassword }) {
   const idMotivoRol = useId();
   const propsRol = campo('rol');
+  const valorPassword = nuevo ? campo('password').value ?? '' : '';
   return (
     <>
       <div className={estilos.dosColumnas}>
@@ -41,12 +43,21 @@ export function CamposPersonal({ campo, nuevo, esUnoMismo, pidePassword }) {
 
       {nuevo && (
         <fieldset className={estilos.grupo}>
-          <legend>Contraseñas</legend>
+          <legend>Contraseña de la persona nueva</legend>
           <Campo etiqueta="Contraseña inicial" requerido type="password" autoComplete="new-password" maxLength={LIMITES_CUENTA.passwordMaxima}
-            ayuda={`Escríbela tú y entrégasela en persona. Entre ${LIMITES_CUENTA.passwordMinima} y ${LIMITES_CUENTA.passwordMaxima} caracteres; podrá cambiarla después.`}
+            ayuda="Escríbela tú y entrégasela en persona; podrá cambiarla después. Debe cumplir lo de la lista."
             {...campo('password')} />
-          <Campo etiqueta="Tu contraseña actual" requerido type="password" autoComplete="current-password" maxLength={LIMITES_CUENTA.passwordMaxima}
-            ayuda="Para confirmar que eres tú quien da el alta." {...campo('passwordActual')} />
+          <RequisitosPassword password={valorPassword} />
+          <Campo etiqueta="Repite la contraseña inicial" requerido type="password" autoComplete="new-password" maxLength={LIMITES_CUENTA.passwordMaxima}
+            {...campo('passwordRepetida')} />
+        </fieldset>
+      )}
+
+      {nuevo && (
+        <fieldset className={estilos.grupo}>
+          <legend>Autoriza el alta</legend>
+          <Campo etiqueta="Tu contraseña (la de tu cuenta)" requerido type="password" autoComplete="current-password" maxLength={LIMITES_CUENTA.passwordMaxima}
+            ayuda="No es la de la persona nueva: es la tuya, para confirmar que eres tú quien da el alta." {...campo('passwordActual')} />
         </fieldset>
       )}
     </>

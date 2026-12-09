@@ -24,6 +24,16 @@ export function guardarTokenEquipo(email, token) {
   }
 }
 
+/**
+ * Fase 18: el token firmado («e2.id.rostro.vence.firma») trae su vencimiento en segundos; los de antes no.
+ * Devuelve la fecha, o null si el token es de los antiguos o no se puede leer.
+ */
+export function venceTokenEquipo(token) {
+  const partes = String(token ?? '').split('.');
+  if (partes.length !== 5 || partes[0] !== 'e2' || !/^\d+$/.test(partes[3])) return null;
+  return new Date(Number(partes[3]) * 1000);
+}
+
 export function borrarTokenEquipo(email) {
   try {
     localStorage.removeItem(clave(email));

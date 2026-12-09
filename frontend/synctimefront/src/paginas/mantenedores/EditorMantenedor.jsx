@@ -12,7 +12,8 @@ import { esPasswordIncorrecta, mensajeFallaGestion, textoPasswordIncorrecta } fr
 import { campoDeConflicto, erroresDeApi, requierePasswordEmpleado, textoConflicto } from './reglasMantenedores';
 import { MedidasYOpciones } from './MedidasYOpciones';
 import { baseDe, TIPOS } from './tipos';
-import { ZonaActivo, ZonaVitrina } from './Zonas';
+import { ZonaActivo, ZonaEliminar, ZonaVitrina } from './Zonas';
+import { confirmarGuardar } from '../compartidos/alertas';
 import estilosPanel from '../panel/Panel.module.css';
 import estilos from './Mantenedores.module.css';
 
@@ -70,6 +71,10 @@ export default function EditorMantenedor({ tipo: tipoFijo }) {
         tipo.clave === 'vitrina'
           ? <ZonaVitrina registro={registro} id={id} alCambiar={consulta.recargar} hayCambios={sucio} />
           : <ZonaActivo tipo={tipo} registro={registro} id={id} alCambiar={consulta.recargar} hayCambios={sucio} />
+      )}
+      {/* Fase 18: lo que no tiene nada asociado se puede eliminar (el personal nunca: solo se desactiva). */}
+      {!nuevo && registro && tipo.api.eliminar && tipo.ayudaEliminar && (
+        <ZonaEliminar tipo={tipo} registro={registro} id={id} hayCambios={sucio} />
       )}
     </div>
   );
@@ -149,14 +154,16 @@ function Formulario({ tipo, registro, nuevo, id, alGuardar, alCambiarSucio }) {
       enfocarPrimerError(problemas);
       return;
     }
+    // Fase 18: editar pide confirmación antes de llamar a la API (crear no: el botón ya dice «Guardar»).
+    if (!nuevo && !sobreActual && !(await confirmarGuardar())) return;
     setEstado({ guardando: true, error: null });
     try {
       const datos = tipo.paraApi(form, { nuevo, registro });
       if (nuevo) {
         const creado = await tipo.api.crear(datos);
         anunciar({ tono: 'exito', titulo: `${tipo.nombreDe(creado) || 'Registro'} quedó guardado` });
-        const idNuevo = creado?.[tipo.idCampo];
-        navegar(idNuevo ? `${baseDe(tipo.clave)}/${idNuevo}` : baseDe(tipo.clave), { replace: true });
+        // Fase 18 (la profesora): tras crear se vuelve a la lista, donde aparece lo nuevo.
+        navegar(baseDe(tipo.clave), { replace: true });
         return;
       }
       await tipo.api.editar(id, datos, sobreActual ? version.version : registro?.rowVersion);
@@ -214,6 +221,7 @@ function Formulario({ tipo, registro, nuevo, id, alGuardar, alCambiarSucio }) {
     <Tarjeta como="section" aria-labelledby="titulo-datos">
       <form ref={refFormulario} className={estilos.formulario} onSubmit={guardar} noValidate>
         <h2 id="titulo-datos" className={estilosPanel.subtitulo}>Datos</h2>
+        <p className={estilos.motivo}>Los campos marcados con <span aria-hidden="true">*</span><span className="solo-lectores">asterisco</span> son obligatorios.</p>
         <AvisoConflicto conflicto={version.conflicto} entidad={tipo.entidad} guardando={estado.guardando} refAccion={version.refAccion}
           resumen={actual ? `${tipo.nombreDe(actual)}${actual.activo === false ? ' (inactivo)' : ''}.` : null}
           alGuardarSobre={() => guardar(null, true)} alReintentar={version.detectar} alDescartar={descartar} />

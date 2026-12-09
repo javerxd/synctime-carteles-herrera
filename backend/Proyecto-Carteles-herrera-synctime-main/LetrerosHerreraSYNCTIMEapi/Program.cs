@@ -376,7 +376,7 @@ if (args.Contains(SemillaDemo.Comando))
     return;
 }
 
-// Comando de mantenimiento: carga (o borra) un año de datos sinteticos marcados, para mostrar los paneles.
+// Comando de mantenimiento: carga (o borra) seis meses de datos sinteticos marcados, para mostrar los paneles.
 if (args.Contains(SemillaSintetica.ComandoSembrar) || args.Contains(SemillaSintetica.ComandoBorrar))
 {
     Environment.ExitCode = await SemillaSintetica.EjecutarAsync(app.Services, args, nombreBase, app.Logger);

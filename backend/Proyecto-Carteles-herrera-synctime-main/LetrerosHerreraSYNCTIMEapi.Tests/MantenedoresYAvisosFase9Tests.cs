@@ -456,7 +456,7 @@ public sealed partial class MantenedoresYAvisosFase9Tests(ApiFixture api)
         Assert.NotEqual(vieja, Version(editada));
         Assert.Equal("version_obsoleta", Codigo(await ConVersion(admin, HttpMethod.Put, $"/api/v1/categorias/{id}", vieja, new { nombre = $"Pisada {n}" })
             .EsperarAsync(HttpStatusCode.Conflict)));
-        Assert.Equal("version_obsoleta", Codigo(await ConVersion(admin, HttpMethod.Patch, $"/api/v1/categorias/{id}/activo", vieja, new { activo = false })
+        Assert.Equal("version_obsoleta", Codigo(await ConVersion(admin, HttpMethod.Patch, $"/api/v1/categorias/{id}/activo", vieja, new { activo = false, motivo = "Prueba de la desactivación" })
             .EsperarAsync(HttpStatusCode.Conflict)));
 
         // Igual en materiales, productos, empleados, la vitrina y la ficha del cliente (RNFP10).
@@ -523,7 +523,7 @@ public sealed partial class MantenedoresYAvisosFase9Tests(ApiFixture api)
         Assert.Equal("ya_existe", Codigo(await admin.PostAsJsonAsync("/api/v1/categorias", new { nombre = nombre.ToUpperInvariant() }).EsperarAsync(HttpStatusCode.Conflict)));
 
         var id = creada.GetProperty("idCategoria").GetInt32();
-        var desactivada = await ConVersion(admin, HttpMethod.Patch, $"/api/v1/categorias/{id}/activo", Version(creada), new { activo = false }).EsperarAsync(HttpStatusCode.OK);
+        var desactivada = await ConVersion(admin, HttpMethod.Patch, $"/api/v1/categorias/{id}/activo", Version(creada), new { activo = false, motivo = "Prueba de la desactivación" }).EsperarAsync(HttpStatusCode.OK);
         Assert.False(desactivada.GetProperty("activo").GetBoolean());
         await api.Cliente().GetAsync($"/api/v1/categorias/{id}").EsperarAsync(HttpStatusCode.NotFound);
         // No se crea un tipo de letrero en una categoria desactivada.
@@ -586,7 +586,7 @@ public sealed partial class MantenedoresYAvisosFase9Tests(ApiFixture api)
         Assert.True(await SesionesVigentesAsync(id) > 0);
         var ficha = await admin.GetAsync($"/api/v1/empleados/{id}").EsperarAsync(HttpStatusCode.OK);
 
-        var desactivado = await ConVersion(admin, HttpMethod.Patch, $"/api/v1/empleados/{id}/activo", Version(ficha), new { activo = false }).EsperarAsync(HttpStatusCode.OK);
+        var desactivado = await ConVersion(admin, HttpMethod.Patch, $"/api/v1/empleados/{id}/activo", Version(ficha), new { activo = false, motivo = "Prueba de la desactivación" }).EsperarAsync(HttpStatusCode.OK);
 
         Assert.False(desactivado.GetProperty("activo").GetBoolean());
         var rostro = await api.ConsultarAsync(db => db.RostrosEmpleado.AsNoTracking().SingleAsync(r => r.IdRostro == idRostro));
@@ -610,7 +610,7 @@ public sealed partial class MantenedoresYAvisosFase9Tests(ApiFixture api)
         var conFalla = api.ClienteConInterceptor(new FallaAlCerrarSesiones(), await api.TokenAdminAsync());
         var ficha = await (await AdminAsync()).GetAsync($"/api/v1/empleados/{id}").EsperarAsync(HttpStatusCode.OK);
 
-        await ConVersion(conFalla, HttpMethod.Patch, $"/api/v1/empleados/{id}/activo", Version(ficha), new { activo = false })
+        await ConVersion(conFalla, HttpMethod.Patch, $"/api/v1/empleados/{id}/activo", Version(ficha), new { activo = false, motivo = "Prueba de la desactivación" })
             .EsperarAsync(HttpStatusCode.InternalServerError);
 
         Assert.True(await api.ConsultarAsync(db => db.Empleados.Where(e => e.IdEmpleado == id).Select(e => e.Activo).SingleAsync()));
@@ -637,7 +637,7 @@ public sealed partial class MantenedoresYAvisosFase9Tests(ApiFixture api)
         var admin = await AdminAsync();
         var idAdmin = await api.IdAdminAsync();
         var yo = await admin.GetAsync($"/api/v1/empleados/{idAdmin}").EsperarAsync(HttpStatusCode.OK);
-        Assert.Equal("propio", Codigo(await ConVersion(admin, HttpMethod.Patch, $"/api/v1/empleados/{idAdmin}/activo", Version(yo), new { activo = false })
+        Assert.Equal("propio", Codigo(await ConVersion(admin, HttpMethod.Patch, $"/api/v1/empleados/{idAdmin}/activo", Version(yo), new { activo = false, motivo = "Prueba de la desactivación" })
             .EsperarAsync(HttpStatusCode.Conflict)));
 
         // Se deja un solo dueño activo, solo para esta prueba.
@@ -647,7 +647,7 @@ public sealed partial class MantenedoresYAvisosFase9Tests(ApiFixture api)
         try
         {
             var dueno = await admin.GetAsync($"/api/v1/empleados/{idDueno}").EsperarAsync(HttpStatusCode.OK);
-            Assert.Equal("ultimo_dueno", Codigo(await ConVersion(admin, HttpMethod.Patch, $"/api/v1/empleados/{idDueno}/activo", Version(dueno), new { activo = false })
+            Assert.Equal("ultimo_dueno", Codigo(await ConVersion(admin, HttpMethod.Patch, $"/api/v1/empleados/{idDueno}/activo", Version(dueno), new { activo = false, motivo = "Prueba de la desactivación" })
                 .EsperarAsync(HttpStatusCode.Conflict)));
             Assert.Equal("ultimo_dueno", Codigo(await ConVersion(admin, HttpMethod.Put, $"/api/v1/empleados/{idDueno}", Version(dueno), new
             {
@@ -658,7 +658,7 @@ public sealed partial class MantenedoresYAvisosFase9Tests(ApiFixture api)
 
             // Con otro dueño activo, ya se puede.
             var (idOtro, _, _) = await api.CrearEmpleadoAsync(Roles.Dueno);
-            await ConVersion(admin, HttpMethod.Patch, $"/api/v1/empleados/{idDueno}/activo", Version(dueno), new { activo = false }).EsperarAsync(HttpStatusCode.OK);
+            await ConVersion(admin, HttpMethod.Patch, $"/api/v1/empleados/{idDueno}/activo", Version(dueno), new { activo = false, motivo = "Prueba de la desactivación" }).EsperarAsync(HttpStatusCode.OK);
             otros.Add(idDueno);
             Assert.NotEqual(0, idOtro);
         }

@@ -8,16 +8,16 @@ namespace LetrerosHerreraSYNCTIMEapi.UnitTests;
 public class Fase17PasswordTests
 {
     [Fact]
-    public void SetentaYDosLetrasSinTilde_Sirven() =>
-        Assert.True(AuthService.EsPasswordValida(new string('a', 72)));
+    public void SetentaYDosCaracteresSinTilde_Sirven() =>
+        Assert.True(AuthService.EsPasswordValida(new string('a', 71) + "1"));
 
     [Fact]
     public void SetentaYDosLetrasConÑ_SonMasDe72Bytes_YSeRechazan() =>
         Assert.False(AuthService.EsPasswordValida(new string('ñ', 72)));
 
     [Fact]
-    public void TreintaYSeisLetrasConÑ_Son72Bytes_YSirven() =>
-        Assert.True(AuthService.EsPasswordValida(new string('ñ', 36)));
+    public void TreintaYCincoÑMasDos_Son72Bytes_YSirven() =>
+        Assert.True(AuthService.EsPasswordValida(new string('ñ', 35) + "1a"));
 
     [Fact]
     public void TreintaYSieteLetrasConÑ_Son74Bytes_YSeRechazan() =>

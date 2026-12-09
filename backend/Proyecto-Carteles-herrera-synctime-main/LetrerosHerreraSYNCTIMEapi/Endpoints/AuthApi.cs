@@ -24,7 +24,7 @@ public static class AuthApi
 
         // ── Ingreso del personal ──
         group.MapPost("/login", async (LoginRequest req, HttpContext contexto, ServicioIngreso ingreso, AuthService auth,
-            ServicioSesiones sesiones, LimitadorPorCuenta limite, CancellationToken ct) =>
+            ServicioSesiones sesiones, LimitadorPorCuenta limite, ServicioRostros rostros, CancellationToken ct) =>
         {
             if (ReglasIngreso.RevisarCredenciales(req.Email, req.Password) is { } mensaje)
                 return ErrorApi.Invalido(mensaje);
@@ -41,7 +41,9 @@ public static class AuthApi
             }
 
             limite.Olvidar(cuenta);
-            return await SesionEmpleadoAsync(contexto, empleado, auth, sesiones, ct);
+            // Fase 18 (D1): con la contraseña, este equipo queda autorizado para entrar con el rostro.
+            var tokenEquipo = await rostros.TokenEquipoAlIngresarAsync(empleado, ct);
+            return await SesionEmpleadoAsync(contexto, empleado, auth, sesiones, ct, tokenEquipo: tokenEquipo);
         })
         .AllowAnonymous()
         .RequireRateLimiting("Login")
@@ -162,10 +164,7 @@ public static class AuthApi
             var restante = TiempoMinimoRecuperacion - System.Diagnostics.Stopwatch.GetElapsedTime(inicio);
             if (restante > TimeSpan.Zero)
                 await Task.Delay(restante, ct);
-            return Results.Accepted(value: new
-            {
-                Mensaje = $"Si el correo tiene una cuenta, te enviamos un código. Revisa tu bandeja de entrada y la de correo no deseado; vence en {ServicioCodigosCuenta.MinutosRecuperacion} minutos."
-            });
+            return Results.Accepted(value: new { Mensaje = ReglasIngreso.MensajeRecuperacion(req.Tipo, ServicioCodigosCuenta.MinutosRecuperacion) });
         })
         .AllowAnonymous()
         .RequireRateLimiting("Login")
@@ -184,9 +183,9 @@ public static class AuthApi
                 case ResultadoRestablecer.Restablecida:
                     limite.Olvidar(cuenta);
                     return Results.NoContent();
-                case ResultadoRestablecer.PasswordInvalida:
-                    return ErrorApi.Invalido(AuthService.MensajePasswordInvalida,
-                        new Dictionary<string, string[]> { ["password"] = [AuthService.MensajePasswordInvalida] });
+                case ResultadoRestablecer.PasswordInvalida invalida:
+                    return ErrorApi.Invalido(invalida.Mensaje,
+                        new Dictionary<string, string[]> { ["password"] = [invalida.Mensaje] });
                 default:
                     limite.RegistrarFallo(cuenta);
                     return ErrorApi.Invalido(ServicioCodigosCuenta.MensajeCodigoInvalido,
@@ -211,15 +210,19 @@ public static class AuthApi
     // Misma respuesta para el ingreso con contraseña, con rostro y la renovacion.
     // conNombreYRol (fase 10, S15): el ingreso con rostro dice ademas quien entro, con su nombre y su rol.
     internal static async Task<IResult> SesionEmpleadoAsync(HttpContext contexto, Empleado empleado, AuthService auth, ServicioSesiones sesiones, CancellationToken ct,
-        bool conNombreYRol = false)
+        bool conNombreYRol = false, string? tokenEquipo = null)
     {
         // Si este equipo tenia otra sesion abierta (por ejemplo, alguien que no salio), se cierra.
         await sesiones.CerrarAsync(CookiesSesion.Leer(contexto), ct);
         var sesion = await sesiones.IniciarAsync(TitularSesion.DeEmpleado(empleado.IdEmpleado), ct);
         CookiesSesion.Escribir(contexto, sesion.TokenRenovacion, sesion.Expira);
         var token = auth.CreateTokenEmpleado(empleado);
+        if (tokenEquipo is not null)
+            return Results.Ok(new { token, tipo = "empleado", usuario = Usuario(empleado), tokenEquipo });
         return Results.Ok(conNombreYRol ? RespuestaEmpleadoConNombreYRol(token, empleado) : RespuestaEmpleado(token, empleado));
     }
+
+    private static object Usuario(Empleado empleado) => new { empleado.IdEmpleado, empleado.Nombre, empleado.Apellido, empleado.Email, empleado.Rol };
 
     internal static async Task<IResult> SesionClienteAsync(HttpContext contexto, Cliente cliente, AuthService auth, ServicioSesiones sesiones, int estado, CancellationToken ct)
     {
