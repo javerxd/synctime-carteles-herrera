@@ -486,6 +486,11 @@ class ValidadorDeWorkflows(unittest.TestCase):
         self.cambiar(LANZADOR, r"LetrerosHerreraSYNCTIMEapi\"", 'OtraCosa"', veces=0)
         self.assertDetecta("lanzador-local")
 
+    def test_el_lanzador_local_falta(self):
+        # Fase 17 (bloque H): si se borra o se renombra el archivo, la regla no puede pasar en silencio.
+        (self.carpeta / LANZADOR).unlink()
+        self.assertDetecta("lanzador-local")
+
 
 class VerificacionDelRespaldo(unittest.TestCase):
     """Ejecuta el guion REAL del paso «Verificar el respaldo» contra copias inventadas con la forma de un .bacpac de sqlpackage:

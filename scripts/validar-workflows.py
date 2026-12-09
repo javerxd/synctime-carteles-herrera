@@ -429,6 +429,7 @@ def revisar_lanzador_local(raiz, resultados):
     de la linea de comandos pesa mas que ellos."""
     texto = leer(raiz, ".claude/launch.json")
     if texto is None:
+        resultados.append("FALLO [lanzador-local] falta .claude/launch.json: sin el, nada fija la API local a la base de demostracion")
         return
     try:
         lanzador = json.loads(texto)

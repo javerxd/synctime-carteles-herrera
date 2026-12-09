@@ -1,6 +1,6 @@
 # Fase 17: cierre técnico y entregables académicos (plan)
 
-**Estado:** propuesto el 5-12-2026, reescrito el 6-12-2026 y **aprobado por el usuario el 6-12-2026 con todas las recomendaciones (D34 a D46)**. Rama `fase-17-cierre`, que nace de `main` (`91d3855`). Aprobar el plan no es construir: después de aprobarlo pregunto antes de empezar.
+**Estado:** propuesto el 5-12-2026, reescrito el 6-12-2026 y **aprobado por el usuario el 6-12-2026 con todas las recomendaciones (D34 a D46)**. **Ajustado el 6-12-2026** a pedido del usuario, antes del bloque C: figuras, formatos del modelo de datos, skills que falten y pauta del pitch (bloques C, E, F y G, y la sección 4). No se reabre ninguna decisión. Rama `fase-17-cierre`, que nace de `main` (`91d3855`). Aprobar el plan no es construir: después de aprobarlo pregunto antes de empezar.
 
 Esta versión suma a la fase 17 los entregables académicos del PIF, que son el informe, la defensa, el pitch, el video y el manual. Se hace en **ocho bloques (A a H), en orden y con una PARADA al cerrar cada uno.**
 
@@ -169,6 +169,20 @@ Lo técnico se midió el 5-12-2026 sobre `852059f`. Desde entonces solo entró e
   - las conclusiones individuales (D42);
   - el **trabajo futuro**: la **facturación mensual automática para clientes habituales** que sugirió la profesora guía, pago en línea, emisión tributaria con el SII, reserva de citas, respaldo de los diseños, verificación de la marca de Google y DMARC en `quarantine`.
 
+**Figuras** (ajuste del 6-12):
+
+- **Arquitectura física real, despliegue y flujos** (Cloudflare Pages con su Function, Render, Azure SQL, Brevo, GitHub Actions y el despertador): con la skill `diagram-design:diagram-design`, exportados como imagen (PNG a 300 ppp) para el .docx.
+- **Gráficos de las pruebas** (p95 de la carga, puntajes de Lighthouse y cantidad de pruebas por suite): con la skill `dataviz`, como imagen.
+- **Modelo físico:** sigue D44, el pantallazo de SSMS que tomas tú.
+- **Cada figura** lleva número («Figura N.») y título, y se cita en el texto antes de aparecer, como pide el formato EGS. Las fuentes de los diagramas y gráficos quedan en `synctime-entregables/informe/figuras/`, fuera del repositorio.
+
+**Modelo de datos y diccionario** (ajuste del 6-12): **al empezar el bloque C leo** las dos pautas de `C:\Users\Admin\Downloads` y sigo su formato:
+
+- el modelo entidad-relación, según `TPI -Ejemplo documentar mer 2026.docx`;
+- el diccionario de datos (documentación de tablas), según `TPI_ BD_Documentación diseño lógico de datos -  (Documentación de tablas) 2026.docx`.
+
+Los datos salen del esquema verificado en A2 (`docs/base-de-datos/LetreriaLosHerreraDB.sql`) y del diccionario del repositorio.
+
 **Formato EGS** (lo reviso con la tabla de autorrevisión antes de entregarlo):
 
 - Arial 12;
@@ -227,6 +241,7 @@ Lo técnico se midió el 5-12-2026 sobre `852059f`. Desde entonces solo entró e
 
   La guía sugiere de 30 a 45 s, y ustedes decidieron 75 s. Lo dejo dentro de ese tiempo.
 - Cada línea indica quién habla, el tiempo aproximado y qué se ve en pantalla.
+- **Pauta** (ajuste del 6-12): el guion sigue explícitamente `TPI -  Elevator PITCH.pdf` (en `C:\Users\Admin\Downloads`). Lo leo al empezar el bloque, y entrego el guion con una tabla que compara cada sección con la pauta: qué pide, dónde se cumple en el guion y cuánto dura.
 - Salida: `synctime-entregables/pitch/guion.md` y `.docx`.
 
 **→ PARADA E: ustedes graban el audio** (WAV o M4A, en un archivo o uno por voz) y me pasan **una foto de cada uno** con la referencia de cómo deben verse. Todo va a `synctime-entregables/privado/`, **nunca al repositorio**.
@@ -244,6 +259,7 @@ Lo técnico se midió el 5-12-2026 sobre `852059f`. Desde entonces solo entró e
 - **Sincronización:** transcripción con marcas de tiempo por palabra (Whisper, vía `remotion-captions`), que corrijo contra el guion.
 - **Salida:** MP4 de 1920×1080, 30 fps, de 1:30 como máximo, en `synctime-entregables/video/out/pitch.mp4`, listo para la diapositiva 4.
 - **Descargas que te pido antes:** los paquetes npm de Remotion, y whisper.cpp con el modelo `small` (unos 470 MB) o `medium` (unos 1,5 GB). Te digo el nombre, la fuente y el tamaño.
+- **Figuras del video** (ajuste del 6-12): si el video muestra la arquitectura o cifras de las pruebas, se reutilizan las del bloque C (`diagram-design` y `dataviz`), para que coincidan con el informe.
 
 **→ PARADA F.**
 
@@ -259,7 +275,7 @@ Lo técnico se midió el 5-12-2026 sobre `852059f`. Desde entonces solo entró e
   - **solución de problemas con los mensajes reales del sistema**, tomados del código del frontend y de los `ProblemDetails` de la API;
   - glosario.
 - **Capturas:** salen de `pantallas.spec.js` con `CAPTURAS=` y la **API simulada**, sin datos reales. Se guardan en `synctime-entregables/manual/capturas/`, fuera del repositorio.
-- Usa el mismo formato EGS del informe.
+- Usa el mismo formato EGS del informe: cada figura y tabla, numerada y citada en el texto (ajuste del 6-12). Los diagramas de flujo de los procesos, si hacen falta, salen con `diagram-design`.
 - **Salida:** `synctime-entregables/manual/Manual_de_usuario_SYNCtime.docx` y su PDF.
 
 **→ PARADA G.**
@@ -293,4 +309,5 @@ Lo técnico se midió el 5-12-2026 sobre `852059f`. Desde entonces solo entró e
   - No uso `git add .`, y `.impeccable/` queda fuera.
 - **La base real:** `LetreriaLosHerreraDB` no se toca.
 - **Calidad:** las pruebas van primero y las revisiones de ECC antes de cerrar. GateGuard se contesta, no se desactiva.
+- **Skills que falten** (ajuste del 6-12): si en cualquier bloque falta una skill (diagramas, documentos o video), la busco con `find-skills`. Antes de descargar o instalar nada, te pido permiso con el nombre, la fuente y el tamaño.
 - **Para después de todo el plan:** Search Console, la verificación de la marca de Google, las mejoras de diseño y posicionamiento, y DMARC en `quarantine`.

@@ -301,6 +301,8 @@ La lista que se dejó el 1-12-2026 quedó así: la API se desplegó recién con 
 
 ## 10. Inventario de la nube: qué existe, cuánto cuesta y cómo se borra (5-12-2026)
 
+**Comprobado de nuevo el 8-12-2026** (fase 17, bloque H), solo con lecturas: Cloudflare, Render y GitHub siguen como dice esta tabla; Azure, leído el 9-12 con la sesión del usuario, también (mismos recursos, cortafuegos solo con las dos reglas de Render y ningún cambio desde el 1-12). Detalle en `docs/plan/informes/fase-17.md`, sección 2.
+
 Todo lo que existe fuera de este equipo. Los nombres son los reales; los identificadores, correos, IP y la dirección de healthchecks.io **no** se escriben aquí (el repositorio es público). Cada borrado es una acción en la nube: se hace con una parada y el «sí» del usuario, y antes se descarga lo que haya que conservar.
 
 **Costo mensual: unos 5 USD** (la base Basic), más el dominio, que se paga una vez al año en NIC Chile. Todo lo demás está en planes gratuitos.
@@ -394,6 +396,15 @@ Ninguna está en el repositorio. Rotar es una acción en la nube (con parada); d
 | `AZURE_SQL_MIGRACION_PASSWORD`, `AZURE_SQL_RESPALDO_PASSWORD` | Entornos de GitHub | `ALTER USER` en la base y cambiar el secreto en el entorno; probar con un respaldo a mano |
 | `HEALTHCHECKS_URL` | Entorno `azure-respaldo` | Cambiar la dirección en healthchecks.io y el secreto; la alarma avisa si queda mal |
 | `Google__ClientId`, `VITE_GOOGLE_CLIENT_ID` | Render y Cloudflare Pages | No son secretos; solo cambian si se crea otro cliente OAuth |
+
+### Datos sintéticos para mostrar los paneles (fase 17)
+
+`sembrar-sintetico` carga un año de datos inventados (45 clientes, unas 200 solicitudes, 140 pedidos y 160 abonos) y `borrar-sintetico` los quita. Los dos se niegan a tocar una base que no sea `_Demo` ni de pruebas si no se agrega `--confirmo-base-real`.
+
+- **Nadie recibe nada:** los clientes inventados no tienen correo, cuenta ni avisos, y el personal inventado (`@sintetico.test`) tiene una contraseña al azar que nadie conoce.
+- **El borrado solo reconoce lo que generó la semilla:** el teléfono **y** la dirección exactos de cada cliente inventado, sin correo ni cuenta, y el personal con el dominio de prueba **y** uno de sus cinco RUT. Borra también las solicitudes, cotizaciones, pedidos y abonos de esos clientes, en una sola transacción.
+- **Queda rastro en la bitácora:** las altas sintéticas se registran y la bitácora no se puede borrar. El borrado, que es en masa, deja una sola fila a nombre del sistema (entidad `datos_sinteticos`, con los totales borrados).
+- **Antes del primer cliente real**, correr `borrar-sintetico` en producción, con la cadena de conexión puesta solo en la ventana de PowerShell y nunca en un archivo.
 
 ### Rutinas
 

@@ -46,7 +46,7 @@ Nada: la 14B, la 14C y la 15 se aprobaron el 6-12-2026 (parada A de la fase 17) 
 
 ## En curso
 
-- **Fase 17 — Cierre técnico y entregables** · rama `fase-17-cierre` · plan `fase-17-plan.md` (aprobado el 6-12-2026 con D34 a D46) · **bloque A construido; parada A el 6-12-2026 (decisiones tomadas):** `AuthApi.cs` a capas (sin módulos pendientes), script SQL consolidado y comprobado, diccionario y modelo al día, `OWASP.md` con las dos listas, revisiones de ECC y matriz cerrada (141 Cumplido, 12 Desviación, 7 Pendiente externo), imagen estática del mapa quitada, clave JWT y largo de contraseña revisados, publicación manual solo desde `main` · los entregables académicos (B a H) van fuera del repositorio
+- **Fase 17 — Cierre técnico y entregables** · plan `fase-17-plan.md` (aprobado el 6-12-2026 con D34 a D46) · informe `informes/fase-17.md` · **bloques A a H aprobados (6 al 9-12-2026):** PR 20 (A) y 21 (B) fusionados; los entregables académicos (C a G) están fuera del repositorio; el cierre (H) entra con el PR 2 de la fase
 
 ## Por hacer
 

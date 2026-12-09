@@ -408,6 +408,84 @@ public class CimientosTests(ApiFixture api)
     }
 
     [Fact]
+    public async Task LaSemillaSintetica_RechazaLaBaseRealSinConfirmacion()
+    {
+        var clientesAntes = await api.ConsultarAsync(db => db.Clientes.CountAsync());
+
+        var sembrar = await SemillaSintetica.EjecutarAsync(api.Services, [SemillaSintetica.ComandoSembrar], "LetreriaLosHerreraDB", NullLogger.Instance);
+        var borrar = await SemillaSintetica.EjecutarAsync(api.Services, [SemillaSintetica.ComandoBorrar], "LetreriaLosHerreraDB", NullLogger.Instance);
+
+        Assert.Equal(1, sembrar);
+        Assert.Equal(1, borrar);
+        Assert.Equal(clientesAntes, await api.ConsultarAsync(db => db.Clientes.CountAsync()));
+    }
+
+    [Fact]
+    public async Task LaSemillaSintetica_CargaUnAnioCoherenteYSeBorraSinDejarRastro()
+    {
+        var conexion = await api.ConsultarAsync(db => Task.FromResult(db.Database.GetConnectionString()!));
+        var nombre = $"{BasesDeDatos.PrefijoPruebas}sintetica_{Guid.NewGuid():N}";
+        var opciones = new DbContextOptionsBuilder<LetrerosHerreradbContext>()
+            .UseSqlServer(conexion.Replace(BasesDeDatos.Nombre(conexion), nombre))
+            .Options;
+
+        await using var db = new LetrerosHerreradbContext(opciones);
+        try
+        {
+            await db.Database.MigrateAsync();
+            // Datos reales que el borrado no puede tocar (fase 17, bloque H): un cliente cualquiera, uno cuyo telefono
+            // tambien empieza en 91000 (un movil real puede hacerlo) y un empleado.
+            var hoy = ApiFixture.HoyChile().ToDateTime(TimeOnly.MinValue);
+            db.Clientes.AddRange(
+                new Cliente { Nombre = "Real", Apellido = "Uno", Telefono = "987654321", FechaRegistro = hoy },
+                new Cliente { Nombre = "Real", Apellido = "Parecido", Telefono = $"{SemillaSintetica.PrefijoTelefono}0099", FechaRegistro = hoy });
+            db.Empleados.Add(new Empleado
+            {
+                Rut = $"12345678-{Rut.DigitoVerificador("12345678")}", Nombre = "Real", Apellido = "Empleado", Telefono = "987654322",
+                Email = "real@letreria.test", PasswordHash = "hash-real", Rol = Roles.Operario,
+            });
+            await db.SaveChangesAsync();
+            db.ChangeTracker.Clear();
+
+            var resumen = await SemillaSintetica.SembrarAsync(db, "hash-de-prueba");
+            Assert.NotNull(resumen);
+            Assert.Null(await SemillaSintetica.SembrarAsync(db, "hash-de-prueba"));
+            db.ChangeTracker.Clear();
+
+            Assert.True(resumen.Solicitudes >= 150, $"Solo {resumen.Solicitudes} solicitudes");
+            Assert.True(resumen.Pedidos >= 80, $"Solo {resumen.Pedidos} pedidos");
+            var pedidos = await db.Pedidos.AsNoTracking().ToListAsync();
+            Assert.Equal(["aceptado", "anulado", "en_proceso", "entregado", "terminado"], pedidos.Select(p => p.EstadoPedido).Distinct().Order());
+            Assert.Equal(["abonado", "no_pagado", "pagado_total"], pedidos.Select(p => p.EstadoPago).Distinct().Order());
+            Assert.Equal(["cotizacion", "directo"], pedidos.Select(p => p.Origen).Distinct().Order());
+            Assert.True(pedidos.Select(p => (p.FechaPedido.Year, p.FechaPedido.Month)).Distinct().Count() >= 11);
+            Assert.Contains(pedidos, p => p.EstadoPedido == "entregado" && p.EstadoPago == "no_pagado");
+            Assert.Contains(pedidos, p => p.FechaEntregaReal > p.FechaEntregaEstimada);
+            Assert.Equal(["aceptado", "cotizado", "rechazado", "solicitado"], (await db.Solicitudes.Select(s => s.Estado).Distinct().ToListAsync()).Order());
+            Assert.Equal(["aprobada", "pendiente", "rechazada"], (await db.Cotizaciones.Select(c => c.Estado).Distinct().ToListAsync()).Order());
+            // Nadie recibe avisos: ningun cliente sintetico tiene correo ni avisos encendidos.
+            Assert.False(await db.Clientes.AnyAsync(c => c.Nombre != "Real" && (c.Email != null || c.RecibeAvisosEstado)));
+
+            var borrado = await SemillaSintetica.BorrarAsync(db, new LetrerosHerreraSYNCTIMEapi.Datos.Auditoria.Auditoria(db, new LetrerosHerreraSYNCTIMEapi.Datos.Auditoria.SinActor(), TimeProvider.System));
+            Assert.Equal(resumen.Pedidos, borrado.Pedidos);
+            Assert.False(await db.Pedidos.AnyAsync());
+            Assert.False(await db.Solicitudes.AnyAsync());
+            Assert.Equal(["Parecido", "Uno"], (await db.Clientes.Select(c => c.Apellido).ToListAsync()).Order());
+            Assert.Equal(["real@letreria.test"], await db.Empleados.Select(e => e.Email).ToListAsync());
+            // El borrado en masa no pasa por el interceptor: deja una sola fila a mano en la bitacora, a nombre del sistema.
+            var registro = Assert.Single(await db.Auditoria.Where(a => a.Entidad == SemillaSintetica.EntidadAuditoria).ToListAsync());
+            Assert.Equal(AccionesAuditoria.Eliminar, registro.Accion);
+            Assert.Equal(AccionesAuditoria.RolSistema, registro.Rol);
+            Assert.Contains($"\"pedidos\":{resumen.Pedidos}", registro.Detalle);
+        }
+        finally
+        {
+            if (BasesDeDatos.EsDePruebas(db.Database.GetDbConnection().Database))
+                await db.Database.EnsureDeletedAsync();
+        }
+    }
+
+    [Fact]
     public async Task LaSemilla_CreaUnUsuarioPorRolYNoSeDuplicaAlRepetirla()
     {
         var conexion = await api.ConsultarAsync(db => Task.FromResult(db.Database.GetConnectionString()!));
