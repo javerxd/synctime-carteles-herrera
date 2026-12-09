@@ -22,6 +22,7 @@ import { diasEntre, fechaLarga, hoyChile, sumarAnios } from '../utilidades/fecha
 import { filtrosDesde, parametrosInvalidos } from '../utilidades/filtrosUrl';
 import { useConsulta } from '../utilidades/useConsulta';
 
+import { confirmarEliminar, confirmarGuardar } from '../paginas/compartidos/alertas';
 vi.mock('../api/authService', () => ({
   COOKIE_CSRF: 'synctime_csrf',
   default: { reenviarVerificacion: vi.fn(), renovar: vi.fn(), salir: vi.fn() },
@@ -32,6 +33,11 @@ vi.mock('../api/pedidos', () => ({
     eliminar: vi.fn(), calendario: vi.fn(), alertas: vi.fn(), crearDesdeCotizacion: vi.fn(), crearDirecto: vi.fn(),
   },
   empleados: { listar: vi.fn() },
+}));
+// Fase 18: las confirmaciones de SweetAlert2 se simulan; por defecto, se confirma.
+vi.mock('../paginas/compartidos/alertas', () => ({
+  confirmarEliminar: vi.fn(() => Promise.resolve(true)), pedirMotivo: vi.fn(), confirmarGuardar: vi.fn(() => Promise.resolve(true)),
+  avisoExito: vi.fn(), mostrarError: vi.fn(),
 }));
 vi.mock('../api/solicitudes', () => ({ clientes: { obtener: vi.fn() }, solicitudes: {}, misSolicitudes: {}, adjuntos: {} }));
 vi.mock('../api/cotizaciones', () => ({ cotizaciones: { obtener: vi.fn() }, misCotizaciones: {}, materiales: { listar: vi.fn() } }));
@@ -79,6 +85,8 @@ const FICHA = {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  confirmarGuardar.mockResolvedValue(true);
+  confirmarEliminar.mockResolvedValue(true);
   empleados.listar.mockResolvedValue([{ idEmpleado: 1, nombre: 'Marta', apellido: 'Fuentes', rol: 'dueño', activo: true }]);
 });
 afterEach(() => act(() => almacenSesion.cerrar()));
@@ -595,5 +603,18 @@ describe('useConsulta', () => {
     expect(result.current).toMatchObject({ datos: 'primera', cargando: false, recargando: true });
     await act(async () => soltar());
     expect(result.current).toMatchObject({ datos: 'segunda', recargando: false });
+  });
+
+  // Fase 18 (bloque C): cambiar el estado se confirma antes de llamar a la API; si se cancela, no se llama.
+  it('cancelar la confirmación del cambio de estado no llama a la API', async () => {
+    entrarComo('dueño');
+    confirmarGuardar.mockResolvedValueOnce(false);
+    pedidos.obtener.mockResolvedValue(FICHA);
+    dibujar('/panel/pedidos/1', '/panel/pedidos/:id', <FichaPedido />);
+    const boton = await screen.findByRole('button', { name: 'Pasar a «En proceso»' });
+    fireEvent.click(boton);
+    await waitFor(() => expect(confirmarGuardar).toHaveBeenCalled());
+    expect(confirmarGuardar).toHaveBeenCalledWith(expect.objectContaining({ titulo: expect.stringContaining('«En proceso»') }));
+    expect(pedidos.cambiarEstado).not.toHaveBeenCalled();
   });
 });

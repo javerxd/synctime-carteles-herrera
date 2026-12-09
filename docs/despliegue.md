@@ -399,7 +399,7 @@ Ninguna está en el repositorio. Rotar es una acción en la nube (con parada); d
 
 ### Datos sintéticos para mostrar los paneles (fase 17)
 
-`sembrar-sintetico` carga un año de datos inventados (45 clientes, unas 200 solicitudes, 140 pedidos y 160 abonos) y `borrar-sintetico` los quita. Los dos se niegan a tocar una base que no sea `_Demo` ni de pruebas si no se agrega `--confirmo-base-real`.
+`sembrar-sintetico` carga seis meses de datos inventados con el volumen de un taller chico (20 clientes y de 5 a 8 solicitudes al mes, unas 40 en total, con sus cotizaciones, pedidos y abonos; fase 18) y `borrar-sintetico` los quita. Los dos se niegan a tocar una base que no sea `_Demo` ni de pruebas si no se agrega `--confirmo-base-real`.
 
 - **Nadie recibe nada:** los clientes inventados no tienen correo, cuenta ni avisos, y el personal inventado (`@sintetico.test`) tiene una contraseña al azar que nadie conoce.
 - **El borrado solo reconoce lo que generó la semilla:** el teléfono **y** la dirección exactos de cada cliente inventado, sin correo ni cuenta, y el personal con el dominio de prueba **y** uno de sus cinco RUT. Borra también las solicitudes, cotizaciones, pedidos y abonos de esos clientes, en una sola transacción.

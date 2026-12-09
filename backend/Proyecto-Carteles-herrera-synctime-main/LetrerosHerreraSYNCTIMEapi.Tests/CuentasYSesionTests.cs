@@ -155,7 +155,7 @@ public sealed partial class CuentasYSesionTests(ApiFixture api)
         Assert.Equal(HttpStatusCode.OK, ingreso.StatusCode);
         Assert.False(string.IsNullOrEmpty(LeerCookies(ingreso).Renovacion));
 
-        await api.Cliente().PostAsJsonAsync("/api/v1/auth/login-cliente", new { correo, password = "otra-clave-larga" }).EsperarAsync(HttpStatusCode.Unauthorized);
+        await api.Cliente().PostAsJsonAsync("/api/v1/auth/login-cliente", new { correo, password = "otra-clave-larga-1" }).EsperarAsync(HttpStatusCode.Unauthorized);
     }
 
     // ── Renovacion (RNFP08) ──
@@ -291,7 +291,7 @@ public sealed partial class CuentasYSesionTests(ApiFixture api)
         Assert.Equal(respuesta.GetProperty("mensaje").GetString(), inexistente.GetProperty("mensaje").GetString());
 
         var codigo = CodigoDeSeisDigitos().Match(await UltimoCorreoAsync(correo, "recuperacion_cuenta")).Groups[1].Value;
-        const string nueva = "nueva-clave-segura";
+        const string nueva = "nueva-clave-segura-1";
         await api.Cliente().PostAsJsonAsync("/api/v1/auth/restablecer", new { tipo = "cliente", correo, codigo, password = nueva }).EsperarAsync(HttpStatusCode.NoContent);
 
         await api.Cliente().PostAsJsonAsync("/api/v1/auth/restablecer", new { tipo = "cliente", correo, codigo, password = nueva }).EsperarAsync(HttpStatusCode.BadRequest);
@@ -311,10 +311,10 @@ public sealed partial class CuentasYSesionTests(ApiFixture api)
         var equivocado = codigo == "000000" ? "111111" : "000000";
 
         for (var i = 0; i < 5; i++)
-            await api.Cliente().PostAsJsonAsync("/api/v1/auth/restablecer", new { tipo = "cliente", correo, codigo = equivocado, password = "otra-clave-segura" })
+            await api.Cliente().PostAsJsonAsync("/api/v1/auth/restablecer", new { tipo = "cliente", correo, codigo = equivocado, password = "otra-clave-segura-1" })
                 .EsperarAsync(HttpStatusCode.BadRequest);
 
-        await api.Cliente().PostAsJsonAsync("/api/v1/auth/restablecer", new { tipo = "cliente", correo, codigo, password = "otra-clave-segura" })
+        await api.Cliente().PostAsJsonAsync("/api/v1/auth/restablecer", new { tipo = "cliente", correo, codigo, password = "otra-clave-segura-1" })
             .EsperarAsync(HttpStatusCode.BadRequest);
     }
 
@@ -328,12 +328,12 @@ public sealed partial class CuentasYSesionTests(ApiFixture api)
         var codigo = CodigoDeSeisDigitos().Match(await UltimoCorreoAsync(correo, "recuperacion_cuenta")).Groups[1].Value;
 
         var equivocados = Enumerable.Range(0, 20).Select(i => ((int.Parse(codigo) + 1 + i) % 1_000_000).ToString("D6"))
-            .Select(otro => api.Cliente().PostAsJsonAsync("/api/v1/auth/restablecer", new { tipo = "cliente", correo, codigo = otro, password = "otra-clave-segura" }));
+            .Select(otro => api.Cliente().PostAsJsonAsync("/api/v1/auth/restablecer", new { tipo = "cliente", correo, codigo = otro, password = "otra-clave-segura-1" }));
         await Task.WhenAll(equivocados);
 
         var intentos = await api.ConsultarAsync(db => db.CodigosCuenta.Where(c => c.Correo == correo && c.Proposito == "recuperacion").Select(c => c.Intentos).SingleAsync());
         Assert.Equal(5, intentos);
-        await api.Cliente().PostAsJsonAsync("/api/v1/auth/restablecer", new { tipo = "cliente", correo, codigo, password = "otra-clave-segura" })
+        await api.Cliente().PostAsJsonAsync("/api/v1/auth/restablecer", new { tipo = "cliente", correo, codigo, password = "otra-clave-segura-1" })
             .EsperarAsync(HttpStatusCode.BadRequest);
     }
 
@@ -344,9 +344,9 @@ public sealed partial class CuentasYSesionTests(ApiFixture api)
         await api.Cliente().PostAsJsonAsync("/api/v1/auth/recuperar", new { tipo = "personal", correo = email }).EsperarAsync(HttpStatusCode.Accepted);
         var codigo = CodigoDeSeisDigitos().Match(await UltimoCorreoAsync(email, "recuperacion_cuenta")).Groups[1].Value;
 
-        await api.Cliente().PostAsJsonAsync("/api/v1/auth/restablecer", new { tipo = "personal", correo = email, codigo, password = "clave-del-personal" })
+        await api.Cliente().PostAsJsonAsync("/api/v1/auth/restablecer", new { tipo = "personal", correo = email, codigo, password = "clave-del-personal-1" })
             .EsperarAsync(HttpStatusCode.NoContent);
-        await api.Cliente().PostAsJsonAsync("/api/v1/auth/login", new { email, password = "clave-del-personal" }).EsperarAsync(HttpStatusCode.OK);
+        await api.Cliente().PostAsJsonAsync("/api/v1/auth/login", new { email, password = "clave-del-personal-1" }).EsperarAsync(HttpStatusCode.OK);
     }
 
     // ── Limites (RNFP07) ──
@@ -392,12 +392,12 @@ public sealed partial class CuentasYSesionTests(ApiFixture api)
     {
         var (_, correo, cookiesDeOtroEquipo, token) = await RegistrarAsync();
 
-        await api.Cliente(token).PutAsJsonAsync("/api/v1/mi-cuenta/password", new { passwordActual = "no-es", passwordNueva = "clave-nueva-larga" }).EsperarAsync(HttpStatusCode.BadRequest);
-        await api.Cliente(token).PutAsJsonAsync("/api/v1/mi-cuenta/password", new { passwordActual = ApiFixture.AdminPassword, passwordNueva = "clave-nueva-larga" }).EsperarAsync(HttpStatusCode.OK);
+        await api.Cliente(token).PutAsJsonAsync("/api/v1/mi-cuenta/password", new { passwordActual = "no-es", passwordNueva = "clave-nueva-larga-1" }).EsperarAsync(HttpStatusCode.BadRequest);
+        await api.Cliente(token).PutAsJsonAsync("/api/v1/mi-cuenta/password", new { passwordActual = ApiFixture.AdminPassword, passwordNueva = "clave-nueva-larga-1" }).EsperarAsync(HttpStatusCode.OK);
 
         using var otroEquipo = await RenovarAsync(cookiesDeOtroEquipo);
         Assert.Equal(HttpStatusCode.Unauthorized, otroEquipo.StatusCode);
-        await api.Cliente().PostAsJsonAsync("/api/v1/auth/login-cliente", new { correo, password = "clave-nueva-larga" }).EsperarAsync(HttpStatusCode.OK);
+        await api.Cliente().PostAsJsonAsync("/api/v1/auth/login-cliente", new { correo, password = "clave-nueva-larga-1" }).EsperarAsync(HttpStatusCode.OK);
     }
 
     [Fact]

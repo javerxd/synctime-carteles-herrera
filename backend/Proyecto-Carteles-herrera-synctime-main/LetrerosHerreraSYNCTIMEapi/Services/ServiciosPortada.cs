@@ -1,4 +1,5 @@
 using LetrerosHerreraSYNCTIMEapi.Infraestructura.Adjuntos;
+using LetrerosHerreraSYNCTIMEapi.Infraestructura.Imagenes;
 using LetrerosHerreraSYNCTIMEapi.Models;
 using LetrerosHerreraSYNCTIMEapi.Negocio;
 using LetrerosHerreraSYNCTIMEapi.Negocio.Consentimientos;
@@ -54,7 +55,7 @@ public sealed record TrabajoPublico(
 
 public sealed record ResultadoAutorizacionLogo(TrabajoVitrina? Trabajo, string? Error, bool VersionObsoleta = false);
 
-public sealed class ServicioVitrina(LetrerosHerreradbContext db, TimeProvider reloj)
+public sealed class ServicioVitrina(LetrerosHerreradbContext db, TimeProvider reloj, AlmacenImagenes almacenImagenes)
 {
     public const string MensajeLogo =
         "Una publicación con el logotipo de un cliente necesita su autorización registrada antes de mostrarse. Guárdala oculta y registra la autorización.";
@@ -233,6 +234,31 @@ public sealed class ServicioVitrina(LetrerosHerreradbContext db, TimeProvider re
     }
 
     public const string MensajeVersionObsoleta = "Otra persona modificó esta publicación mientras la veías. Vuelve a cargarla para ver los cambios.";
+
+    // Fase 18: borrar una publicación. Su imagen se borra con ella si ninguna otra publicación la usa y no es de ejemplo.
+    public async Task<ResultadoGestion<bool>> EliminarAsync(int id, byte[]? version, CancellationToken ct)
+    {
+        if (version is not { Length: > 0 })
+            return new ResultadoGestion<bool>.SinVersion();
+        var existente = await db.Catalogos.FirstOrDefaultAsync(c => c.IdCatalogo == id, ct);
+        if (existente is null)
+            return new ResultadoGestion<bool>.NoEncontrado();
+        if (!Versiones.Iguales(version, existente.RowVersion))
+            return new ResultadoGestion<bool>.VersionObsoleta();
+        db.Entry(existente).Property(c => c.RowVersion).OriginalValue = version;
+        db.Catalogos.Remove(existente);
+        Imagen? imagen = null;
+        if (existente.IdImagen is int idImagen && !await db.Catalogos.AnyAsync(c => c.IdImagen == idImagen && c.IdCatalogo != id, ct))
+        {
+            imagen = await db.Imagenes.FirstOrDefaultAsync(i => i.IdImagen == idImagen && !i.EsEjemplo, ct);
+            if (imagen is not null)
+                db.Imagenes.Remove(imagen);
+        }
+        var resultado = await BorradoMantenedor.GuardarAsync(db, "Esta publicación tiene registros asociados.", ct);
+        if (resultado is ResultadoGestion<bool>.Correcto && imagen is not null)
+            await almacenImagenes.BorrarAsync(imagen.Clave);
+        return resultado;
+    }
     private const string ReglaLogo = "ck_catalogo_logo";
 
     private static ResultadoGestion<TrabajoVitrina> Invalida(string mensaje) =>

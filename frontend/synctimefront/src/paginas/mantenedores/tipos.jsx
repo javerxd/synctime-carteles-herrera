@@ -42,6 +42,8 @@ export const TIPOS = {
     Campos: CamposCategoria,
     nombreDe: (r) => r?.nombre ?? '',
     ayudaDesactivar: 'Una categoría desactivada deja de ofrecerse en los formularios. Lo ya registrado no cambia.',
+    // Fase 18: lo que no tiene nada asociado se puede eliminar.
+    ayudaEliminar: 'Solo se puede eliminar si no tiene tipos de letrero. Si los tiene, desactívala.',
     columnas: [
       { clave: 'nombre', encabezado: 'Nombre', principal: true, render: (r) => enlace('categorias', r.idCategoria, r.nombre) },
       { clave: 'descripcion', encabezado: 'Descripción', render: (r) => <Tenue valor={r.descripcion} /> },
@@ -66,6 +68,7 @@ export const TIPOS = {
     Campos: CamposProducto,
     nombreDe: (r) => r?.nombre ?? '',
     ayudaDesactivar: 'Un tipo desactivado deja de ofrecerse en las solicitudes y su publicación sale de la vitrina. Lo ya registrado no cambia.',
+    ayudaEliminar: 'Solo se puede eliminar si no está en solicitudes ni en la vitrina. Sus medidas y opciones se eliminan con él.',
     columnas: [
       { clave: 'nombre', encabezado: 'Nombre', principal: true, render: (r) => enlace('tipos-de-letrero', r.idProducto, r.nombre) },
       { clave: 'categoria', encabezado: 'Categoría', render: (r) => <Tenue valor={r.categoria?.nombre ?? r.nombreCategoria ?? (typeof r.categoria === 'string' ? r.categoria : null)} /> },
@@ -90,6 +93,7 @@ export const TIPOS = {
     validar: (f, { registro }) => validarPublicacion(f, { logoAutorizado: logoVigente(f, registro) }),
     Campos: CamposVitrina,
     nombreDe: (r) => r?.titulo ?? '',
+    ayudaEliminar: 'Su imagen también se elimina si ninguna otra publicación la usa.',
     sinActivo: true,
     columnas: [
       {
@@ -126,6 +130,7 @@ export const TIPOS = {
     Campos: CamposMaterial,
     nombreDe: (r) => r?.nombre ?? '',
     ayudaDesactivar: 'Un material desactivado deja de ofrecerse al cotizar. Las cotizaciones ya emitidas no cambian.',
+    ayudaEliminar: 'Solo se puede eliminar si no está en ninguna cotización. Si lo está, desactívalo.',
     columnas: [
       { clave: 'nombre', encabezado: 'Nombre', principal: true, render: (r) => enlace('materiales', r.idMaterial, r.nombre) },
       { clave: 'unidad', encabezado: 'Unidad', render: (r) => r.unidadMedida },

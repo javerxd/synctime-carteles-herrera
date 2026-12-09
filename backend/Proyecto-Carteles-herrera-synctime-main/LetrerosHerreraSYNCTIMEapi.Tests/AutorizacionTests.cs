@@ -81,7 +81,7 @@ public sealed class AutorizacionTests(ApiFixture api)
         var rolInvalido = await api.Cliente(token).PostAsJsonAsync("/api/v1/empleados", Empleado("jefe", ApiFixture.AdminPassword)).EsperarAsync(HttpStatusCode.BadRequest);
         Assert.Contains("Rol", rolInvalido.GetProperty("error").GetString());
         var corta = await api.Cliente(token).PostAsJsonAsync("/api/v1/empleados", Empleado(Roles.Operario, "corta")).EsperarAsync(HttpStatusCode.BadRequest);
-        Assert.Equal(AuthService.MensajePasswordInvalida, corta.GetProperty("error").GetString());
+        Assert.Equal(AuthService.MensajeCorta, corta.GetProperty("error").GetString());
         var vacios = await api.Cliente(token).PostAsJsonAsync("/api/v1/empleados", new { rut = "", nombre = "", apellido = "", telefono = "", email = "", password = ApiFixture.AdminPassword, rol = Roles.Operario, passwordActual = ApiFixture.AdminPassword })
             .EsperarAsync(HttpStatusCode.BadRequest);
         // Fase 9: un error por campo vacio.
@@ -180,7 +180,7 @@ public sealed class AutorizacionTests(ApiFixture api)
         Assert.False(creado.GetProperty("registrado").GetBoolean());
 
         var corta = await api.Cliente(admin).PutAsJsonAsync($"/api/v1/clientes/{id}/credenciales", new { password = "corta", passwordActual = ApiFixture.AdminPassword }).EsperarAsync(HttpStatusCode.BadRequest);
-        Assert.Equal(AuthService.MensajePasswordInvalida, corta.GetProperty("error").GetString());
+        Assert.Equal(AuthService.MensajeCorta, corta.GetProperty("error").GetString());
 
         // Sin la contraseña de quien lo hace no se asignan credenciales.
         await api.Cliente(admin).PutAsJsonAsync($"/api/v1/clientes/{id}/credenciales", new { password = ApiFixture.AdminPassword }).EsperarAsync(HttpStatusCode.BadRequest);

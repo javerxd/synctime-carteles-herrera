@@ -307,9 +307,8 @@ public sealed class ServicioFichaClientes(LetrerosHerreradbContext db, ServicioS
     // lo hace ya confirmo su propia contraseña).
     public async Task<ResultadoGestion<bool>> AsignarCredencialesAsync(int id, string? password, string? correoEscrito, AuthService auth, CancellationToken ct)
     {
-        if (!AuthService.EsPasswordValida(password))
-            return new ResultadoGestion<bool>.Invalido(new Dictionary<string, string[]> { ["password"] = [AuthService.MensajePasswordInvalida] },
-                AuthService.MensajePasswordInvalida);
+        if (AuthService.ProblemaPassword(password) is { } problema)
+            return new ResultadoGestion<bool>.Invalido(new Dictionary<string, string[]> { ["password"] = [problema] }, problema);
         var cliente = await db.Clientes.FirstOrDefaultAsync(c => c.IdCliente == id, ct);
         if (cliente is null)
             return new ResultadoGestion<bool>.NoEncontrado();

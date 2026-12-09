@@ -4,7 +4,8 @@ import { comoPaginado, siVersion } from './solicitudes';
 // Mantenedores (fase 9): categorías, tipos de letrero (productos), vitrina (catálogo), materiales y personal.
 // Contrato: docs/plan/fase-09-especificacion.md, «Mantenedores». Listados con q, activo, orden, pagina y tamano
 // → { elementos, total, pagina, tamano, totalPaginas }. Cada ficha trae su rowVersion: editar, activar o
-// desactivar la envía como If-Match (409 version_obsoleta si otra persona la cambió). No hay borrado físico.
+// desactivar la envía como If-Match (409 version_obsoleta si otra persona la cambió). Fase 18: desactivar exige un motivo
+// (3 a 200 caracteres), y lo que no tiene nada asociado se puede borrar (409 en_uso si lo tiene).
 
 function mantenedor(ruta) {
   return {
@@ -12,7 +13,11 @@ function mantenedor(ruta) {
     obtener: (id) => api.get(`${ruta}/${id}`),
     crear: (datos) => api.post(ruta, datos),
     editar: (id, datos, rowVersion) => api.put(`${ruta}/${id}`, datos, siVersion(rowVersion)),
-    cambiarActivo: (id, activo, rowVersion) => api.patch(`${ruta}/${id}/activo`, { activo }, siVersion(rowVersion)),
+    cambiarActivo: (id, activo, rowVersion, motivo) =>
+      api.patch(`${ruta}/${id}/activo`, activo ? { activo } : { activo, motivo }, siVersion(rowVersion)),
+    async eliminar(id, rowVersion) {
+      await api.delete(`${ruta}/${id}`, siVersion(rowVersion));
+    },
   };
 }
 
@@ -42,6 +47,10 @@ export const vitrina = {
   crear: (datos) => api.post('/catalogo', datos),
   editar: (id, datos, rowVersion) => api.put(`/catalogo/${id}`, datos, siVersion(rowVersion)),
   cambiarVisible: (id, visible, rowVersion) => api.patch(`/catalogo/${id}/visible`, { visible }, siVersion(rowVersion)),
+  /** Fase 18: borra la publicación (y su imagen, si ninguna otra la usa). */
+  async eliminar(id, rowVersion) {
+    await api.delete(`/catalogo/${id}`, siVersion(rowVersion));
+  },
   /** Registra (o retira) la autorización del cliente para mostrar su logo (RNFO17). */
   autorizarLogo: (id, autorizado, rowVersion) => api.put(`/catalogo/${id}/autorizacion-logo`, { autorizado }, siVersion(rowVersion)),
   /** POST /imagenes (multipart, campo «archivo», fase 4/5) → 201 { idImagen?, clave, ancho, alto, urlGrande, urlMiniatura }. */
@@ -55,6 +64,8 @@ export const vitrina = {
 export const personal = {
   ...mantenedor('/empleados'),
   crear: (datos) => api.post('/empleados', datos),
+  // El personal no se borra nunca (queda en pedidos y en la auditoría): solo se desactiva.
+  eliminar: undefined,
 };
 
 const lista = (r) => (Array.isArray(r) ? r : r?.elementos ?? []);

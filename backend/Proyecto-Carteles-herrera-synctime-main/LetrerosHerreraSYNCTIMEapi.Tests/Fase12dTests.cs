@@ -328,7 +328,7 @@ public sealed class Fase12dTests(ApiFixture api)
         var (id, _, _) = await api.CrearEmpleadoAsync(Roles.Operario);
         var ficha = await gestion.GetAsync($"/api/v1/empleados/{id}").EsperarAsync(HttpStatusCode.OK);
 
-        var desactivado = await gestion.SendAsync(ApiFixture.ConVersion(HttpMethod.Patch, $"/api/v1/empleados/{id}/activo", Version(ficha), new { activo = false }))
+        var desactivado = await gestion.SendAsync(ApiFixture.ConVersion(HttpMethod.Patch, $"/api/v1/empleados/{id}/activo", Version(ficha), new { activo = false, motivo = "Prueba de la desactivación" }))
             .EsperarAsync(HttpStatusCode.OK);
 
         Assert.False(desactivado.GetProperty("activo").GetBoolean());
@@ -336,7 +336,7 @@ public sealed class Fase12dTests(ApiFixture api)
         var idAdmin = await api.IdAdminAsync();
         var admin = api.Cliente(await api.TokenAdminAsync());
         var yo = await admin.GetAsync($"/api/v1/empleados/{idAdmin}").EsperarAsync(HttpStatusCode.OK);
-        var propio = await admin.SendAsync(ApiFixture.ConVersion(HttpMethod.Patch, $"/api/v1/empleados/{idAdmin}/activo", Version(yo), new { activo = false }))
+        var propio = await admin.SendAsync(ApiFixture.ConVersion(HttpMethod.Patch, $"/api/v1/empleados/{idAdmin}/activo", Version(yo), new { activo = false, motivo = "Prueba de la desactivación" }))
             .EsperarAsync(HttpStatusCode.Conflict);
         Assert.Equal("propio", propio.GetProperty("codigo").GetString());
     }

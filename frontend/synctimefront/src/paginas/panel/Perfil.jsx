@@ -8,7 +8,7 @@ import { googleDisponible } from '../../google/configuracion';
 import { IngresoConGoogle } from '../cuenta/IngresoConGoogle';
 import { useConsulta } from '../../utilidades/useConsulta';
 import RegistroRostro from '../../rostro/RegistroRostro';
-import { borrarTokenEquipo, guardarTokenEquipo, leerTokenEquipo } from '../../rostro/tokenEquipo';
+import { borrarTokenEquipo, guardarTokenEquipo, leerTokenEquipo, venceTokenEquipo } from '../../rostro/tokenEquipo';
 import { GESTION } from '../../estructuras/navegacion';
 import { useSesion } from '../../sesion/sesion';
 import { SeccionAvisosTaller } from '../avisosTaller/SeccionAvisosTaller';
@@ -187,7 +187,11 @@ function SeccionRostro({ email }) {
 
   const disponible = !cargando && estado?.disponible && estado.puedeUsarRostro !== false;
   const debeRegistrar = disponible && (!estado.activo || estado.debeRegistrarseDeNuevo);
-  const equipoAutorizado = estado?.equipoVigente && Boolean(leerTokenEquipo(email));
+  // Fase 18: cada equipo tiene su propio token; el firmado trae su vencimiento. Los de antes dependen de la API.
+  const tokenLocal = leerTokenEquipo(email);
+  const venceLocal = venceTokenEquipo(tokenLocal);
+  const equipoAutorizado = venceLocal ? venceLocal > new Date() : Boolean(estado?.equipoVigente && tokenLocal);
+  const venceEquipo = venceLocal ?? estado?.equipoVence;
 
   return (
     <>
@@ -218,8 +222,8 @@ function SeccionRostro({ email }) {
               <form className={estilos.formulario} onSubmit={alAutorizarEquipo} noValidate>
                 <p>
                   {equipoAutorizado
-                    ? `Este equipo está autorizado hasta el ${fechaLegible(estado.equipoVence)}. Autorizar otro anula este.`
-                    : 'Este equipo no está autorizado: desde aquí no podrás entrar con tu rostro. Autorizarlo anula el equipo anterior.'}
+                    ? `Este equipo está autorizado hasta el ${fechaLegible(venceEquipo)}. Puedes entrar con tu rostro en todos los equipos donde hayas iniciado sesión con tu contraseña.`
+                    : 'Este equipo no está autorizado: desde aquí no podrás entrar con tu rostro. Al iniciar sesión con tu contraseña en este equipo queda autorizado; también puedes autorizarlo ahora. Los demás equipos siguen autorizados.'}
                 </p>
                 <Campo etiqueta="Contraseña actual" type="password" maxLength={100} value={password}
                   onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" disabled={enviando} />

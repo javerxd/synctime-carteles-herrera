@@ -3,6 +3,7 @@ import authService, { COOKIE_CSRF } from '../api/authService';
 import { configurarClienteApi, ErrorApi, leerCookie } from '../api/cliente';
 import { google } from '../api/google';
 import { paseGoogle } from '../google/pase';
+import { guardarTokenEquipo } from '../rostro/tokenEquipo';
 
 // Sesión del usuario: personal (empleado) o cliente (fase 6, RNFP06-08).
 // - El token de acceso (JWT de 15 minutos) vive SOLO en la memoria de este módulo: nunca en
@@ -271,7 +272,10 @@ function normalizar(texto) {
 }
 
 async function ingresarPersonal(email, password) {
-  aplicarIngreso(await authService.login(email, password));
+  const respuesta = await authService.login(email, password);
+  // Fase 18 (D1): con la contraseña, este equipo queda autorizado para el rostro (dueño y administración con rostro).
+  if (respuesta?.tokenEquipo) guardarTokenEquipo(email, respuesta.tokenEquipo);
+  aplicarIngreso(respuesta);
 }
 
 /** Ingreso con rostro y prueba de vida (fase 10). Devuelve la respuesta: trae { nombre, rol } para mostrarlos (S15). */

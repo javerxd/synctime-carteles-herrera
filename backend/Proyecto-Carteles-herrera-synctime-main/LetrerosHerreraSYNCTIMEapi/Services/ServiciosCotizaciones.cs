@@ -496,6 +496,10 @@ internal static class ErroresSql
     public static bool EsDuplicado(DbUpdateException e, params string[] indices) =>
         e.InnerException is SqlException { Number: 2601 or 2627 } sql && indices.Any(i => sql.Message.Contains(i, StringComparison.Ordinal));
 
+    // Fase 18: una clave foránea impidió borrar (el registro está en uso).
+    public static bool EsClaveForanea(DbUpdateException e) => e.InnerException is SqlException { Number: 547 } sql
+        && sql.Message.Contains("REFERENCE", StringComparison.OrdinalIgnoreCase);
+
     public static bool EsRegla(DbUpdateException e, string regla) =>
         e.InnerException is SqlException { Number: 547 } sql && sql.Message.Contains($"\"{regla}\"", StringComparison.Ordinal);
 }

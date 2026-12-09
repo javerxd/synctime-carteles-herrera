@@ -192,14 +192,60 @@ public sealed class RostroFacialService
 
     public DateTimeOffset? VencimientoEquipo(RostroEmpleado rostro) => rostro.FechaAutorizacionEquipo + vigenciaEquipo;
 
+    // ── Fase 18: un token por equipo, en todos los equipos donde la persona inició sesión con su contraseña ──
+    // Antes el rostro guardaba el hash de UN token, y autorizar un equipo anulaba el anterior. Ahora el token va firmado y no
+    // se guarda: «e2.{idEmpleado}.{idRostro}.{vence}.{firma}». Deja de valer si vence, si el rostro se registra de nuevo o se
+    // revoca (cambia o desaparece el idRostro vigente) o si el empleado se desactiva (el ingreso solo busca activos).
+    // La clave de la firma se deriva de RostroFacial:ClaveCifrado (no de Data Protection: Render Free pierde sus claves al reiniciar).
+    private const string PrefijoTokenFirmado = "e2";
+
+    public string? CrearTokenEquipoFirmado(int idEmpleado, int idRostro, DateTimeOffset ahora)
+    {
+        if (clave is null)
+            return null;
+        var vence = (ahora + vigenciaEquipo).ToUnixTimeSeconds();
+        var cuerpo = $"{PrefijoTokenFirmado}.{idEmpleado}.{idRostro}.{vence}";
+        return $"{cuerpo}.{Firma(cuerpo)}";
+    }
+
+    public DateTimeOffset VencimientoNuevoToken(DateTimeOffset ahora) => ahora + vigenciaEquipo;
+
+    private string Firma(string cuerpo)
+    {
+        var claveFirma = HMACSHA256.HashData(clave!, Encoding.UTF8.GetBytes("synctime:token-equipo-rostro:v1"));
+        return Base64Url(HMACSHA256.HashData(claveFirma, Encoding.UTF8.GetBytes(cuerpo)));
+    }
+
+    private static string Base64Url(byte[] datos) => Convert.ToBase64String(datos).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+
+    private bool TokenFirmadoValido(RostroEmpleado rostro, string token, DateTimeOffset ahora)
+    {
+        if (clave is null)
+            return false;
+        var partes = token.Split('.');
+        if (partes.Length != 5 || partes[0] != PrefijoTokenFirmado)
+            return false;
+        var cuerpo = string.Join('.', partes[..4]);
+        var esperada = Encoding.ASCII.GetBytes(Firma(cuerpo));
+        var recibida = Encoding.ASCII.GetBytes(partes[4]);
+        if (esperada.Length != recibida.Length || !CryptographicOperations.FixedTimeEquals(esperada, recibida))
+            return false;
+        return int.TryParse(partes[1], out var idEmpleado) && idEmpleado == rostro.IdEmpleado
+            && int.TryParse(partes[2], out var idRostro) && idRostro == rostro.IdRostro
+            && long.TryParse(partes[3], out var vence) && DateTimeOffset.FromUnixTimeSeconds(vence) > ahora;
+    }
+
     public bool EquipoAutorizado(RostroEmpleado rostro, string rol, string? token, DateTimeOffset ahora)
     {
         if (!RequiereEquipo(rol))
             return true;
+        if (string.IsNullOrEmpty(token) || token.Length > 100)
+            return false;
+        if (token.StartsWith(PrefijoTokenFirmado + ".", StringComparison.Ordinal))
+            return TokenFirmadoValido(rostro, token, ahora);
 
-        return !string.IsNullOrEmpty(token)
-            && token.Length <= 100
-            && rostro.TokenEquipoHash is not null
+        // Los tokens de antes de la fase 18 siguen sirviendo hasta que venzan.
+        return rostro.TokenEquipoHash is not null
             && VencimientoEquipo(rostro) > ahora
             && CryptographicOperations.FixedTimeEquals(HashToken(token), rostro.TokenEquipoHash);
     }

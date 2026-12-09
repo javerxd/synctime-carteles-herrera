@@ -129,6 +129,17 @@ describe('Acceso del personal: entrar con rostro y prueba de vida', () => {
     expect(almacenSesion.obtenerToken()).toBe('con-password');
   });
 
+  // Fase 18 (D1): entrar con la contraseña deja autorizado este equipo para el rostro, sin anular los demás.
+  it('el ingreso con contraseña guarda el token de este equipo', async () => {
+    authService.login.mockResolvedValue({ token: 'con-password', tipo: 'empleado', usuario: { nombre: 'Ana', rol: 'administrador' }, tokenEquipo: 'e2.1.2.1999999999.firma' });
+    renderLogin();
+    escribirEmail();
+    fireEvent.change(campoPassword(), { target: { value: 'una-password-1' } });
+    fireEvent.click(screen.getByRole('button', { name: /iniciar sesión/i }));
+    await avanzar(10);
+    expect(localStorage.getItem(`synctime_equipo:${EMAIL.toLowerCase()}`)).toBe('e2.1.2.1999999999.firma');
+  });
+
   it('tras 3 rechazos seguidos el foco va a la contraseña y se resalta', async () => {
     authService.loginFacial.mockRejectedValue({ estado: 401 });
     renderLogin();

@@ -28,6 +28,13 @@ public static class ReglasIngreso
 
     public static bool TipoDeCuentaValido(string? tipo) => tipo is TipoCliente or TipoPersonal;
 
+    // Fase 18 (observación 4): la respuesta sigue siendo la misma exista o no la cuenta (RNFP13: no revela quién tiene una),
+    // pero dice en qué tipo de cuenta se buscó y dónde recuperar la otra. Un correo del personal en la recuperación de
+    // clientes no recibía nada y la persona no sabía por qué.
+    public static string MensajeRecuperacion(string? tipo, int minutosVigencia) => tipo == TipoPersonal
+        ? $"Si ese correo pertenece a una cuenta del personal del taller, te enviamos un código. Revisa tu bandeja de entrada y la de correo no deseado; vence en {minutosVigencia} minutos. Si eres cliente, recupera tu contraseña desde «Ingresar» de clientes."
+        : $"Si ese correo pertenece a una cuenta de cliente, te enviamos un código. Revisa tu bandeja de entrada y la de correo no deseado; vence en {minutosVigencia} minutos. Si eres del taller, usa la recuperación del personal.";
+
     // Claves del límite por cuenta. Cuentan los fallos exista o no la cuenta, así el límite no revela quién tiene una.
     public static string ClavePersonal(string? correo) => $"empleado:{NormalizarCorreo(correo)}";
     public static string ClaveCliente(string? correo) => $"cliente:{NormalizarCorreo(correo)}";

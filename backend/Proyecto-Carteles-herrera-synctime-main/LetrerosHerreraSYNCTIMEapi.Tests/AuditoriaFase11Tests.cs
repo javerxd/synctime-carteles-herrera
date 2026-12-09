@@ -36,8 +36,11 @@ public sealed class AuditoriaFase11Tests(ApiFixture api)
         Assert.True(DateTimeOffset.UtcNow - creada.Fecha < TimeSpan.FromMinutes(5));
 
         await admin.SendAsync(ApiFixture.ConVersion(HttpMethod.Patch, $"/api/v1/categorias/{id}/activo", categoria.GetProperty("rowVersion").GetString()!,
-            new { activo = false })).EsperarAsync(HttpStatusCode.OK);
-        var modificada = Assert.Single(await api.AuditoriaAsync("categoria", id.ToString(), "modificar"));
+            new { activo = false, motivo = "Prueba de la desactivación" })).EsperarAsync(HttpStatusCode.OK);
+        // Fase 18: desactivar deja además una fila con el motivo.
+        var modificaciones = await api.AuditoriaAsync("categoria", id.ToString(), "modificar");
+        Assert.Single(modificaciones, m => m.Detalle!.Contains("\"motivo\":\"Prueba de la desactivación\""));
+        var modificada = Assert.Single(modificaciones, m => m.Detalle!.Contains("\"campos\""));
         Assert.Contains("activo", Campos(modificada));
         var valor = Detalle(modificada).GetProperty("valores").GetProperty("activo");
         Assert.True(valor.GetProperty("antes").GetBoolean());
