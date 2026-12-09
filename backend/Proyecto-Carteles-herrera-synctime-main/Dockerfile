@@ -40,9 +40,12 @@ RUN sh /usr/local/bin/construir-bundle.sh \
 # a proposito) y curl (para la comprobacion de salud). El PDF no necesita fuentes del sistema: la fuente va incrustada.
 FROM ${RUNTIME_IMAGE} AS base
 USER root
+# Fase 18 (9-12-2026): tambien se actualiza libc (libc6, libc-bin) a la version corregida de Ubuntu, sin esperar una imagen
+# base nueva de Microsoft (CVE-2026-136270, alta, con correccion publicada: el analisis de Trivy de la CI la detiene).
 # hadolint ignore=DL3008
 RUN apt-get update \
     && apt-get install -y --no-install-recommends curl tzdata \
+    && apt-get install -y --no-install-recommends --only-upgrade libc6 libc-bin \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 
