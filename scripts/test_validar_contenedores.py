@@ -81,7 +81,7 @@ class ValidadorDeContenedores(unittest.TestCase):
         self.assertDetecta("imagen-fija")
 
     def test_imagen_base_sin_etiqueta(self):
-        self.estropear(f"{API}/Dockerfile", "dotnet/aspnet:10.0.15-noble", "dotnet/aspnet")
+        self.estropear(f"{API}/Dockerfile", "dotnet/aspnet:10.0.16-noble", "dotnet/aspnet")
         self.assertDetecta("imagen-fija")
 
     def test_sin_healthcheck_en_la_api(self):
