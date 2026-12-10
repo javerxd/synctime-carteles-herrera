@@ -59,6 +59,15 @@
     }
   ],
   "paths": {
+    "/api/v1/auth/ingresar": {
+      "post": {
+        "tags": [
+          "Autenticación"
+        ],
+        "summary": "Ingreso único de clientes y personal con correo y contraseña; si el correo tiene las dos cuentas pide elegir (409 elegir_cuenta)",
+        "x-acceso": "publico"
+      }
+    },
     "/api/v1/auth/login": {
       "post": {
         "tags": [

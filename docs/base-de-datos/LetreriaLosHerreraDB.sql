@@ -2,8 +2,8 @@
 -- SyncTime - Letreros Herrera (la base conserva el nombre LetreriaLosHerreraDB)
 -- Script consolidado de la base de datos: tablas, restricciones, índices, datos iniciales,
 -- vistas, procedimiento almacenado, triggers e historial de migraciones.
--- Estado: las 20 migraciones, hasta HoraDeChileEnLaBase (20261122073024), que es la que
--- tiene la base de producción (Azure SQL, synctime-db).
+-- Estado: las 21 migraciones, hasta CotizacionInstalacionYTraslado (20261210022945, fase 18:
+-- costo_instalacion y costo_traslado en cotizaciones, que suman al total).
 -- Generado el 6-12-2026 (fase 17):
 --   * Sección 1, desde el modelo de EF Core (dotnet ef dbcontext script), que es la fuente
 --     única del esquema.
@@ -611,7 +611,9 @@ CREATE TABLE [cotizaciones] (
     [costo_materiales_total] decimal(12,2) NOT NULL DEFAULT 0.0,
     [costo_mano_obra] decimal(12,2) NOT NULL DEFAULT 0.0,
     [otros_costos] decimal(12,2) NOT NULL DEFAULT 0.0,
-    [total_cotizacion] AS CONVERT(DECIMAL(14,2), costo_materiales_total + costo_mano_obra + otros_costos) PERSISTED,
+    [costo_instalacion] decimal(12,2) NOT NULL DEFAULT 0.0,
+    [costo_traslado] decimal(12,2) NOT NULL DEFAULT 0.0,
+    [total_cotizacion] AS CONVERT(DECIMAL(14,2), costo_materiales_total + costo_mano_obra + otros_costos + costo_instalacion + costo_traslado) PERSISTED,
     [estado] nvarchar(15) NOT NULL DEFAULT N'pendiente',
     [row_version] rowversion NOT NULL,
     [fecha_respuesta] datetimeoffset(0) NULL,
@@ -621,9 +623,9 @@ CREATE TABLE [cotizaciones] (
     [eliminado_logico] bit NOT NULL DEFAULT CAST(0 AS bit),
     [fecha_eliminacion_logica] datetimeoffset(0) NULL,
     CONSTRAINT [pk_cotizaciones] PRIMARY KEY ([id_cotizacion]),
-    CONSTRAINT [ck_cotizaciones_costos] CHECK (costo_materiales_total >= 0 AND costo_mano_obra >= 0 AND otros_costos >= 0),
+    CONSTRAINT [ck_cotizaciones_costos] CHECK (costo_materiales_total >= 0 AND costo_mano_obra >= 0 AND otros_costos >= 0 AND costo_instalacion >= 0 AND costo_traslado >= 0),
     CONSTRAINT [ck_cotizaciones_estado] CHECK (estado IN (N'pendiente', N'aprobada', N'rechazada')),
-    CONSTRAINT [ck_cotizaciones_montos_enteros] CHECK (costo_mano_obra = FLOOR(costo_mano_obra) AND otros_costos = FLOOR(otros_costos)),
+    CONSTRAINT [ck_cotizaciones_montos_enteros] CHECK (costo_mano_obra = FLOOR(costo_mano_obra) AND otros_costos = FLOOR(otros_costos) AND costo_instalacion = FLOOR(costo_instalacion) AND costo_traslado = FLOOR(costo_traslado)),
     CONSTRAINT [ck_cotizaciones_respuesta] CHECK ((CASE WHEN estado = N'pendiente' THEN 1 ELSE 0 END) = (CASE WHEN fecha_respuesta IS NULL THEN 1 ELSE 0 END) AND (CASE WHEN via_respuesta IS NULL THEN 0 ELSE 1 END) = (CASE WHEN fecha_respuesta IS NULL THEN 0 ELSE 1 END)),
     CONSTRAINT [ck_cotizaciones_via] CHECK (via_respuesta IS NULL OR via_respuesta IN (N'cliente_web', N'telefono', N'whatsapp', N'presencial')),
     CONSTRAINT [fk_cotizaciones_empleado] FOREIGN KEY ([id_empleado]) REFERENCES [empleados] ([id_empleado]) ON DELETE NO ACTION,
@@ -1570,4 +1572,5 @@ INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion]) VALUES (N'
 INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion]) VALUES (N'20261121083930_IngresoConGoogle', N'10.0.11');
 INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion]) VALUES (N'20261121161200_GoogleParaPersonal', N'10.0.11');
 INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion]) VALUES (N'20261122073024_HoraDeChileEnLaBase', N'10.0.11');
+INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion]) VALUES (N'20261210022945_CotizacionInstalacionYTraslado', N'10.0.11');
 GO

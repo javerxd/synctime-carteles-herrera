@@ -4,13 +4,11 @@ import { RESPUESTAS, destinoDe, entrarComo, entrarComoCliente } from './apiSimul
 // de accesibilidad (axe a 360, 768 y 1440 px), la prueba de llamadas duplicadas y la de red lenta.
 export const PANTALLAS = [
   ['/', 'Letreros que se ven de lejos.'],
-  ['/ingresar', '¿Quién está iniciando sesión?'],
-  ['/ingresar/cliente', 'Ingresar a tu cuenta'],
+  ['/ingresar', 'Ingresar'],
   ['/consultas', 'Escríbenos'],
   ['/cuenta/registro', 'Crear cuenta'],
   ['/cuenta/recuperar', 'Recuperar tu contraseña'],
   ['/cuenta', 'Mi cuenta'],
-  ['/personal/ingresar', 'Acceso del personal'],
   ['/privacidad', 'Política de privacidad'],
   ['/terminos', 'Términos y condiciones'],
   ['/panel', 'Hola, Marta'],
@@ -65,7 +63,10 @@ export const PANTALLAS = [
 
 /** Las direcciones antiguas que solo redirigen: [desde, hasta, título de la pantalla de destino]. Las abre e2e/rutasNuevas.spec.js. */
 export const REDIRECCIONES = [
-  ['/login', '/personal/ingresar', 'Acceso del personal'],
+  // Fase 18 (I): un solo ingreso; las direcciones antiguas llevan a él.
+  ['/login', '/ingresar', 'Ingresar'],
+  ['/ingresar/cliente', '/ingresar', 'Ingresar'],
+  ['/personal/ingresar', '/ingresar', 'Ingresar'],
   ['/dashboard', '/panel', 'Hola, Marta'],
 ];
 
@@ -81,7 +82,7 @@ export const VIVEN_EN_OTRA_PRUEBA = {
  * Las rutas del conjunto esencial (etiqueta @esencial): lo que corre además en Edge, Brave y el teléfono (RNFP05). El recorrido completo corre
  * en Chrome. Portada, ingreso del cliente y del personal, registro, Mi cuenta, solicitud en línea y panel.
  */
-export const ESENCIALES = new Set(['/', '/ingresar/cliente', '/personal/ingresar', '/cuenta/registro', '/cuenta', '/cuenta/solicitud', '/panel']);
+export const ESENCIALES = new Set(['/', '/ingresar', '/cuenta/registro', '/cuenta', '/cuenta/solicitud', '/panel']);
 
 /** Quién entra a cada ruta: el personal al panel, el cliente a su cuenta y las demás son públicas. */
 export function contextoDe(ruta) {

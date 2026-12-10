@@ -74,7 +74,7 @@ function montar(elemento, entrada) {
         <Routes>
           {elemento}
           <Route path="/" element={<p>Página principal</p>} />
-          <Route path="/personal/ingresar" element={<p>Ingreso del personal</p>} />
+          <Route path="/ingresar" element={<p>Ingreso del personal</p>} />
         </Routes>
       </MemoryRouter>
     </ProveedorAvisos>,

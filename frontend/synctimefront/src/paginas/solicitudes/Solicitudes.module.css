@@ -609,6 +609,30 @@
   margin-top: 0.1em;
 }
 
+/* Fase 18 (H2): el número del paso, en un círculo con el mismo tono que el estado. */
+.numeroPaso {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  inline-size: 1.375rem;
+  block-size: 1.375rem;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  color: var(--color-texto-secundario);
+  font-size: var(--tamano-xs);
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--peso-seminegrita);
+  line-height: 1;
+}
+
+.paso_hecho .numeroPaso {
+  color: var(--tono-exito-texto);
+}
+
+.paso_ahora .numeroPaso {
+  color: var(--color-acento-hover);
+}
+
 .textoPaso {
   display: grid;
   gap: var(--espacio-0-5);

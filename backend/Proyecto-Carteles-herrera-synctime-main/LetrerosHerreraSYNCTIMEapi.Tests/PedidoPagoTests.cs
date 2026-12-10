@@ -299,7 +299,8 @@ public sealed class PedidoPagoTests(ApiFixture api)
     public async Task UnPedido_SePuedeEntregarSinEstarPagado()
     {
         var (cliente, url) = await PedidoEnApiAsync();
-        var actual = await cliente.GetAsync(url).EsperarAsync(HttpStatusCode.OK);
+        // Fase 18 (H3): la fabricacion empieza con un abono; el resto se puede pagar despues de entregar.
+        var actual = await cliente.PostAsJsonAsync($"{url}/pagos", new { monto = 10_000, medioPago = "efectivo" }).EsperarAsync(HttpStatusCode.Created);
 
         // Fase 8: el avance va paso a paso con PATCH /estado y la version vista.
         foreach (var estado in new[] { "en_proceso", "terminado", "entregado" })
@@ -307,8 +308,8 @@ public sealed class PedidoPagoTests(ApiFixture api)
                 .EsperarAsync(HttpStatusCode.OK);
 
         Assert.Equal("entregado", actual.GetProperty("estadoPedido").GetString());
-        Assert.Equal("no_pagado", actual.GetProperty("estadoPago").GetString());
-        Assert.Equal(MontoBase, actual.GetProperty("saldoPendiente").GetInt32());
+        Assert.Equal("abonado", actual.GetProperty("estadoPago").GetString());
+        Assert.Equal(MontoBase - 10_000, actual.GetProperty("saldoPendiente").GetInt32());
         Assert.False(actual.GetProperty("cicloCerrado").GetBoolean());
     }
 

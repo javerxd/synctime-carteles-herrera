@@ -124,6 +124,15 @@ public static class ReglasPedido
     // o anulado: asi nadie sin ser de gestion puede registrar un abono, anularlo y despues anular el pedido.
     public static bool AnularExigeGestion(bool tieneAbonos) => tieneAbonos;
 
+    public const string MensajeSinAbono = "Registra el abono antes de empezar la fabricación.";
+
+    /// <summary>
+    /// Fase 18 (H3, decidido el 9-12): un pedido «aceptado» no pasa a «en proceso» sin un abono vigente (los anulados no cuentan).
+    /// Vale para todos los pedidos, tambien los directos del mostrador. Volver atras y anular no lo piden.
+    /// </summary>
+    public static bool FaltaAbonoParaFabricar(string desde, string hacia, int montoAbonado) =>
+        desde == EstadosPedido.Aceptado && hacia == EstadosPedido.EnProceso && montoAbonado <= 0;
+
     // Errores por campo de los datos del pedido. Al editar, la fecha estimada que ya tenia se acepta aunque
     // ya haya pasado (el pedido puede estar atrasado).
     public static Dictionary<string, string[]> ValidarDatos(EntradaDatosPedido datos, DateOnly hoy, DateOnly? fechaEstimadaActual = null)

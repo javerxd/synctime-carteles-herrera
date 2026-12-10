@@ -140,7 +140,7 @@ function FormularioDirecto({ cliente, alCrear }) {
         <Tarjeta className={estilosSolicitud.seccion} ref={refCotizacion}>
           <EditorMateriales editor={cotizacion} materiales={catalogo.datos ?? []} cargandoMateriales={catalogo.cargando} deshabilitado={ocupado}
             nivel={2} titulo="3. Materiales y costos" />
-          <CostosCotizacion editor={cotizacion} deshabilitado={ocupado} nivel={3} />
+          <CostosCotizacion editor={cotizacion} deshabilitado={ocupado} nivel={3} conInstalacionYTraslado={false} />
         </Tarjeta>
         <Tarjeta como="section" aria-labelledby="titulo-datos-directo" className={estilosSolicitud.seccion} ref={refDatos}>
           <h2 id="titulo-datos-directo" className={estilosSolicitud.subtitulo}>4. Datos del pedido</h2>

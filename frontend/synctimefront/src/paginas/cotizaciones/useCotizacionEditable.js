@@ -4,7 +4,7 @@ import {
 } from './reglasCotizacion';
 
 const CAMPO_LINEA = /^materiales\.(\d+)\.(\w+)$/;
-const VACIO = { lineas: [], costoManoObra: '', otrosCostos: '', observaciones: '' };
+const VACIO = { lineas: [], costoManoObra: '', otrosCostos: '', costoInstalacion: '', costoTraslado: '', observaciones: '' };
 
 /**
  * Estado del editor de cotización (materiales, mano de obra, otros costos y observaciones), con el patrón
@@ -15,7 +15,8 @@ const VACIO = { lineas: [], costoManoObra: '', otrosCostos: '', observaciones: '
 export function useCotizacionEditable({ inicial = VACIO, materiales = [] } = {}) {
   const [lineas, setLineas] = useState(() => inicial.lineas ?? []);
   const [montos, setMontos] = useState(() => ({
-    costoManoObra: inicial.costoManoObra ?? '', otrosCostos: inicial.otrosCostos ?? '', observaciones: inicial.observaciones ?? '',
+    costoManoObra: inicial.costoManoObra ?? '', otrosCostos: inicial.otrosCostos ?? '',
+    costoInstalacion: inicial.costoInstalacion ?? '', costoTraslado: inicial.costoTraslado ?? '', observaciones: inicial.observaciones ?? '',
   }));
   const [tocados, setTocados] = useState({});
   const [intento, setIntento] = useState(false);

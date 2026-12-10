@@ -5,7 +5,7 @@ import { EstructuraPublica } from '../estructuras/EstructuraPublica';
 import { CartelGrande } from '../paginas/publicas/cartel/CartelLocal';
 import Consultas from '../paginas/publicas/Consultas';
 import Portada from '../paginas/publicas/Portada';
-import SelectorIngreso from '../paginas/publicas/SelectorIngreso';
+import { AlIngreso } from '../App';
 import { Vitrina } from '../paginas/publicas/vitrina/Vitrina';
 import { almacenSesion } from '../sesion/sesion';
 import { simularMovimientoReducido } from './rostroAuxiliares';
@@ -334,59 +334,27 @@ describe('vitrina: búsqueda, categorías y contador', () => {
   });
 });
 
-describe('ingreso: ¿quién está iniciando sesión?', () => {
-  function selector(entrada) {
+// Fase 18 (I): el selector «¿Quién está iniciando sesión?» se reemplazó por un solo ingreso. Las direcciones antiguas llevan a él.
+describe('ingreso: las direcciones antiguas llevan al ingreso único', () => {
+  function antigua(entrada) {
     return render(
       <MemoryRouter initialEntries={[entrada]}>
         <Routes>
-          <Route path="/ingresar" element={<SelectorIngreso />} />
-          <Route path="/ingresar/cliente" element={<Ruta nombre="Ingreso del cliente" />} />
-          <Route path="/personal/ingresar" element={<Ruta nombre="Ingreso del personal" />} />
+          <Route path="/ingresar/cliente" element={<AlIngreso />} />
+          <Route path="/personal/ingresar" element={<AlIngreso />} />
+          <Route path="/ingresar" element={<Ruta nombre="Ingreso único" />} />
         </Routes>
       </MemoryRouter>,
     );
   }
 
-  it('muestra dos tarjetas-enlace: cliente primero, personal del taller después', () => {
-    selector('/ingresar');
-    expect(screen.getByRole('heading', { level: 1, name: '¿Quién está iniciando sesión?' })).toBeInTheDocument();
-    const enlaces = screen.getAllByRole('link');
-    expect(enlaces).toHaveLength(2);
-    expect(enlaces[0]).toHaveAccessibleName(/Cliente/);
-    expect(enlaces[0]).toHaveAttribute('href', '/ingresar/cliente');
-    expect(enlaces[1]).toHaveAccessibleName(/Personal del taller/);
-    expect(enlaces[1]).toHaveAttribute('href', '/personal/ingresar');
-  });
-
-  it('conserva la dirección a la que volver al elegir cada tarjeta', async () => {
-    const desde = { pathname: '/cuenta/solicitud', search: '?producto=2' };
-    const { unmount } = render(
-      <MemoryRouter initialEntries={[{ pathname: '/ingresar', state: { desde } }]}>
-        <Routes>
-          <Route path="/ingresar" element={<SelectorIngreso />} />
-          <Route path="/ingresar/cliente" element={<Ruta nombre="Ingreso del cliente" />} />
-        </Routes>
-      </MemoryRouter>,
-    );
-    fireEvent.click(screen.getByRole('link', { name: /Cliente/ }));
-    expect(await screen.findByText(/Ingreso del cliente \/ingresar\/cliente \/cuenta\/solicitud/)).toBeInTheDocument();
+  it('/ingresar/cliente y /personal/ingresar llevan a /ingresar con la dirección a la que volver', async () => {
+    const { unmount } = antigua({ pathname: '/ingresar/cliente', state: { desde: { pathname: '/cuenta/solicitud', search: '?producto=2' } } });
+    expect(await screen.findByText(/Ingreso único \/ingresar \/cuenta\/solicitud/)).toBeInTheDocument();
     unmount();
 
-    render(
-      <MemoryRouter initialEntries={[{ pathname: '/ingresar', state: { desde: { pathname: '/panel/pedidos' } } }]}>
-        <Routes>
-          <Route path="/ingresar" element={<SelectorIngreso />} />
-          <Route path="/personal/ingresar" element={<Ruta nombre="Ingreso del personal" />} />
-        </Routes>
-      </MemoryRouter>,
-    );
-    fireEvent.click(screen.getByRole('link', { name: /Personal del taller/ }));
-    expect(await screen.findByText(/Ingreso del personal \/personal\/ingresar \/panel\/pedidos/)).toBeInTheDocument();
-  });
-
-  it('sin sesión previa los enlaces antiguos siguen mostrando el selector', () => {
-    selector('/ingresar');
-    expect(screen.getByRole('heading', { name: '¿Quién está iniciando sesión?' })).toBeInTheDocument();
+    antigua({ pathname: '/personal/ingresar', state: { desde: { pathname: '/panel/pedidos' } } });
+    expect(await screen.findByText(/Ingreso único \/ingresar \/panel\/pedidos/)).toBeInTheDocument();
   });
 });
 

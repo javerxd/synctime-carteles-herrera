@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { limpiarAlSalir } from '../../utilidades/limpiarTexto';
 
 // Primera letra en minúscula: la API nombra los campos igual que el formulario (correo, passwordActual…).
 const nombreCampo = (clave) => clave.charAt(0).toLowerCase() + clave.slice(1);
@@ -6,7 +7,8 @@ const nombreCampo = (clave) => clave.charAt(0).toLowerCase() + clave.slice(1);
 /**
  * Estado de un formulario con el patrón del de contacto: valida al salir de cada campo (y desde entonces
  * mientras se escribe), al enviar con errores lleva el foco al primero y muestra los errores de la API
- * junto a su campo. `orden` es el orden visual de los campos.
+ * junto a su campo. `orden` es el orden visual de los campos. Fase 18 (J): al salir de un campo de texto se
+ * aplica la regla común (utilidades/limpiarTexto): sin espacios en los extremos y, en los nombres, sin dobles.
  */
 export function useFormulario({ inicial, validar, orden }) {
   const [datos, setDatos] = useState(inicial);
@@ -75,7 +77,12 @@ export function useFormulario({ inicial, validar, orden }) {
     value: datos[campo],
     error: visibles[campo],
     onChange: (e) => cambiar(campo, e.target.value),
-    onBlur: () => tocar(campo),
+    onBlur: () => {
+      const actual = datos[campo];
+      const limpio = limpiarAlSalir(campo, actual);
+      if (limpio !== actual) cambiar(campo, limpio);
+      tocar(campo);
+    },
   });
 
   return { datos, errores, visibles, refFormulario, cambiar, tocar, comprobar, aplicarErroresApi, reiniciar, enfocar, propiedades };

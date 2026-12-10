@@ -254,7 +254,9 @@ Presupuesto de una solicitud (RFS05). Una solicitud puede tener varias; solo una
 | `costo_materiales_total` | decimal(12,2) | No | 0 | Suma de las líneas de materiales. La mantiene el trigger `trg_cotizacion_materiales_recalcular_total` |
 | `costo_mano_obra` | decimal(12,2) | No | 0 | Mano de obra. **Fase 8:** sin decimales (`ck_cotizaciones_montos_enteros`) |
 | `otros_costos` | decimal(12,2) | No | 0 | Otros gastos. **Fase 8:** sin decimales (`ck_cotizaciones_montos_enteros`) |
-| `total_cotizacion` | decimal(14,2) | — | Calculada: materiales + mano de obra + otros | Total |
+| `costo_instalacion` | decimal(12,2) | No | 0 | **Fase 18:** instalación cotizada, en pesos enteros; obligatoria en la API ($0 si no tiene) |
+| `costo_traslado` | decimal(12,2) | No | 0 | **Fase 18:** traslado cotizado, en pesos enteros; obligatorio en la API ($0 si no tiene) |
+| `total_cotizacion` | decimal(14,2) | — | Calculada: materiales + mano de obra + otros + instalación + traslado (fase 18) | Total |
 | `estado` | nvarchar(15) | No | `pendiente` | `pendiente`, `aprobada` o `rechazada`. La aprueba el cliente en la web o el personal cuando el cliente confirma por teléfono o WhatsApp |
 | `fecha_respuesta` | datetimeoffset(0) | Sí | | **NUEVA (fase 8).** Cuándo se respondió. Presente si y solo si el estado no es `pendiente` (`ck_cotizaciones_respuesta`) |
 | `via_respuesta` | nvarchar(15) | Sí | | **NUEVA (fase 8).** `cliente_web`, `telefono`, `whatsapp` o `presencial` (`ck_cotizaciones_via`). Presente si y solo si hay `fecha_respuesta` |

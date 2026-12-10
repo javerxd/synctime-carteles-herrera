@@ -55,8 +55,8 @@ test.describe('estados que antes no se miraban', () => {
 
     test(`ingreso con errores a ${ancho} px: los errores se anuncian junto a su campo y no hay fallas graves`, async ({ page }) => {
       await page.setViewportSize({ width: ancho, height: 900 });
-      await prepararApi(page, '/ingresar/cliente');
-      await page.goto('/ingresar/cliente');
+      await prepararApi(page, '/ingresar');
+      await page.goto('/ingresar');
       await page.getByRole('button', { name: 'Ingresar' }).click();
       const correo = page.getByRole('textbox', { name: 'Correo electrónico' });
       await expect(correo).toHaveAttribute('aria-invalid', 'true');
@@ -78,7 +78,7 @@ test.describe('estados que antes no se miraban', () => {
 });
 
 // Las pantallas donde una persona con teclado empieza a trabajar.
-const CON_TECLADO = ['/', '/ingresar/cliente', '/personal/ingresar', '/cuenta/registro', '/cuenta/solicitud', '/panel', '/panel/pedidos'];
+const CON_TECLADO = ['/', '/ingresar', '/cuenta/registro', '/cuenta/solicitud', '/panel', '/panel/pedidos'];
 
 test.describe('teclado: cada Tab cae en algo visible, con nombre, y el foco se ve', () => {
   for (const ruta of CON_TECLADO) {
@@ -118,7 +118,7 @@ test.describe('teclado: cada Tab cae en algo visible, con nombre, y el foco se v
 
 // WCAG 1.4.10: a 320 px de ancho y 256 de alto (400 % de zoom en 1280) el contenido se reordena sin desplazamiento horizontal.
 test.describe('reflujo a 320 × 256 px (zoom de 400 %)', () => {
-  for (const ruta of ['/', '/ingresar/cliente', '/cuenta/registro', '/cuenta/solicitud', '/panel', '/panel/pedidos', '/panel/indicadores']) {
+  for (const ruta of ['/', '/ingresar', '/cuenta/registro', '/cuenta/solicitud', '/panel', '/panel/pedidos', '/panel/indicadores']) {
     test(`${ruta}`, async ({ page }) => {
       await page.setViewportSize({ width: 320, height: 256 });
       await prepararApi(page, ruta);
@@ -131,7 +131,7 @@ test.describe('reflujo a 320 × 256 px (zoom de 400 %)', () => {
 });
 
 test.describe('alto contraste forzado y movimiento reducido', () => {
-  for (const ruta of ['/', '/ingresar/cliente', '/cuenta/solicitud', '/panel', '/panel/pedidos']) {
+  for (const ruta of ['/', '/ingresar', '/cuenta/solicitud', '/panel', '/panel/pedidos']) {
     test(`${ruta}: forced-colors y reduced-motion no rompen la pantalla`, async ({ page }) => {
       await page.emulateMedia({ forcedColors: 'active', reducedMotion: 'reduce' });
       await page.setViewportSize({ width: 360, height: 800 });

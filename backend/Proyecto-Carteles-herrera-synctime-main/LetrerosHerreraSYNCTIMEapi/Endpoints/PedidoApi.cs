@@ -180,7 +180,8 @@ public record PedidoDirectoRequest(
         IdCliente,
         DescripcionGeneral,
         RespuestasSolicitud.DetallesONull(Detalles),
-        new CotizacionRequest(Materiales, CostoManoObra, OtrosCostos, Observaciones).Entrada(),
+        // Fase 18 (G): en el pedido directo la instalacion va en el pedido (costoInstalacionAdicional); su cotizacion lleva 0 en las dos partidas.
+        new CotizacionRequest(Materiales, CostoManoObra, OtrosCostos, Observaciones, CostoInstalacion: 0, CostoTraslado: 0).Entrada(),
         new EntradaDatosPedido(IdEmpleadoResponsable, FechaEntregaEstimada, ModalidadEntrega, RequiereInstalacion, DireccionInstalacion,
             CostoInstalacionAdicional, NumeroFactura),
         AbonoInicial?.Entrada());

@@ -39,6 +39,14 @@ const authService = {
     }, SIN_RENOVAR);
   },
 
+  /**
+   * POST /auth/ingresar (fase 18, I): un solo ingreso para el personal y los clientes. `tipo` ('personal' o 'cliente') solo hace
+   * falta si el correo tiene las dos cuentas: sin él, la API responde 409 elegir_cuenta.
+   */
+  ingresar(correo, password, tipo) {
+    return api.post('/auth/ingresar', tipo ? { correo, password, tipo } : { correo, password }, SIN_RENOVAR);
+  },
+
   /** POST /auth/login-cliente: el cliente ingresa con su correo y su contraseña. */
   loginCliente(correo, password) {
     return api.post('/auth/login-cliente', { correo, password }, SIN_RENOVAR);

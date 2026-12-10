@@ -30,9 +30,10 @@ export function Seguimiento({ solicitud }) {
           const Icono = ICONOS_PASO[p.estado];
           return (
             <li key={p.id} className={unirClases(estilos.pasoSeguimiento, estilos[`paso_${p.estado}`])} aria-current={p.estado === 'ahora' ? 'step' : undefined}>
+              <span className={estilos.numeroPaso} aria-hidden="true">{p.numero}</span>
               <Icono size={20} strokeWidth={1.75} aria-hidden="true" className={estilos.iconoPaso} />
               <div className={estilos.textoPaso}>
-                <p className={estilos.tituloPaso}>{p.titulo}</p>
+                <p className={estilos.tituloPaso}><span className="solo-lectores">Paso {p.numero} de {pasos.length}: </span>{p.titulo}</p>
                 <p className={estilos.detallePaso}>
                   <span className={estilos.estadoPaso}>{TEXTO_PASO[p.estado]}</span>
                   {p.detalle ? ` · ${p.detalle}` : ''}

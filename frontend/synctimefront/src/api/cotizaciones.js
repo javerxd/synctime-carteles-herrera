@@ -8,11 +8,11 @@ import { comoPaginado, siVersion } from './solicitudes';
 //   cliente: { idCliente, nombre, apellido, telefono, correo },
 //   items: [{ producto, descripcion, anchoMm, altoMm, cantidad, areaM2 }],
 //   materiales: [{ idMaterial, material, unidad, medidaAplicada, cantidad, costoUnitario, subtotal }],
-//   costoMaterialesTotal, costoManoObra, otrosCostos, total, totalRedondeado, observaciones,
+//   costoMaterialesTotal, costoManoObra, otrosCostos, costoInstalacion, costoTraslado, total, totalRedondeado, observaciones,
 //   elaboradaPor: { idEmpleado, nombre }, respuesta: null | { fechaChile, via, motivo, registradaPor },
 //   idPedido, rowVersion }
 // Cuerpo de emitir y editar: { materiales: [{ idMaterial, medidaAplicada?, cantidad, costoUnitario }],
-//   costoManoObra, otrosCostos, observaciones? }.
+//   costoManoObra, otrosCostos, costoInstalacion, costoTraslado, observaciones? }.
 
 /** Del personal del taller. */
 export const cotizaciones = {

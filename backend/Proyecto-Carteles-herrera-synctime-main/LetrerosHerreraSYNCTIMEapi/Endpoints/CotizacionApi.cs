@@ -110,11 +110,11 @@ public static class RespuestasCotizacion
 public record CotizacionMaterialRequest(int IdMaterial, string? MedidaAplicada, decimal? Cantidad, decimal? CostoUnitario);
 
 public record CotizacionRequest(List<CotizacionMaterialRequest>? Materiales, decimal? CostoManoObra, decimal? OtrosCostos, string? Observaciones,
-    byte[]? RowVersion = null)
+    byte[]? RowVersion = null, decimal? CostoInstalacion = null, decimal? CostoTraslado = null)
 {
     public EntradaCotizacion Entrada() => new(
         Materiales?.Select(m => new EntradaMaterial(m.IdMaterial, m.MedidaAplicada, m.Cantidad, m.CostoUnitario)).ToList(),
-        CostoManoObra, OtrosCostos, Observaciones);
+        CostoManoObra, OtrosCostos, Observaciones, CostoInstalacion, CostoTraslado);
 }
 
 public record RespuestaCotizacionRequest(string? Decision, string? Via, string? Motivo, byte[]? RowVersion = null);

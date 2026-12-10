@@ -141,10 +141,10 @@ for (const ancho of [360, 768, 1440]) {
       await page.setViewportSize({ width: ancho, height: 900 });
     });
 
-    test('/ingresar/cliente: el botón va arriba del correo, el script de Google solo se pide al pulsar y la política lo permite', async ({ page }) => {
+    test('/ingresar (cliente): el botón va arriba del correo, el script de Google solo se pide al pulsar y la política lo permite', async ({ page }) => {
       const vigilado = await vigilar(page);
       await simular(page, { ingreso: (ruta) => ruta.fulfill({ status: 409, json: { error: 'x', codigo: 'cuenta_existente' } }) });
-      await page.goto('/ingresar/cliente');
+      await page.goto('/ingresar');
 
       const boton = page.getByRole('button', { name: 'Continuar con Google' });
       await expect(boton).toBeVisible();
@@ -168,7 +168,7 @@ for (const ancho of [360, 768, 1440]) {
     test('un correo que ya tiene cuenta (409) avisa con texto, pide un nonce nuevo y la contraseña sigue disponible', async ({ page }) => {
       const vigilado = await vigilar(page);
       const recibido = await simular(page, { ingreso: (ruta) => ruta.fulfill({ status: 409, json: { error: 'Ya existe.', codigo: 'cuenta_existente' } }) });
-      await page.goto('/ingresar/cliente');
+      await page.goto('/ingresar');
       await page.getByRole('button', { name: 'Continuar con Google' }).click();
       await page.getByRole('button', { name: 'Botón de Google simulado' }).click();
 
@@ -189,7 +189,7 @@ for (const ancho of [360, 768, 1440]) {
     test('script bloqueado: aviso claro y el ingreso con contraseña sigue disponible', async ({ page }) => {
       const vigilado = await vigilar(page);
       const recibido = await simular(page, { google: 'bloqueado' });
-      await page.goto('/ingresar/cliente');
+      await page.goto('/ingresar');
       await page.getByRole('button', { name: 'Continuar con Google' }).click();
 
       await expect(page.getByText('No pudimos cargar Google')).toBeVisible();
@@ -206,7 +206,7 @@ for (const ancho of [360, 768, 1440]) {
         ingreso: (ruta) => ruta.fulfill({ json: pendiente() }),
         completar: (ruta) => ruta.fulfill({ status: 201, json: sesionDeCliente() }),
       });
-      await page.goto('/ingresar/cliente');
+      await page.goto('/ingresar');
       await page.getByRole('button', { name: 'Continuar con Google' }).click();
       await page.getByRole('button', { name: 'Botón de Google simulado' }).click();
 
@@ -303,10 +303,10 @@ for (const ancho of [360, 768, 1440]) {
 
     // ── Fase 14C: el personal ──
 
-    test('/personal/ingresar: el botón va arriba del correo, el script solo se pide al pulsar y la política lo permite', async ({ page }) => {
+    test('/ingresar (personal): el botón va arriba del correo, el script solo se pide al pulsar y la política lo permite', async ({ page }) => {
       const vigilado = await vigilar(page);
       await simular(page, { ingreso: (ruta) => ruta.fulfill({ status: 409, json: { error: 'x', codigo: 'cuenta_personal_existente' } }) });
-      await page.goto('/personal/ingresar');
+      await page.goto('/ingresar');
 
       const boton = page.getByRole('button', { name: 'Continuar con Google' });
       await expect(boton).toBeVisible();
@@ -328,7 +328,7 @@ for (const ancho of [360, 768, 1440]) {
       const recibido = await simular(page, {
         ingreso: (ruta) => ruta.fulfill({ json: { token: tokenDePrueba(), tipo: 'empleado', usuario: EMPLEADO } }),
       });
-      await page.goto('/personal/ingresar');
+      await page.goto('/ingresar');
       await page.getByRole('button', { name: 'Continuar con Google' }).click();
       await page.getByRole('button', { name: 'Botón de Google simulado' }).click();
 
@@ -341,7 +341,7 @@ for (const ancho of [360, 768, 1440]) {
     test('un correo de empleado sin vincular: avisa que lo vincule desde Mi perfil y la contraseña sigue disponible', async ({ page }) => {
       const vigilado = await vigilar(page);
       const recibido = await simular(page, { ingreso: (ruta) => ruta.fulfill({ status: 409, json: { error: 'Este correo es de una cuenta del personal.', codigo: 'cuenta_personal_existente' } }) });
-      await page.goto('/personal/ingresar');
+      await page.goto('/ingresar');
       await page.getByRole('button', { name: 'Continuar con Google' }).click();
       await page.getByRole('button', { name: 'Botón de Google simulado' }).click();
 

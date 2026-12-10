@@ -309,7 +309,7 @@ public sealed class AvisosTallerFase11Tests(ApiFixture api)
         var admin = api.Cliente(await api.TokenAdminAsync());
         // Un aviso de estado real que fallo.
         var (idSolicitud, _, correo, token) = await api.SolicitudEnLineaAsync();
-        var pedido = await api.CrearPedidoAsync(idSolicitud: idSolicitud);
+        var pedido = await api.CrearPedidoAsync(idSolicitud: idSolicitud, abonoInicial: new { monto = 1_000, medioPago = "efectivo" });
         var idPedido = pedido.GetProperty("idPedido").GetInt32();
         await admin.SendAsync(ApiFixture.ConVersion(HttpMethod.Patch, $"/api/v1/pedidos/{idPedido}/estado", pedido.GetProperty("rowVersion").GetString()!,
             new { estado = "en_proceso" })).EsperarAsync(HttpStatusCode.OK);

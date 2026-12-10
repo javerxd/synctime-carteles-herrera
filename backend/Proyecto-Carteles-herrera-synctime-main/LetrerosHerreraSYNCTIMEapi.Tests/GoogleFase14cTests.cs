@@ -307,8 +307,10 @@ public sealed class GoogleFase14cTests(ApiFixture api)
         Assert.Contains(respuesta.Headers.GetValues("Set-Cookie"), c => c.StartsWith("synctime_renovacion="));
         Assert.Equal(0, await IdentidadesAsync(sub));
         var (idToken, nonce) = await TokenAsync(sub, empleado.Correo);
+        // Fase 18 (I): quien desvinculo su Google no vuelve a entrar con el solo; lo vincula de nuevo desde Mi perfil.
         var rechazo = await IngresarAsync(api.Cliente(), idToken, nonce).EsperarAsync(HttpStatusCode.Conflict);
         Assert.Equal("cuenta_personal_existente", Codigo(rechazo));
+        Assert.Equal(0, await IdentidadesAsync(sub));
     }
 
     [Fact]
@@ -354,24 +356,40 @@ public sealed class GoogleFase14cTests(ApiFixture api)
 
     // ── El ingreso: los caminos con personal ──
 
+    // Fase 18 (I, decidido el 9-12): un solo ingreso. El personal entra con Google si un administrador ya creo su cuenta con ese
+    // correo (verificado por Google): queda vinculado y auditado. Nunca se crea una cuenta del personal ni de cliente por este camino.
     [Fact]
-    public async Task UnCorreoDeEmpleadoSinVincular_Da409_NoCreaClienteNiEntregaPase_NiSesion()
+    public async Task UnCorreoDeEmpleadoSinVincular_EntraComoPersonal_YQuedaVinculadoYAuditado()
     {
         var empleado = await NuevoEmpleadoAsync("administrador");
         var sub = NuevoSub();
         var (idToken, nonce) = await TokenAsync(sub, empleado.Correo);
 
-        using var respuesta = await IngresarAsync(api.Cliente(), idToken, nonce);
-        var cuerpo = JsonDocument.Parse(await respuesta.Content.ReadAsStringAsync()).RootElement;
+        var sesion = await IngresarAsync(api.Cliente(), idToken, nonce).EsperarAsync(HttpStatusCode.OK);
 
-        Assert.Equal(HttpStatusCode.Conflict, respuesta.StatusCode);
-        Assert.Equal("cuenta_personal_existente", Codigo(cuerpo));
-        Assert.Contains("Mi perfil", cuerpo.GetProperty("error").GetString());
-        Assert.False(cuerpo.TryGetProperty("token", out _));
-        Assert.False(cuerpo.TryGetProperty("pase", out _));
+        Assert.Equal("empleado", sesion.GetProperty("tipo").GetString());
+        Assert.Equal(1, await IdentidadesAsync(sub));
         Assert.Equal(0, await ClientesConCorreoAsync(empleado.Correo));
-        Assert.Equal(0, await IdentidadesAsync(sub));
-        Assert.False(respuesta.Headers.Contains("Set-Cookie"));
+        var acciones = await api.ConsultarAsync(db => db.Auditoria.Where(a => a.Entidad == "empleado" && a.IdEntidad == empleado.Id.ToString())
+            .Select(a => a.Accion).ToListAsync());
+        Assert.Contains(AccionesAuditoria.VincularGoogle, acciones);
+        Assert.Contains(AccionesAuditoria.IngresoGoogle, acciones);
+        // La proxima vez entra por el vinculo.
+        var (i2, n2) = await TokenAsync(sub, empleado.Correo);
+        Assert.Equal("empleado", (await IngresarAsync(api.Cliente(), i2, n2).EsperarAsync(HttpStatusCode.OK)).GetProperty("tipo").GetString());
+    }
+
+    [Fact]
+    public async Task UnEmpleadoConOtroGoogleVinculado_NoEntraConUnGoogleDistinto()
+    {
+        var (empleado, _) = await EmpleadoConGoogleAsync();
+        var otro = NuevoSub();
+        var (idToken, nonce) = await TokenAsync(otro, empleado.Correo);
+
+        var error = await IngresarAsync(api.Cliente(), idToken, nonce).EsperarAsync(HttpStatusCode.Conflict);
+
+        Assert.Equal("google_otro_vinculado", Codigo(error));
+        Assert.Equal(0, await IdentidadesAsync(otro));
     }
 
     [Fact]
@@ -437,7 +455,7 @@ public sealed class GoogleFase14cTests(ApiFixture api)
     }
 
     [Fact]
-    public async Task DesactivarAlEmpleado_DesvinculaSuGoogle_YAlReactivarloDebeVolverAVincularlo()
+    public async Task DesactivarAlEmpleado_DesvinculaSuGoogle_YAlReactivarloSeVuelveAVincularAlEntrar()
     {
         var (empleado, sub) = await EmpleadoConGoogleAsync();
 
@@ -445,16 +463,11 @@ public sealed class GoogleFase14cTests(ApiFixture api)
         Assert.Equal(0, await IdentidadesAsync(sub));
         await CambiarActivoPorApiAsync(empleado.Id, activo: true);
 
+        // Fase 18 (I): reactivado, su Google (con el correo de la ficha) lo vuelve a vincular al entrar.
         var (idToken, nonce) = await TokenAsync(sub, empleado.Correo);
-        var rechazo = await IngresarAsync(api.Cliente(), idToken, nonce).EsperarAsync(HttpStatusCode.Conflict);
-        Assert.Equal("cuenta_personal_existente", Codigo(rechazo));
-        // Con su contraseña lo vincula de nuevo y entra.
-        var nuevoToken = await api.LoginEmpleadoAsync(empleado.Correo, ApiFixture.AdminPassword);
-        var (v, n) = await TokenAsync(sub, empleado.Correo);
-        await Vincular(Con(nuevoToken), v, n, ApiFixture.AdminPassword).EsperarAsync(HttpStatusCode.OK);
-        var (i, ni) = await TokenAsync(sub, empleado.Correo);
-        var sesion = await IngresarAsync(api.Cliente(), i, ni).EsperarAsync(HttpStatusCode.OK);
+        var sesion = await IngresarAsync(api.Cliente(), idToken, nonce).EsperarAsync(HttpStatusCode.OK);
         Assert.Equal("empleado", sesion.GetProperty("tipo").GetString());
+        Assert.Equal(1, await IdentidadesAsync(sub));
     }
 
     [Fact]

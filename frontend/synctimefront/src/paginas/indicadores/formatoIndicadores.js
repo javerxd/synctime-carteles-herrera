@@ -81,7 +81,17 @@ export const TARJETAS = {
   conversion: { nombre: 'Conversión en línea', formula: 'Concretadas sobre solicitudes en línea; varía en puntos porcentuales (S14).' },
   ticketPromedio: { nombre: 'Ticket promedio', formula: 'Ingresos divididos por los pedidos entregados en el período.' },
   entregasATiempo: { nombre: 'Entregas a tiempo', formula: 'Entregados en o antes de la fecha estimada, sobre los entregados del período.' },
+  rechazo: { nombre: 'Cotizaciones rechazadas', formula: 'Rechazadas sobre las cotizaciones respondidas en el período (las pendientes no cuentan); varía en puntos porcentuales.' },
 };
+
+/** Fase 18 (H1): «3 de 8 cotizaciones respondidas en diciembre de 2026», siempre junto al porcentaje de rechazo. */
+export function textoRespondidas(detalle, periodo) {
+  const respondidas = detalle?.respondidas ?? 0;
+  const en = periodo?.etiqueta ? ` en ${periodo.etiqueta}` : '';
+  if (!respondidas) return `Ninguna cotización respondida${en}`;
+  const rechazadas = detalle?.rechazadas ?? 0;
+  return `${formatearNumero(rechazadas)} de ${formatearNumero(respondidas)} ${respondidas === 1 ? 'cotización respondida' : 'cotizaciones respondidas'}${en}`;
+}
 
 export const NOMBRES_PASOS = {
   solicitudes: 'Solicitudes en línea',

@@ -5,6 +5,7 @@
 import { ESTADOS_COTIZACION } from '../../componentes/ui/estados';
 import { esFecha } from '../../utilidades/fechas';
 import { parametrosBase } from '../../utilidades/filtrosUrl';
+import { formatearPesos } from '../../utilidades/formato';
 
 export const LIMITES_COTIZACION = {
   lineas: 30,
@@ -69,9 +70,10 @@ const pesosOCero = (texto) => {
  * Totales en vivo: { materiales, total, totalRedondeado, conCentavos }. Las líneas o montos que aún no son
  * válidos cuentan como 0, para que el total se vea mientras se escribe.
  */
-export function calcularTotales({ lineas = [], costoManoObra = '', otrosCostos = '' }) {
+export function calcularTotales({ lineas = [], costoManoObra = '', otrosCostos = '', costoInstalacion = '', costoTraslado = '' }) {
   const materialesCentavos = lineas.reduce((suma, linea) => suma + (subtotalCentavos(linea) ?? 0), 0);
-  const totalCentavos = materialesCentavos + (pesosOCero(costoManoObra) + pesosOCero(otrosCostos)) * 100;
+  const montosCentavos = (pesosOCero(costoManoObra) + pesosOCero(otrosCostos) + pesosOCero(costoInstalacion) + pesosOCero(costoTraslado)) * 100;
+  const totalCentavos = materialesCentavos + montosCentavos;
   return {
     materiales: materialesCentavos / 100,
     total: totalCentavos / 100,
@@ -95,7 +97,10 @@ function errorMonto(texto, que, { obligatorio = false } = {}) {
  * Errores del formulario: { 'materiales.0.idMaterial': '…', costoManoObra: '…' }. El total (> $0 y hasta
  * $2.000.000.000) se informa junto a la mano de obra, que es lo que suele faltar.
  */
-export function validarCotizacion({ lineas = [], costoManoObra = '', otrosCostos = '', observaciones = '' }, { materialesActivos } = {}) {
+export function validarCotizacion(
+  { lineas = [], costoManoObra = '', otrosCostos = '', costoInstalacion = '', costoTraslado = '', observaciones = '' },
+  { materialesActivos } = {},
+) {
   const errores = {};
   lineas.forEach((linea, i) => {
     const nombre = (campo) => campoLinea(i, campo);
@@ -117,11 +122,16 @@ export function validarCotizacion({ lineas = [], costoManoObra = '', otrosCostos
   if (manoObra) errores.costoManoObra = manoObra;
   const otros = errorMonto(otrosCostos, 'los otros costos');
   if (otros) errores.otrosCostos = otros;
+  // Fase 18 (G): vacías son $0 («Sin costo»), como la mano de obra y los otros costos.
+  const instalacion = errorMonto(costoInstalacion, 'la instalación');
+  if (instalacion) errores.costoInstalacion = instalacion;
+  const traslado = errorMonto(costoTraslado, 'el traslado');
+  if (traslado) errores.costoTraslado = traslado;
   if (observaciones.length > LIMITES_COTIZACION.observaciones) errores.observaciones = 'Usa hasta 2.000 caracteres.';
 
-  const sinErroresDeMonto = !Object.keys(errores).some((c) => /costoUnitario|cantidad|costoManoObra|otrosCostos/.test(c));
+  const sinErroresDeMonto = !Object.keys(errores).some((c) => /costoUnitario|cantidad|costoManoObra|otrosCostos|costoInstalacion|costoTraslado/.test(c));
   if (sinErroresDeMonto) {
-    const { total } = calcularTotales({ lineas, costoManoObra, otrosCostos });
+    const { total } = calcularTotales({ lineas, costoManoObra, otrosCostos, costoInstalacion, costoTraslado });
     if (total <= 0) errores.costoManoObra = 'La cotización debe sumar más de $0: agrega materiales o escribe la mano de obra.';
     else if (total > LIMITES_COTIZACION.totalMaximo) errores.costoManoObra = 'El total no puede pasar de $2.000.000.000. Revisa los montos.';
   }
@@ -132,12 +142,12 @@ export function validarCotizacion({ lineas = [], costoManoObra = '', otrosCostos
 export function ordenCamposCotizacion(lineas) {
   return [
     ...lineas.flatMap((_, i) => ['idMaterial', 'medidaAplicada', 'cantidad', 'costoUnitario'].map((c) => campoLinea(i, c))),
-    'costoManoObra', 'otrosCostos', 'observaciones',
+    'costoManoObra', 'otrosCostos', 'costoInstalacion', 'costoTraslado', 'observaciones',
   ];
 }
 
 /** El cuerpo que piden POST /solicitudes/{id}/cotizaciones y PUT /cotizaciones/{id}. */
-export function cotizacionParaApi({ lineas, costoManoObra, otrosCostos, observaciones }) {
+export function cotizacionParaApi({ lineas, costoManoObra, otrosCostos, costoInstalacion = '', costoTraslado = '', observaciones }) {
   return {
     materiales: lineas.map((linea) => ({
       idMaterial: Number(linea.idMaterial),
@@ -147,6 +157,8 @@ export function cotizacionParaApi({ lineas, costoManoObra, otrosCostos, observac
     })),
     costoManoObra: pesosDesdeTexto(costoManoObra) ?? 0,
     otrosCostos: pesosDesdeTexto(otrosCostos) ?? 0,
+    costoInstalacion: pesosDesdeTexto(costoInstalacion) ?? 0,
+    costoTraslado: pesosDesdeTexto(costoTraslado) ?? 0,
     observaciones: observaciones.trim() || null,
   };
 }
@@ -169,6 +181,8 @@ export function formularioDesdeCotizacion(cotizacion) {
     })),
     costoManoObra: cotizacion?.costoManoObra ? String(Math.round(Number(cotizacion.costoManoObra))) : '',
     otrosCostos: cotizacion?.otrosCostos ? String(Math.round(Number(cotizacion.otrosCostos))) : '',
+    costoInstalacion: cotizacion?.costoInstalacion ? String(Math.round(Number(cotizacion.costoInstalacion))) : '',
+    costoTraslado: cotizacion?.costoTraslado ? String(Math.round(Number(cotizacion.costoTraslado))) : '',
     observaciones: cotizacion?.observaciones ?? '',
   };
 }
@@ -193,6 +207,9 @@ export function erroresCotizacionDesdeApi(errores) {
   }
   return resultado;
 }
+
+/** Fase 18 (G): una partida en 0 (o que no viene, en una cotización antigua) se lee «Sin costo». */
+export const montoOSinCosto = (monto) => (Number(monto) > 0 ? formatearPesos(Number(monto)) : 'Sin costo');
 
 /** El número que se muestra: el de la API («#45») o el id. */
 export const numeroCotizacion = (c) => c?.numero ?? (c?.idCotizacion ? `#${c.idCotizacion}` : '');
@@ -264,6 +281,8 @@ export function borradorParaVista({ datos, materiales = [], base = {} }) {
     costoMaterialesTotal: totales.materiales,
     costoManoObra: numeroO0(pesosDesdeTexto(datos.costoManoObra)),
     otrosCostos: numeroO0(pesosDesdeTexto(datos.otrosCostos)),
+    costoInstalacion: numeroO0(pesosDesdeTexto(datos.costoInstalacion ?? '')),
+    costoTraslado: numeroO0(pesosDesdeTexto(datos.costoTraslado ?? '')),
     total: totales.total,
     totalRedondeado: totales.totalRedondeado,
     observaciones: datos.observaciones.trim(),

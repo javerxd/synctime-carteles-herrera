@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react';
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { ProveedorAvisos } from './avisos/Avisos';
 import AvisoDespertando from './componentes/AvisoDespertando';
 import ErrorBoundary from './componentes/ErrorBoundary';
@@ -13,11 +13,9 @@ import { RequiereCliente, RequierePersonal } from './sesion/Guardas';
 
 // Cada pantalla se descarga al visitarla: la portada no carga el panel ni el reconocimiento facial.
 const Portada = lazy(() => import('./paginas/publicas/Portada'));
-const SelectorIngreso = lazy(() => import('./paginas/publicas/SelectorIngreso'));
 const Consultas = lazy(() => import('./paginas/publicas/Consultas'));
-const IngresoPersonal = lazy(() => import('./paginas/publicas/IngresoPersonal'));
+const Ingreso = lazy(() => import('./paginas/publicas/Ingreso'));
 const DocumentoLegal = lazy(() => import('./paginas/publicas/legales/DocumentoLegal'));
-const IngresoCliente = lazy(() => import('./paginas/cuenta/IngresoCliente'));
 const Registro = lazy(() => import('./paginas/cuenta/Registro'));
 const CompletarGoogle = lazy(() => import('./paginas/cuenta/CompletarGoogle'));
 const Recuperar = lazy(() => import('./paginas/cuenta/Recuperar'));
@@ -71,6 +69,12 @@ function Cargando() {
 
 const enCarga = (elemento) => <Suspense fallback={<Cargando />}>{elemento}</Suspense>;
 
+/** Las direcciones antiguas del ingreso (/ingresar/cliente, /personal/ingresar, /login) llevan al ingreso único, con lo que traían. */
+export function AlIngreso() {
+  const { state, search } = useLocation();
+  return <Navigate to={{ pathname: '/ingresar', search }} replace state={state} />;
+}
+
 export default function App() {
   return (
     <BrowserRouter>
@@ -82,15 +86,15 @@ export default function App() {
             <Route element={<EstructuraPublica />}>
               <Route index element={enCarga(<Portada />)} />
               <Route path="consultas" element={enCarga(<Consultas />)} />
-              {/* Fase 12C: /ingresar es el selector «¿Quién está iniciando sesión?»; el formulario del cliente pasa a /ingresar/cliente. */}
-              <Route path="ingresar" element={enCarga(<SelectorIngreso />)} />
-              <Route path="ingresar/cliente" element={enCarga(<IngresoCliente />)} />
+              {/* Fase 18 (I): un solo ingreso para clientes y personal. Las direcciones antiguas llevan a él con su estado. */}
+              <Route path="ingresar" element={enCarga(<Ingreso />)} />
+              <Route path="ingresar/cliente" element={<AlIngreso />} />
               <Route path="cuenta/registro" element={enCarga(<Registro />)} />
               {/* Fase 14B: «Completa tu registro» tras ingresar con Google con un correo nuevo (el pase vive en memoria). */}
               <Route path="cuenta/google/completar" element={enCarga(<CompletarGoogle />)} />
               <Route path="cuenta/recuperar" element={enCarga(<Recuperar />)} />
               <Route path="cuenta/verificar" element={enCarga(<Verificar />)} />
-              <Route path="personal/ingresar" element={enCarga(<IngresoPersonal />)} />
+              <Route path="personal/ingresar" element={<AlIngreso />} />
               <Route path="privacidad" element={enCarga(<DocumentoLegal tipo="privacidad" />)} />
               <Route path="terminos" element={enCarga(<DocumentoLegal tipo="terminos" />)} />
               {/* Enlace del correo que confirma el destino de los avisos del taller (fase 9): público, sin sesión. */}
@@ -98,7 +102,7 @@ export default function App() {
               {/* Enlace de baja de los correos opcionales (fase 11): público; no actúa al abrirse. */}
               <Route path="baja" element={enCarga(<BajaCorreos />)} />
               {/* Direcciones antiguas del panel */}
-              <Route path="login" element={<Navigate to="/personal/ingresar" replace />} />
+              <Route path="login" element={<AlIngreso />} />
               <Route path="dashboard" element={<Navigate to="/panel" replace />} />
               <Route path="*" element={<Pagina404 />} />
             </Route>

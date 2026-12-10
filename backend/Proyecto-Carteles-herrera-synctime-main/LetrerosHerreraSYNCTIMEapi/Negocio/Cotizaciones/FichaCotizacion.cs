@@ -19,6 +19,8 @@ public sealed record FichaCotizacion(
     decimal CostoMaterialesTotal,
     int CostoManoObra,
     int OtrosCostos,
+    int CostoInstalacion,
+    int CostoTraslado,
     decimal Total,
     int TotalRedondeado,
     string? Observaciones,

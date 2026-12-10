@@ -123,18 +123,31 @@ export function EditorMateriales({
   );
 }
 
-/** Mano de obra, otros costos y observaciones (estas las ve el cliente). */
-export function CostosCotizacion({ editor, deshabilitado = false, nivel = 3, titulo = 'Mano de obra y otros costos' }) {
+/**
+ * Mano de obra, otros costos, instalación y traslado, y las observaciones (estas las ve el cliente). Fase 18 (G):
+ * la instalación y el traslado son partidas propias que el cliente ve siempre; vacías van como $0 («Sin costo»).
+ * El pedido directo no las muestra: ahí la instalación es un dato del pedido.
+ */
+export function CostosCotizacion({ editor, deshabilitado = false, nivel = 3, titulo = 'Mano de obra y otros costos', conInstalacionYTraslado = true }) {
   const Titulo = `h${nivel}`;
   const { propiedadesMonto } = editor;
   return (
     <section aria-labelledby="titulo-costos" className={estilos.bloqueEditor}>
       <Titulo id="titulo-costos" className={estilos.subtituloEditor}>{titulo}</Titulo>
-      <div className={estilos.dosMontos}>
+      <div className={conInstalacionYTraslado ? estilos.cuatroMontos : estilos.dosMontos}>
         <Campo etiqueta="Mano de obra ($)" inputMode="numeric" autoComplete="off" placeholder="0" ayuda="Las horas de trabajo del taller."
           disabled={deshabilitado} {...propiedadesMonto('costoManoObra')} />
-        <Campo etiqueta="Otros costos ($)" inputMode="numeric" autoComplete="off" placeholder="0" ayuda="Traslados, diseño, permisos…"
+        <Campo etiqueta="Otros costos ($)" inputMode="numeric" autoComplete="off" placeholder="0"
+          ayuda={conInstalacionYTraslado ? 'Diseño, permisos…' : 'Traslados, diseño, permisos…'}
           disabled={deshabilitado} {...propiedadesMonto('otrosCostos')} />
+        {conInstalacionYTraslado && (
+          <>
+            <Campo etiqueta="Instalación ($)" inputMode="numeric" autoComplete="off" placeholder="0" ayuda="En blanco, el cliente ve «Sin costo»."
+              disabled={deshabilitado} {...propiedadesMonto('costoInstalacion')} />
+            <Campo etiqueta="Traslado ($)" inputMode="numeric" autoComplete="off" placeholder="0" ayuda="En blanco, el cliente ve «Sin costo»."
+              disabled={deshabilitado} {...propiedadesMonto('costoTraslado')} />
+          </>
+        )}
       </div>
       <Campo etiqueta="Observaciones para el cliente" como="textarea" rows={3} maxLength={LIMITES_COTIZACION.observaciones}
         ayuda="Opcional. Las ve el cliente en su cotización y en el correo que se la avisa: plazos, condiciones o lo que incluye." disabled={deshabilitado}

@@ -59,3 +59,21 @@
   border-radius: var(--radio-md);
   background: var(--tono-info-fondo);
 }
+
+/* Fase 18 (I): el correo tiene una cuenta del personal y una de cliente; se elige con cuál entrar. */
+.eleccion {
+  display: grid;
+  gap: var(--espacio-3);
+}
+
+.separador {
+  display: grid;
+  gap: var(--espacio-3);
+  padding-top: var(--espacio-4);
+  border-top: 1px solid var(--color-borde);
+}
+
+.separador p {
+  color: var(--color-texto-secundario);
+  font-size: var(--tamano-sm);
+}

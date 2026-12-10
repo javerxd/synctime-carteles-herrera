@@ -891,19 +891,18 @@ public sealed partial class GoogleFase14aTests(ApiFixture api)
     }
 
     [Fact]
-    public async Task ElPersonal_NoEntraPorGoogle_SiNoVinculoSuCuenta_AunqueSuCorreoSeaElDeGoogle()
+    public async Task ElPersonal_EntraPorGoogle_ConElCorreoDeSuFicha_SinCrearCuentaDeCliente()
     {
         var (_, correoDelPersonal, _) = await api.CrearEmpleadoAsync("operario");
         var (idToken, nonce) = await TokenAsync(NuevoSub(), correoDelPersonal);
 
-        // Fase 14C: el personal SI entra por Google, pero solo despues de vincularlo desde Mi perfil. Un correo de empleado sin vincular
-        // no se fusiona ni da sesion, y tampoco se ofrece crear una cuenta de cliente con el (antes se trataba como una persona nueva).
+        // Fase 18 (I): un solo ingreso. La cuenta la creo un administrador con ese correo: Google la vincula y entra como personal.
+        // Nunca se ofrece crear una cuenta de cliente con el correo de un empleado.
         using var respuesta = await IngresarAsync(api.Cliente(), idToken, nonce);
         var cuerpo = JsonDocument.Parse(await respuesta.Content.ReadAsStringAsync()).RootElement;
 
-        Assert.Equal(HttpStatusCode.Conflict, respuesta.StatusCode);
-        Assert.Equal("cuenta_personal_existente", cuerpo.GetProperty("codigo").GetString());
-        Assert.False(cuerpo.TryGetProperty("token", out _));
+        Assert.Equal(HttpStatusCode.OK, respuesta.StatusCode);
+        Assert.Equal("empleado", cuerpo.GetProperty("tipo").GetString());
         Assert.False(cuerpo.TryGetProperty("pase", out _));
     }
 

@@ -357,6 +357,8 @@ public sealed class ServicioPedidos(LetrerosHerreradbContext db, ColaEnTransacci
         var desde = pedido.EstadoPedido;
         if (TransicionesPedido.Explicar(desde, estado!) is { } explicacion)
             return new ResultadoPedido.Conflicto(CodigosConflicto.TransicionInvalida, explicacion);
+        if (ReglasPedido.FaltaAbonoParaFabricar(desde, estado!, pedido.MontoAbonado))
+            return new ResultadoPedido.Conflicto(CodigosConflicto.SinAbono, ReglasPedido.MensajeSinAbono);
 
         var errores = new Dictionary<string, string[]>();
         var anula = estado == EstadosPedido.Anulado;

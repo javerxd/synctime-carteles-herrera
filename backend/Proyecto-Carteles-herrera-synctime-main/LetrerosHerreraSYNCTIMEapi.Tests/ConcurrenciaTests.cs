@@ -138,7 +138,8 @@ public sealed class ConcurrenciaTests(ApiFixture api)
 
     private async Task<(HttpClient Cliente, string Url, JsonElement Creado)> CrearPedidoAsync()
     {
-        var creado = await api.CrearPedidoAsync();
+        // Fase 18 (H3): con un abono, para poder pasar a «en proceso».
+        var creado = await api.CrearPedidoAsync(abonoInicial: new { monto = 1_000, medioPago = "efectivo" });
         return (api.Cliente(await api.TokenAdminAsync()), $"/api/v1/pedidos/{creado.GetProperty("idPedido").GetInt32()}", creado);
     }
 

@@ -3,16 +3,16 @@ import { ArrowRight, RotateCcw } from 'lucide-react';
 import { Aviso, Boton, Esqueleto } from '../../componentes/ui';
 import { indicadores } from '../../api/indicadores';
 import { useConsulta } from '../../utilidades/useConsulta';
-import { conMayuscula, formatearValor, TARJETAS } from './formatoIndicadores';
+import { conMayuscula, formatearValor, TARJETAS, textoRespondidas } from './formatoIndicadores';
 import { Variacion } from './TarjetasResumen';
 import estilos from './Indicadores.module.css';
 
 const FILTROS = { periodo: 'mes', comparar: 'anterior', alcanceSaldo: 'vigente' };
-const CLAVES = ['ingresos', 'pedidos', 'conversion'];
+const CLAVES = ['ingresos', 'pedidos', 'conversion', 'rechazo'];
 
 /**
  * Inicio del dueño y del administrador (fase 12A): el saldo por cobrar de toda la deuda vigente y los ingresos,
- * los pedidos y la conversión del mes, con un enlace al dashboard.
+ * los pedidos y la conversión del mes, con un enlace al dashboard. Fase 18 (H1): y el % de cotizaciones rechazadas, con el «3 de 8».
  */
 export function MetricasInicio() {
   const consulta = useConsulta('inicio:indicadores', (senal) => indicadores.resumen(FILTROS, { senal }));
@@ -47,7 +47,8 @@ export function MetricasInicio() {
               <li key={clave} className={estilos.tarjeta}>
                 <span className={estilos.nombreTarjeta}>{TARJETAS[clave].nombre}</span>
                 <span className={estilos.valorTarjeta}>{formatearValor(t.valor, t.unidad)}</span>
-                <Variacion variacion={t.variacion} tipo={t.tipoVariacion} comparacion={datos.comparacion} />
+                {clave === 'rechazo' && <span className={estilos.detalleTarjeta}>{textoRespondidas(t.detalle, datos.periodo)}</span>}
+                <Variacion variacion={t.variacion} tipo={t.tipoVariacion} comparacion={datos.comparacion} subirEsBueno={clave !== 'rechazo'} />
               </li>
             );
           })}

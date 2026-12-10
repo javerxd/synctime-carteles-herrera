@@ -50,7 +50,8 @@ public sealed class ConsultasReportes(LetrerosHerreradbContext db, ConsultasIndi
             ConCosto = c != null,
             Materiales = c == null ? 0 : Math.Round(c.CostoMaterialesTotal, 0),
             ManoObra = c == null ? 0 : c.CostoManoObra,
-            Otros = c == null ? 0 : c.OtrosCostos
+            // Fase 18 (G): la instalacion y el traslado cotizados cuentan como otros costos del trabajo.
+            Otros = c == null ? 0 : c.OtrosCostos + c.CostoInstalacion + c.CostoTraslado
         };
 
     private sealed class LineaEntregada

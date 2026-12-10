@@ -37,7 +37,9 @@ public static class ViasRespuesta
 // Los montos y la cantidad son obligatorios: null (no vino en la peticion) es un error del campo, nunca un 0.
 public sealed record EntradaMaterial(int IdMaterial, string? MedidaAplicada, decimal? Cantidad, decimal? CostoUnitario);
 
-public sealed record EntradaCotizacion(IReadOnlyList<EntradaMaterial>? Materiales, decimal? CostoManoObra, decimal? OtrosCostos, string? Observaciones);
+// Fase 18 (G): la instalacion y el traslado son obligatorios como los demas montos ($0 si no hay).
+public sealed record EntradaCotizacion(IReadOnlyList<EntradaMaterial>? Materiales, decimal? CostoManoObra, decimal? OtrosCostos, string? Observaciones,
+    decimal? CostoInstalacion, decimal? CostoTraslado);
 
 public static class ValidacionCotizacion
 {
@@ -55,7 +57,7 @@ public static class ValidacionCotizacion
     public const string MensajeMaterial = "Uno de los materiales no existe o no está activo.";
 
     // Errores por campo, con las claves del formulario: materiales, materiales[0].cantidad, costoManoObra,
-    // otrosCostos, observaciones y total. Vacio si todo esta bien (los materiales se revisan contra la base).
+    // otrosCostos, costoInstalacion, costoTraslado, observaciones y total. Vacio si todo esta bien (los materiales se revisan contra la base).
     public static Dictionary<string, string[]> Validar(EntradaCotizacion entrada)
     {
         var errores = new Dictionary<string, string[]>();
@@ -76,6 +78,14 @@ public static class ValidacionCotizacion
             errores["otrosCostos"] = ["Indica los otros costos ($0 si no hay)."];
         else if (!EsPesoEnRango(entrada.OtrosCostos.Value))
             errores["otrosCostos"] = [$"Los otros costos van en pesos, sin decimales, de $0 a {FormatoChile.Pesos((long)MaxCosto)}."];
+        if (entrada.CostoInstalacion is null)
+            errores["costoInstalacion"] = ["Indica el costo de instalación ($0 si no tiene)."];
+        else if (!EsPesoEnRango(entrada.CostoInstalacion.Value))
+            errores["costoInstalacion"] = [$"La instalación va en pesos, sin decimales, de $0 a {FormatoChile.Pesos((long)MaxCosto)}."];
+        if (entrada.CostoTraslado is null)
+            errores["costoTraslado"] = ["Indica el costo de traslado ($0 si no tiene)."];
+        else if (!EsPesoEnRango(entrada.CostoTraslado.Value))
+            errores["costoTraslado"] = [$"El traslado va en pesos, sin decimales, de $0 a {FormatoChile.Pesos((long)MaxCosto)}."];
         if (entrada.Observaciones?.Trim().Length > MaxObservaciones)
             errores["observaciones"] = [$"Las observaciones admiten hasta {MaxObservaciones} caracteres."];
 
@@ -113,7 +123,8 @@ public static class ValidacionCotizacion
     public static decimal Subtotal(EntradaMaterial linea) => (linea.Cantidad ?? 0) * (linea.CostoUnitario ?? 0);
 
     public static decimal Total(EntradaCotizacion entrada) =>
-        (entrada.Materiales ?? []).Sum(Subtotal) + (entrada.CostoManoObra ?? 0) + (entrada.OtrosCostos ?? 0);
+        (entrada.Materiales ?? []).Sum(Subtotal) + (entrada.CostoManoObra ?? 0) + (entrada.OtrosCostos ?? 0)
+        + (entrada.CostoInstalacion ?? 0) + (entrada.CostoTraslado ?? 0);
 
     // El monto base del pedido es el total redondeado al peso, con la mitad hacia arriba.
     public static int Redondear(decimal total) => (int)Math.Round(total, 0, MidpointRounding.AwayFromZero);

@@ -9,6 +9,7 @@ import { adjuntos as apiAdjuntos, solicitudes } from '../../../api/solicitudes';
 import { useAvisos } from '../../../avisos/Avisos';
 import { unirClases } from '../../../componentes/ui/clases';
 import { formatearFechaHora } from '../../../utilidades/formato';
+import { avisoExito, confirmarEliminar, confirmarGuardar, mostrarError } from '../../compartidos/alertas';
 import { useConsulta } from '../../../utilidades/useConsulta';
 import { SeccionCotizacion } from '../../cotizaciones/SeccionCotizacion';
 import { Comprobante } from '../Comprobante';
@@ -143,38 +144,6 @@ function DialogoRechazo({ solicitud, abierto, alCerrar, alRechazar }) {
   );
 }
 
-/** Confirmación simple (devolver a «Solicitada» o eliminar). */
-function Confirmacion({ abierto, titulo, descripcion, accion, variante = 'secundario', icono, alCerrar, alConfirmar }) {
-  const [estado, setEstado] = useState({ enviando: false, falla: null });
-  const refCancelar = useRef(null);
-  const [abiertoAntes, setAbiertoAntes] = useState(abierto);
-  if (abierto !== abiertoAntes) {
-    setAbiertoAntes(abierto);
-    if (abierto) setEstado({ enviando: false, falla: null });
-  }
-  async function confirmar() {
-    setEstado({ enviando: true, falla: null });
-    try {
-      await alConfirmar();
-      setEstado({ enviando: false, falla: null });
-    } catch (falla) {
-      setEstado({ enviando: false, falla });
-    }
-  }
-  return (
-    <Dialogo abierto={abierto} alCerrar={() => !estado.enviando && alCerrar()} titulo={titulo} descripcion={descripcion}
-      enfoqueInicial={refCancelar} ancho="30rem"
-      pie={(
-        <>
-          <Boton ref={refCancelar} variante="secundario" onClick={alCerrar} disabled={estado.enviando}>Cancelar</Boton>
-          <Boton variante={variante} iconoInicio={icono} onClick={confirmar} cargando={estado.enviando}>{accion}</Boton>
-        </>
-      )}>
-      <AvisoFalla falla={estado.falla} alVerActual={alCerrar} />
-    </Dialogo>
-  );
-}
-
 /** Edición de los letreros y la descripción, con control de concurrencia (If-Match). */
 function EdicionSolicitud({ solicitud, productos, alCancelar, alGuardar, alRecargar }) {
   const {
@@ -292,16 +261,34 @@ export default function FichaSolicitud() {
     consulta.recargar();
   }
 
+  // Fase 18: devolver y eliminar confirman con SweetAlert2 (alertas.js), como el resto de los mantenedores y los pedidos.
   async function devolver() {
-    await conRecargaEnConflicto(() => solicitudes.cambiarEstado(id, { estado: 'solicitado' }, solicitud.rowVersion));
-    setDialogo(null);
-    anunciar({ tono: 'exito', titulo: 'La solicitud volvió a «Solicitada»' });
+    const confirmado = await confirmarGuardar({
+      titulo: `¿Volver la solicitud ${numeroSolicitud(solicitud)} a «Solicitada»?`,
+      texto: 'La cotización pendiente quedará rechazada y la solicitud se podrá cotizar de nuevo.',
+      boton: 'Sí, volver a «Solicitada»',
+    });
+    if (!confirmado) return;
+    try {
+      await conRecargaEnConflicto(() => solicitudes.cambiarEstado(id, { estado: 'solicitado' }, solicitud.rowVersion));
+    } catch (falla) {
+      await mostrarError('No pudimos devolver la solicitud', falla?.message || 'Inténtalo de nuevo.');
+      return;
+    }
+    avisoExito('La solicitud volvió a «Solicitada»');
     consulta.recargar();
   }
 
   async function eliminar() {
-    await conRecargaEnConflicto(() => solicitudes.eliminar(id, solicitud.rowVersion));
-    anunciar({ tono: 'exito', titulo: `Solicitud ${numeroSolicitud(solicitud)} eliminada` });
+    const nombre = `Solicitud ${numeroSolicitud(solicitud)}`;
+    if (!(await confirmarEliminar(nombre))) return;
+    try {
+      await conRecargaEnConflicto(() => solicitudes.eliminar(id, solicitud.rowVersion));
+    } catch (falla) {
+      await mostrarError('No pudimos eliminar la solicitud', falla?.message || 'Inténtalo de nuevo.');
+      return;
+    }
+    avisoExito(`${nombre} eliminada`);
     navegar('/panel/solicitudes', { replace: true });
   }
 
@@ -426,7 +413,7 @@ export default function FichaSolicitud() {
                 )}
                 {actualizando && <p className={estilos.nota} role="status">Actualizando la ficha…</p>}
                 {solicitud.estado === 'cotizado' && (
-                  <Boton variante="secundario" iconoInicio={RotateCcw} anchoCompleto onClick={() => setDialogo('devolver')}>Volver a «Solicitada»</Boton>
+                  <Boton variante="secundario" iconoInicio={RotateCcw} anchoCompleto onClick={devolver}>Volver a «Solicitada»</Boton>
                 )}
                 <Boton variante="secundario" iconoInicio={Ban} anchoCompleto onClick={() => setDialogo('rechazar')}>Rechazar con motivo</Boton>
               </div>
@@ -436,7 +423,7 @@ export default function FichaSolicitud() {
               </p>
             )}
             {(solicitud.estado === 'solicitado' || solicitud.estado === 'rechazado') && (
-              <Boton variante="fantasma" iconoInicio={Trash2} anchoCompleto onClick={() => setDialogo('eliminar')}>Eliminar solicitud</Boton>
+              <Boton variante="fantasma" iconoInicio={Trash2} anchoCompleto onClick={eliminar}>Eliminar solicitud</Boton>
             )}
             <dl className={estilos.datosLaterales}>
               <div className={estilos.dato}><dt>Registrada por</dt><dd>{registradaPor(solicitud)}</dd></div>
@@ -457,12 +444,6 @@ export default function FichaSolicitud() {
       </div>
 
       <DialogoRechazo solicitud={solicitud} abierto={dialogo === 'rechazar'} alCerrar={() => setDialogo(null)} alRechazar={rechazar} />
-      <Confirmacion abierto={dialogo === 'devolver'} titulo={`¿Volver la solicitud ${numeroSolicitud(solicitud)} a «Solicitada»?`}
-        descripcion="La cotización pendiente quedará rechazada y la solicitud se podrá cotizar de nuevo." accion="Volver a «Solicitada»"
-        icono={RotateCcw} alCerrar={() => setDialogo(null)} alConfirmar={devolver} />
-      <Confirmacion abierto={dialogo === 'eliminar'} titulo={`¿Eliminar la solicitud ${numeroSolicitud(solicitud)}?`}
-        descripcion="Deja de verse en la bandeja. Queda guardada en la base, pero no se puede recuperar desde el panel." accion="Eliminar solicitud"
-        variante="peligro" icono={Trash2} alCerrar={() => setDialogo(null)} alConfirmar={eliminar} />
     </div>
   );
 }

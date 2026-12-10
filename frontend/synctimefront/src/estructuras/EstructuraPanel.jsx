@@ -15,7 +15,7 @@ export function EstructuraPanel() {
   const navegar = useNavigate();
 
   function cerrarSesion() {
-    const destino = '/personal/ingresar';
+    const destino = '/ingresar';
     navegar(destino, { replace: true, state: { motivo: 'salida' } });
     // Si la API no cerró la sesión, el acceso del personal lo explica.
     salir().catch((error) => navegar(destino, { replace: true, state: { motivo: 'salida', errorSalida: error.message } }));

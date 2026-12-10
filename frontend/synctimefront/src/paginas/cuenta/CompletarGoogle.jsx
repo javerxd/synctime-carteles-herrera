@@ -22,7 +22,7 @@ const AVISO_VENCIDO = {
  * /cuenta/google/completar (RFS03, RFS12, RFU06): «Completa tu registro». Google ya verificó el correo y entregó el nombre;
  * aquí se pide lo que no entrega (apellido si falta, teléfono) y las autorizaciones, con las casillas SIN marcar y los textos
  * y versiones de siempre. La cuenta nace con Google y sin contraseña. El pase vive solo en memoria (paseGoogle): si se recarga
- * la página o vence, vuelve a /ingresar/cliente con un aviso.
+ * la página o vence, vuelve a /ingresar con un aviso.
  */
 export default function CompletarGoogle() {
   const { completarRegistroGoogle, esCliente, comprobando } = useSesion();
@@ -50,11 +50,11 @@ export default function CompletarGoogle() {
   }, [estado.error]);
 
   if (esCliente && !comprobando && !estado.enviando) return <Navigate to="/cuenta" replace />;
-  if (!deGoogle) return <Navigate to="/ingresar/cliente" replace state={AVISO_VENCIDO} />;
+  if (!deGoogle) return <Navigate to="/ingresar" replace state={AVISO_VENCIDO} />;
 
   function volverAlIngreso() {
     paseGoogle.limpiar();
-    navegar('/ingresar/cliente', { replace: true, state: AVISO_VENCIDO });
+    navegar('/ingresar', { replace: true, state: AVISO_VENCIDO });
   }
 
   async function enviar(evento) {
@@ -151,7 +151,7 @@ export default function CompletarGoogle() {
 
         <p className={estilos.nota}>
           ¿Prefieres ingresar de otra forma?{' '}
-          <Enlace como={Link} to="/ingresar/cliente" state={ubicacion.state} onClick={() => paseGoogle.limpiar()}>Volver al ingreso</Enlace>.
+          <Enlace como={Link} to="/ingresar" state={ubicacion.state} onClick={() => paseGoogle.limpiar()}>Volver al ingreso</Enlace>.
         </p>
       </Tarjeta>
     </div>

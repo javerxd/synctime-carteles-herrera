@@ -285,6 +285,19 @@ async function ingresarPersonalConRostro(email, { desafio, capturas }) {
   return respuesta;
 }
 
+/**
+ * Fase 18 (I): el ingreso único. Devuelve el tipo de la cuenta con la que entró ('empleado' o 'cliente') para elegir el destino.
+ * Un 409 elegir_cuenta (el correo tiene las dos cuentas) llega como ErrorApi y la pantalla pregunta con cuál entrar.
+ */
+async function ingresar(correo, password, tipo) {
+  const respuesta = await authService.ingresar(correo, password, tipo);
+  if (!esSesionValida(respuesta)) throw new ErrorApi({ estado: 0, codigo: 'respuesta_invalida', mensaje: 'La respuesta del servidor no es válida. Inténtalo de nuevo.' });
+  // Con la contraseña, este equipo queda autorizado para el rostro (dueño y administración con rostro).
+  if (respuesta.tokenEquipo) guardarTokenEquipo(correo, respuesta.tokenEquipo);
+  aplicarIngreso(respuesta);
+  return respuesta.tipo;
+}
+
 async function ingresarCliente(correo, password) {
   aplicarIngreso(await authService.loginCliente(correo, password));
 }
@@ -369,6 +382,7 @@ export function useSesion() {
       const lista = Array.isArray(roles) ? roles : [roles];
       return lista.some((rol) => normalizar(rol) === normalizar(usuario.rol));
     },
+    ingresar,
     ingresarPersonal,
     ingresarPersonalConRostro,
     ingresarCliente,

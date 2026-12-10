@@ -8,7 +8,7 @@ const atributo = (propiedades, nombre) => propiedades.match(new RegExp(`(?:^|\\s
 
 /**
  * Las rutas de un App.jsx de React Router escrito con <Route>: [{ ruta, tipo }].
- * `tipo` es 'pantalla' (muestra algo), 'redireccion' (su elemento es <Navigate>) o 'noEncontrada' (path="*").
+ * `tipo` es 'pantalla' (muestra algo), 'redireccion' (su elemento es <Navigate> o <AlIngreso>) o 'noEncontrada' (path="*").
  * Un contenedor (con hijos) no cuenta; una `index` es la ruta de su contenedor.
  */
 export function rutasDeApp(fuente) {
@@ -40,7 +40,7 @@ export function rutasDeApp(fuente) {
     const base = pila[pila.length - 1] ?? '';
     const propia = path === null ? base : JUNTAR(base, path === '*' ? '*' : path);
     if (path !== null || esIndice) {
-      const tipo = path === '*' ? 'noEncontrada' : /<Navigate\b/.test(propiedades) ? 'redireccion' : 'pantalla';
+      const tipo = path === '*' ? 'noEncontrada' : /<(?:Navigate|AlIngreso)\b/.test(propiedades) ? 'redireccion' : 'pantalla';
       // Una pantalla es una ruta sin hijos o una ruta de índice; un contenedor con hijos (la estructura del panel, Mantenedores) no.
       if (esIndice || autocerrada) rutas.push({ ruta: propia === '' ? '/' : propia, tipo });
     }

@@ -15,7 +15,7 @@ public class CotizacionesYPedidosTests
         new(idMaterial, medida, cantidad, costo);
 
     private static EntradaCotizacion Cotizacion(decimal manoObra = 1000, decimal otros = 0, string? observaciones = null, params EntradaMaterial[] lineas) =>
-        new(lineas, manoObra, otros, observaciones);
+        new(lineas, manoObra, otros, observaciones, 0, 0);
 
     [Fact]
     public void UnaCotizacionValida_NoTieneErrores()
@@ -130,7 +130,7 @@ public class CotizacionesYPedidosTests
         new DatosCliente(9, "Ana", "Rojas", "912345678", "ana@correo.cl"),
         [new ItemCotizacion("Letrero luminoso", "Con logo", 1000, 2000, 2, 4m)],
         [new MaterialCotizacion(1, "Madera", "m2", "2 x 1", 1.5m, 12_500, 18_750m)],
-        18_750m, 100_000, 5_000, 123_750.5m, 123_751, "Incluye instalación <b>gratis</b>",
+        18_750m, 100_000, 5_000, 15_000, 0, 123_750.5m, 123_751, "Incluye instalación <b>gratis</b>",
         new PersonaDelTaller(7, "Marta Fuentes"), null, null, false, [1, 2]);
 
     // ── Correo «Tu cotizacion #N esta lista» ──
@@ -304,8 +304,9 @@ public class CotizacionesYPedidosTests
     [Fact]
     public void LosMontosQueNoVienen_SonErroresDelCampo()
     {
-        var errores = ValidacionCotizacion.Validar(new EntradaCotizacion([new EntradaMaterial(1, null, null, null)], null, null, null));
-        Assert.Equal(["costoManoObra", "materiales[0].cantidad", "materiales[0].costoUnitario", "otrosCostos"], errores.Keys.Order());
+        var errores = ValidacionCotizacion.Validar(new EntradaCotizacion([new EntradaMaterial(1, null, null, null)], null, null, null, null, null));
+        Assert.Equal(["costoInstalacion", "costoManoObra", "costoTraslado", "materiales[0].cantidad", "materiales[0].costoUnitario", "otrosCostos"],
+            errores.Keys.Order());
 
         Assert.Equal(["costoInstalacionAdicional"],
             ReglasPedido.ValidarDatos(new EntradaDatosPedido(1, Hoy.AddDays(1), "retiro_local", false, null, null, null), Hoy).Keys);
