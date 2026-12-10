@@ -34,3 +34,10 @@ targetRules = ["generic-api-key"]
 paths = ['''CuentasYSesionTests\.cs$''']
 regexes = ['''otra-clave-segura-1''']
 condition = "AND"
+
+[[allowlists]]
+description = "Fase 18 (10-12-2026): la contraseña INVENTADA «otra-clave-inventada-9» de la prueba de que el ingreso unico responde lo mismo exista o no el correo. Solo esa cadena, en ese archivo y con esa regla."
+targetRules = ["generic-api-key"]
+paths = ['''Fase18CorreccionesTests\.cs$''']
+regexes = ['''otra-clave-inventada-9''']
+condition = "AND"
