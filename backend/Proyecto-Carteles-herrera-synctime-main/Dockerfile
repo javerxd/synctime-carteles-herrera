@@ -7,7 +7,7 @@
 # Versiones fijas, verificadas contra el registro de Microsoft el 22-11-2026 (no se usa «latest» ni una etiqueta flotante).
 # Para subir de version: cambiar ARG, volver a verificar la etiqueta y dejar la prueba de CI en verde.
 ARG SDK_IMAGE=mcr.microsoft.com/dotnet/sdk:10.0.404-noble
-ARG RUNTIME_IMAGE=mcr.microsoft.com/dotnet/aspnet:10.0.15-noble
+ARG RUNTIME_IMAGE=mcr.microsoft.com/dotnet/aspnet:10.0.16-noble
 
 # ---------------------------------------------------------------------------------------------------------------------
 # restaurar: solo el archivo de proyecto, para que las dependencias queden en una capa que no cambia con cada edicion.
