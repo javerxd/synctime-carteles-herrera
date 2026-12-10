@@ -194,7 +194,7 @@ for (const ancho of [360, 768, 1440]) {
 
       await expect(page.getByText('No pudimos cargar Google')).toBeVisible();
       await expect(page.getByRole('button', { name: 'Continuar con Google' })).toBeEnabled();
-      await expect(page.getByRole('button', { name: 'Ingresar', exact: true })).toBeEnabled();
+      await expect(page.getByRole('button', { name: 'Iniciar sesión', exact: true })).toBeEnabled();
       expect(recibido.nonces).toBe(0);
       await sinFallasGraves(page);
       await sinViolacionesDePolitica(page, { ...vigilado, consola: vigilado.consola.filter((m) => !/ERR_BLOCKED_BY_CLIENT|accounts\.google\.com/.test(m)) });

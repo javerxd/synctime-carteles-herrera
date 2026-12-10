@@ -106,7 +106,7 @@ describe('Ingreso del cliente', () => {
 
     escribir(/correo electrónico/i, 'rosa@correo.test');
     escribir(/^contraseña/i, 'clave-de-prueba');
-    fireEvent.click(screen.getByRole('button', { name: 'Ingresar' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Iniciar sesión' }));
 
     expect(await screen.findByText('Mi cuenta')).toBeInTheDocument();
     expect(authService.ingresar).toHaveBeenCalledWith('rosa@correo.test', 'clave-de-prueba', undefined);
@@ -117,7 +117,7 @@ describe('Ingreso del cliente', () => {
     dibujar('/ingresar', <Ingreso />, '/ingresar');
     escribir(/correo electrónico/i, 'rosa@correo.test');
     escribir(/^contraseña/i, 'clave-de-prueba');
-    fireEvent.click(screen.getByRole('button', { name: 'Ingresar' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Iniciar sesión' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Demasiados intentos. Espera 5 minutos.');
   });
 });
@@ -159,7 +159,7 @@ describe('Registro', () => {
     dibujar('/cuenta/registro', <Registro />, '/cuenta/registro');
     const telefono = screen.getByLabelText(/^teléfono/i);
     fireEvent.change(telefono, { target: { value: '123' } });
-    expect(screen.queryByText(/9 dígitos, por ejemplo 9 1234 5678\.$/)).toBeInTheDocument(); // solo la ayuda
+    expect(screen.queryByText(/9 dígitos, por ejemplo 912345678\.$/)).toBeInTheDocument(); // solo la ayuda
     fireEvent.blur(telefono);
     expect(telefono).toHaveAttribute('aria-invalid', 'true');
 
@@ -203,7 +203,7 @@ describe('Registro', () => {
 
     expect(await screen.findByText('Mi cuenta: bienvenida')).toBeInTheDocument();
     expect(authService.registrarCliente).toHaveBeenCalledWith({
-      nombre: 'Rosa', apellido: 'Pino', telefono: '9 1234 5678', correo: 'rosa@correo.test', rut: null, direccion: null,
+      nombre: 'Rosa', apellido: 'Pino', telefono: '912345678', correo: 'rosa@correo.test', rut: null, direccion: null,
       password: 'una-clave-larga-1', aceptaTerminosYPrivacidad: true, aceptaMarketing: false,
       versionTerminos: 't-2', versionPrivacidad: 'p-3', versionMarketing: null,
     });
@@ -342,7 +342,7 @@ describe('Verificar el correo', () => {
     dibujar('/cuenta/verificar?token=vencido', <Verificar />, '/cuenta/verificar');
     expect(await screen.findByRole('heading', { name: 'No pudimos confirmar tu correo' })).toBeInTheDocument();
     expect(screen.getByRole('alert')).toHaveTextContent('El enlace no es válido o ya venció.');
-    expect(screen.getByRole('link', { name: 'Ingresar' })).toHaveAttribute('href', '/ingresar');
+    expect(screen.getByRole('link', { name: 'Iniciar sesión' })).toHaveAttribute('href', '/ingresar');
   });
 
   it('sin token no llama a la API', () => {
@@ -439,7 +439,7 @@ describe('correcciones de la revisión', () => {
     );
     escribir(/correo electrónico/i, 'rosa@correo.test');
     escribir(/^contraseña/i, 'clave-de-prueba');
-    fireEvent.click(screen.getByRole('button', { name: 'Ingresar' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Iniciar sesión' }));
     expect(await screen.findByText('Mi cuenta')).toBeInTheDocument();
   });
 
@@ -448,7 +448,7 @@ describe('correcciones de la revisión', () => {
     dibujar('/ingresar', <Ingreso />, '/ingresar');
     escribir(/correo electrónico/i, 'rosa@correo.test');
     escribir(/^contraseña/i, 'equivocada');
-    fireEvent.click(screen.getByRole('button', { name: 'Ingresar' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Iniciar sesión' }));
     await screen.findByRole('alert');
     await waitFor(() => expect(screen.getByLabelText(/^contraseña/i)).toHaveFocus());
   });

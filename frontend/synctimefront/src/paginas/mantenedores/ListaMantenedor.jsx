@@ -1,16 +1,18 @@
-import { useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { Plus } from 'lucide-react';
+import { Pencil, Plus, Trash2 } from 'lucide-react';
 import {
   Aviso, BarraFiltros, Boton, Campo, EstadoVacio, Paginacion, TablaAdaptable,
 } from '../../componentes/ui';
 import { vitrina } from '../../api/mantenedores';
 import { useAvisos } from '../../avisos/Avisos';
+import { avisoExito, confirmarEliminar, mostrarError } from '../compartidos/alertas';
 import { useListadoEnDireccion } from '../../utilidades/useListadoEnDireccion';
 import {
   MENSAJE_LOGO, parametrosMantenedor, puedeSerVisible, TEXTOS_ACTIVO, TEXTOS_VISIBLE, textoConflicto,
 } from './reglasMantenedores';
 import { baseDe, TIPOS } from './tipos';
+import { conTexto } from './conTexto';
 import estilosPanel from '../panel/Panel.module.css';
 import estilos from './Mantenedores.module.css';
 
@@ -41,9 +43,19 @@ export function Listado({ tipo, h1 = false }) {
   const filas = datos?.elementos ?? [];
   const total = datos?.total ?? 0;
   const esVitrina = tipo.clave === 'vitrina';
-  const columnas = esVitrina
-    ? [...tipo.columnas, { clave: 'visible', encabezado: 'En la vitrina', render: (r) => <InterruptorVisible publicacion={r} alCambiar={consulta.recargar} /> }]
-    : tipo.columnas;
+  const columnas = [
+    ...tipo.columnas,
+    ...(esVitrina ? [{ clave: 'visible', encabezado: 'En la vitrina', render: (r) => <InterruptorVisible publicacion={r} alCambiar={consulta.recargar} /> }] : []),
+    // Fase 18: editar y eliminar desde la fila (el personal no se elimina: solo se desactiva en su ficha).
+    { clave: 'acciones', encabezado: 'Acciones', render: (r) => <AccionesFila tipo={tipo} registro={r} alEliminar={trasEliminar} /> },
+  ];
+
+  /** Tras borrar una fila, el foco vuelve al título (la fila ya no existe) y, si era la última de su página, se va a la anterior. */
+  function trasEliminar() {
+    if (filas.length === 1 && filtros.pagina > 1) cambiar({ pagina: filtros.pagina - 1 });
+    else consulta.recargar();
+    refTitulo.current?.focus();
+  }
 
   return (
     <section aria-labelledby="titulo-mantenedor" className={estilos.listado}>
@@ -87,6 +99,68 @@ export function Listado({ tipo, h1 = false }) {
       <Paginacion pagina={filtros.pagina} totalPaginas={consulta.cargando ? 0 : datos?.totalPaginas ?? 0} etiqueta={`Paginación de ${tipo.titulo.toLowerCase()}`}
         alCambiar={(numero) => { cambiar({ pagina: numero }); refTitulo.current?.focus(); }} />
     </section>
+  );
+}
+
+/**
+ * Fase 18: «Editar» abre la ficha y «Eliminar» borra lo que no tiene nada asociado, con la misma confirmación de
+ * SweetAlert2 que la ficha. Si la fila no trae la versión, se lee antes de borrar; 409 en_uso se explica.
+ */
+function AccionesFila({ tipo, registro, alEliminar }) {
+  const [enviando, setEnviando] = useState(false);
+  // Se marca al instante (antes de abrir la confirmación) para que dos clics seguidos no abran dos diálogos.
+  const ocupado = useRef(false);
+  const montado = useRef(true);
+  useEffect(() => () => { montado.current = false; }, []);
+  const id = registro[tipo.idCampo];
+  const nombre = tipo.nombreDe(registro);
+  const sePuedeEliminar = Boolean(tipo.api.eliminar && tipo.ayudaEliminar);
+
+  async function eliminar() {
+    if (ocupado.current) return;
+    ocupado.current = true;
+    let eliminado = false;
+    try {
+      if (!(await confirmarEliminar(nombre))) return;
+      setEnviando(true);
+      const version = registro.rowVersion ?? (await tipo.api.obtener(id))?.rowVersion;
+      await tipo.api.eliminar(id, version);
+      eliminado = true;
+    } catch (falla) {
+      if (falla?.codigo === 'en_uso') {
+        await mostrarError('No se puede eliminar', falla.message || tipo.ayudaEliminar);
+      } else if (falla?.estado === 404) {
+        await mostrarError('Ya no existe', `Otra persona ya eliminó «${nombre}». El listado se actualiza.`);
+        alEliminar();
+      } else if (falla?.codigo === 'version_obsoleta') {
+        await mostrarError('No se pudo eliminar', 'Otra persona lo modificó. El listado se actualiza; revísalo y vuelve a intentarlo.');
+        alEliminar();
+      } else {
+        await mostrarError('No pudimos eliminarlo', conTexto(falla)?.message || 'Inténtalo de nuevo.');
+      }
+    } finally {
+      ocupado.current = false;
+      if (montado.current) setEnviando(false);
+    }
+    if (eliminado) {
+      avisoExito(`«${nombre}» quedó eliminado`);
+      alEliminar();
+    }
+  }
+
+  return (
+    <div className={estilos.accionesFila}>
+      <Boton como={Link} to={`${baseDe(tipo.clave)}/${id}`} variante="secundario" tamano="compacto" iconoInicio={Pencil}
+        aria-label={`Editar «${nombre}»`}>
+        Editar
+      </Boton>
+      {sePuedeEliminar && (
+        <Boton variante="peligro" tamano="compacto" iconoInicio={Trash2} cargando={enviando} textoCargando="Eliminando…"
+          onClick={eliminar} aria-label={enviando ? `Eliminando «${nombre}»` : `Eliminar «${nombre}»`}>
+          Eliminar
+        </Boton>
+      )}
+    </div>
   );
 }
 

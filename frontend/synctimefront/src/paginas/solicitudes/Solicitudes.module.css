@@ -765,3 +765,51 @@
   color: var(--color-texto-secundario);
   font-size: var(--tamano-sm);
 }
+
+/* Fase 19: resultados de «Buscar cliente existente» en la solicitud presencial */
+.listaClientes {
+  display: grid;
+  gap: var(--espacio-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.filaCliente {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--espacio-3);
+  padding: var(--espacio-3);
+  border: 1px solid var(--color-borde);
+  border-radius: var(--radio-md);
+}
+
+/* Fase 19: botones de cada fila del listado de clientes */
+.accionesFila {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--espacio-2);
+}
+
+/* Fase 19: estado y origen juntos en la fila de «Nuevas solicitudes» */
+.insigniasTarjeta {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--espacio-1-5);
+}
+
+/* Fase 19: los datos del cliente nuevo en dos columnas anchas (una sola en angosto) */
+.camposCliente {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: var(--espacio-3) var(--espacio-4);
+  align-items: end;
+}
+
+/* Fase 19: «Ver detalles» en una sola línea */
+.sinCorte {
+  white-space: nowrap;
+}

@@ -77,6 +77,7 @@ public sealed class ServicioCotizaciones(
     // la misma solicitud a la vez quedan en fila, y la segunda ve la pendiente de la primera.
     public async Task<ResultadoCotizacion> EmitirAsync(int idSolicitud, int idEmpleado, EntradaCotizacion entrada, CancellationToken ct)
     {
+        entrada = await ConsultasDeCotizacion.ConMedidasAsync(db, entrada, ct);
         var errores = ValidacionCotizacion.Validar(entrada);
         await ConsultasDeCotizacion.ValidarMaterialesAsync(db, entrada.Materiales, errores, ct);
         if (errores.Count > 0)
@@ -152,6 +153,7 @@ public sealed class ServicioCotizaciones(
     {
         if (version is null or { Length: 0 })
             return new ResultadoCotizacion.SinVersion();
+        entrada = await ConsultasDeCotizacion.ConMedidasAsync(db, entrada, ct);
         var errores = ValidacionCotizacion.Validar(entrada);
         await ConsultasDeCotizacion.ValidarMaterialesAsync(db, entrada.Materiales, errores, ct);
         if (errores.Count > 0)
@@ -172,6 +174,7 @@ public sealed class ServicioCotizaciones(
         cotizacion.OtrosCostos = entrada.OtrosCostos!.Value;
         cotizacion.CostoInstalacion = entrada.CostoInstalacion!.Value;
         cotizacion.CostoTraslado = entrada.CostoTraslado!.Value;
+        cotizacion.Descuento = entrada.Descuento ?? 0;
         cotizacion.Observaciones = ValidacionCotizacion.Limpiar(entrada.Observaciones);
         // Toda edicion cambia la version, aunque solo cambien las lineas.
         db.Entry(cotizacion).Property(c => c.Observaciones).IsModified = true;
@@ -340,6 +343,7 @@ public sealed class ServicioCotizaciones(
                 c.OtrosCostos,
                 c.CostoInstalacion,
                 c.CostoTraslado,
+                c.Descuento,
                 c.TotalCotizacion,
                 c.RowVersion,
                 c.FechaRespuesta,
@@ -354,7 +358,7 @@ public sealed class ServicioCotizaciones(
                     .Select(d => new { Producto = d.Producto!.Nombre, d.Descripcion, d.AnchoMm, d.AltoMm, d.Cantidad })
                     .ToList(),
                 Materiales = c.Materiales.OrderBy(m => m.IdCotizacionMaterial)
-                    .Select(m => new { m.IdMaterial, Material = m.Material!.Nombre, Unidad = m.Material.UnidadMedida, m.MedidaAplicada, m.Cantidad, m.CostoUnitario, m.Subtotal })
+                    .Select(m => new { m.IdMaterial, Material = m.Material!.Nombre, Unidad = m.Material.UnidadMedida, m.MedidaAplicada, m.Cantidad, m.CostoUnitario, m.Subtotal, m.Ancho, m.Alto, m.UnidadMedidas, m.Piezas })
                     .ToList(),
                 // Una cotizacion da a lo mas un pedido, aunque despues se elimine: se informa igual, marcado.
                 Pedido = db.Pedidos.Where(p => p.IdCotizacion == c.IdCotizacion).Select(p => new { p.IdPedido, p.EliminadoLogico }).FirstOrDefault()
@@ -367,7 +371,7 @@ public sealed class ServicioCotizaciones(
         var items = fila.Items.Select(d => new ItemCotizacion(d.Producto, string.IsNullOrWhiteSpace(d.Descripcion) ? null : d.Descripcion,
             d.AnchoMm, d.AltoMm, d.Cantidad, MedidasSolicitud.AreaM2(d.AnchoMm, d.AltoMm, d.Cantidad))).ToList();
         var materiales = fila.Materiales.Select(m => new MaterialCotizacion(m.IdMaterial, m.Material, m.Unidad, m.MedidaAplicada, m.Cantidad,
-            (int)m.CostoUnitario, m.Subtotal)).ToList();
+            (int)m.CostoUnitario, m.Subtotal, CalculoMedidas.TipoDe(m.Unidad), m.Ancho, m.Alto, m.UnidadMedidas, m.Piezas)).ToList();
         var respuesta = fila.FechaRespuesta is { } fecha
             ? new RespuestaCotizacion(HoraChile.Convertir(fecha), fila.ViaRespuesta!, fila.MotivoRechazo,
                 fila.RegistradaPor is null ? null : new PersonaDelTaller(null, fila.RegistradaPor))
@@ -377,7 +381,7 @@ public sealed class ServicioCotizaciones(
             MedidasSolicitud.Numero(fila.IdSolicitud), fila.FechaCotizacion, fila.Estado, fila.Cliente, items, materiales,
             fila.CostoMaterialesTotal, (int)fila.CostoManoObra, (int)fila.OtrosCostos, (int)fila.CostoInstalacion, (int)fila.CostoTraslado, fila.TotalCotizacion,
             ValidacionCotizacion.Redondear(fila.TotalCotizacion), fila.Observaciones, new PersonaDelTaller(fila.IdEmpleado, fila.ElaboradaPor),
-            respuesta, fila.Pedido?.IdPedido, fila.Pedido?.EliminadoLogico == true, fila.RowVersion);
+            respuesta, fila.Pedido?.IdPedido, fila.Pedido?.EliminadoLogico == true, fila.RowVersion, (int)fila.Descuento);
     }
 
     // Listado del personal: filtros por estado, fecha (de Chile, incluidas) y cliente; busqueda por numero
@@ -468,6 +472,7 @@ internal static class ConsultasDeCotizacion
         OtrosCostos = entrada.OtrosCostos!.Value,
         CostoInstalacion = entrada.CostoInstalacion!.Value,
         CostoTraslado = entrada.CostoTraslado!.Value,
+        Descuento = entrada.Descuento ?? 0,
         Estado = EstadosCotizacion.Pendiente,
         Materiales = Lineas(entrada.Materiales)
     };
@@ -479,8 +484,29 @@ internal static class ConsultasDeCotizacion
             IdMaterial = l.IdMaterial,
             MedidaAplicada = ValidacionCotizacion.Limpiar(l.MedidaAplicada),
             Cantidad = l.Cantidad!.Value,
-            CostoUnitario = l.CostoUnitario!.Value
+            CostoUnitario = l.CostoUnitario!.Value,
+            Ancho = l.PorMedidas && l.Tipo is CalculoMedidas.Area or CalculoMedidas.Lineal ? l.Ancho : null,
+            Alto = l.PorMedidas && l.Tipo == CalculoMedidas.Area ? l.Alto : null,
+            UnidadMedidas = l.PorMedidas && l.Tipo is CalculoMedidas.Area or CalculoMedidas.Lineal ? l.UnidadMedidas : null,
+            Piezas = l.PorMedidas ? l.Piezas : null,
         }).ToList();
+
+    // Fase 19 (E): pone a cada linea por medidas el tipo de calculo de su material y calcula su cantidad y su medida aplicada.
+    // Va antes de Validar: un material que no existe queda sin tipo y lo explica ValidarMaterialesAsync.
+    public static async Task<EntradaCotizacion> ConMedidasAsync(LetrerosHerreradbContext db, EntradaCotizacion entrada, CancellationToken ct)
+    {
+        var lineas = entrada.Materiales;
+        if (lineas is null || !lineas.Any(l => l.PorMedidas) || lineas.Count > ValidacionCotizacion.MaxLineas)
+            return entrada;
+        var ids = lineas.Select(l => l.IdMaterial).Distinct().ToList();
+        var unidades = await db.Materiales.AsNoTracking().Where(m => ids.Contains(m.IdMaterial))
+            .ToDictionaryAsync(m => m.IdMaterial, m => m.UnidadMedida, ct);
+        return entrada with
+        {
+            Materiales = lineas.Select(l => !l.PorMedidas ? l
+                : CalculoMedidas.Resolver(l with { Tipo = CalculoMedidas.TipoDe(unidades.GetValueOrDefault(l.IdMaterial)) })).ToList(),
+        };
+    }
 }
 
 // La hora de Chile del servidor (HoraChile), para lo que se guarda o se decide con ella.

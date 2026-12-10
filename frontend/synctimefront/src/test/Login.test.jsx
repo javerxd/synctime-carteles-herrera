@@ -34,7 +34,7 @@ function renderLogin(entrada = '/ingresar') {
 function escribir(correo, password) {
   fireEvent.change(screen.getByLabelText(/correo electrónico/i), { target: { value: correo } });
   fireEvent.change(screen.getByLabelText(/^contraseña/i), { target: { value: password } });
-  fireEvent.click(screen.getByRole('button', { name: /^ingresar$/i }));
+  fireEvent.click(screen.getByRole('button', { name: /^iniciar sesión$/i }));
 }
 
 describe('Ingreso único para clientes y personal (fase 18, I)', () => {
@@ -47,19 +47,18 @@ describe('Ingreso único para clientes y personal (fase 18, I)', () => {
   it('muestra un solo formulario con correo, contraseña, rostro y la creación de cuenta de cliente', () => {
     renderLogin();
 
-    expect(screen.getByRole('heading', { level: 1, name: 'Ingresar' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Iniciar sesión' })).toBeInTheDocument();
     expect(screen.getByLabelText(/correo electrónico/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/^contraseña/i)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /^ingresar$/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^iniciar sesión$/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /entrar con rostro/i })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /crear cuenta/i })).toHaveAttribute('href', '/cuenta/registro');
-    expect(screen.getByText(/las cuentas del personal las crea la administración/i)).toBeInTheDocument();
   });
 
   it('valida en el navegador antes de llamar a la API', async () => {
     renderLogin();
 
-    fireEvent.click(screen.getByRole('button', { name: /^ingresar$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^iniciar sesión$/i }));
 
     await waitFor(() => {
       expect(screen.getByText(/el correo es obligatorio/i)).toBeInTheDocument();

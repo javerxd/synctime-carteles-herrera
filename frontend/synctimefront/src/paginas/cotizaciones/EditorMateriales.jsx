@@ -3,14 +3,17 @@ import { Layers, Plus, Trash2 } from 'lucide-react';
 import { Boton, Campo } from '../../componentes/ui';
 import { formatearPesos } from '../../utilidades/formato';
 import { useDebounce } from '../../utilidades/useDebounce';
-import { calcularTotales, campoLinea, LIMITES_COTIZACION, subtotalLinea } from './reglasCotizacion';
+import {
+  calcularTotales, campoLinea, cantidadPorMedidas, esPorMedidas, formatearCantidad, LIMITES_COTIZACION, subtotalLinea, TEXTOS_TIPO,
+} from './reglasCotizacion';
 import estilos from './Cotizaciones.module.css';
 
 const porNombre = (a, b) => String(a.nombre).localeCompare(String(b.nombre), 'es');
 
 /**
  * Líneas de material de la cotización: material del catálogo (sugiere su costo unitario), medida aplicada,
- * cantidad (hasta 2 decimales) y costo unitario en pesos, con el subtotal en vivo. Agregar una línea lleva el
+ * cantidad (hasta 2 decimales) y costo unitario en pesos, con el subtotal en vivo. Fase 19 (E): si el material se
+ * cobra por m² o por metro lineal, la línea pide ancho (y alto), la unidad (cm o m) y las piezas, y calcula la cantidad. Agregar una línea lleva el
  * foco a su material; quitarla, a «Agregar material», y ambas cosas se anuncian.
  */
 export function EditorMateriales({
@@ -70,6 +73,8 @@ export function EditorMateriales({
             const unidad = material?.unidadMedida;
             const subtotal = subtotalLinea(linea);
             const inactivo = material && material.activo === false;
+            const porMedidas = esPorMedidas(linea);
+            const calculada = porMedidas ? cantidadPorMedidas(linea) : null;
             return (
               <li key={linea.clave}>
                 <fieldset className={estilos.linea}>
@@ -90,14 +95,40 @@ export function EditorMateriales({
                       {inactivo && <option value={material.idMaterial}>{material.nombre} (inactivo)</option>}
                       {activos.map((m) => <option key={m.idMaterial} value={m.idMaterial}>{m.nombre}</option>)}
                     </Campo>
-                    {/* Etiquetas cortas para que los controles queden alineados; la medida es la única opcional y lo dice. */}
-                    <Campo etiqueta="Medida (opcional)" autoComplete="off" maxLength={LIMITES_COTIZACION.medida} placeholder="Ej.: 120 × 60 cm"
-                      {...propiedades('medidaAplicada')} />
-                    <Campo etiqueta={unidad ? `Cantidad (${unidad})` : 'Cantidad'} inputMode="decimal" autoComplete="off" required
-                      {...propiedades('cantidad')} />
-                    <Campo etiqueta="Costo unitario ($)" inputMode="numeric" autoComplete="off" required {...propiedades('costoUnitario')} />
+                    {porMedidas ? (
+                      <>
+                        <Campo etiqueta={linea.tipo === 'm2' ? 'Ancho' : 'Largo'} inputMode="decimal" autoComplete="off" required placeholder="0"
+                          {...propiedades('ancho')} />
+                        {linea.tipo === 'm2' && (
+                          <Campo etiqueta="Alto" inputMode="decimal" autoComplete="off" required placeholder="0" {...propiedades('alto')} />
+                        )}
+                        <Campo etiqueta="Unidad" como="select" {...propiedades('unidadMedidas')}>
+                          <option value="cm">cm</option>
+                          <option value="m">m</option>
+                        </Campo>
+                        <Campo etiqueta="Cantidad (piezas)" inputMode="decimal" autoComplete="off" required {...propiedades('piezas')} />
+                        <Campo etiqueta={`Precio ${TEXTOS_TIPO[linea.tipo]} ($)`} inputMode="numeric" autoComplete="off" required
+                          {...propiedades('costoUnitario')} />
+                      </>
+                    ) : (
+                      <>
+                        {/* Etiquetas cortas para que los controles queden alineados; la medida es la única opcional y lo dice. */}
+                        <Campo etiqueta="Medida (opcional)" autoComplete="off" maxLength={LIMITES_COTIZACION.medida} placeholder="Ej.: 120 × 60 cm"
+                          {...propiedades('medidaAplicada')} />
+                        <Campo etiqueta={unidad ? `Cantidad (${unidad})` : 'Cantidad'} inputMode="decimal" autoComplete="off" required
+                          {...propiedades('cantidad')} />
+                        <Campo etiqueta="Costo unitario ($)" inputMode="numeric" autoComplete="off" required {...propiedades('costoUnitario')} />
+                      </>
+                    )}
                   </div>
                   <div className={estilos.pieLinea}>
+                    {porMedidas && (
+                      <p className={estilos.nota}>
+                        {linea.tipo === 'm2' ? 'Área' : 'Largo total'}: <strong className="cifras">
+                          {calculada === null ? '—' : `${formatearCantidad(calculada)} ${linea.tipo === 'm2' ? 'm²' : 'm'}`}
+                        </strong>
+                      </p>
+                    )}
                     <p className={estilos.nota}>
                       {material ? <>Catálogo: <span className="cifras">{formatearPesos(material.costoUnitarioAprox)}</span>{unidad ? ` por ${unidad}` : ''}</> : 'Elige el material para ver su costo de referencia.'}
                     </p>
@@ -146,6 +177,8 @@ export function CostosCotizacion({ editor, deshabilitado = false, nivel = 3, tit
               disabled={deshabilitado} {...propiedadesMonto('costoInstalacion')} />
             <Campo etiqueta="Traslado ($)" inputMode="numeric" autoComplete="off" placeholder="0" ayuda="En blanco, el cliente ve «Sin costo»."
               disabled={deshabilitado} {...propiedadesMonto('costoTraslado')} />
+            <Campo etiqueta="Descuento ($)" inputMode="numeric" autoComplete="off" placeholder="0" ayuda="Opcional. Se resta del total."
+              disabled={deshabilitado} {...propiedadesMonto('descuento')} />
           </>
         )}
       </div>

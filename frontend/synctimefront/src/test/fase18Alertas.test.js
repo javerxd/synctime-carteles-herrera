@@ -31,7 +31,7 @@ describe('alertas.js (fase 18)', () => {
     fire.mockResolvedValueOnce({ isConfirmed: true });
     expect(await alertas.confirmarEliminar('CATEGORIA1')).toBe(true);
     const opciones = fire.mock.calls[0][0];
-    expect(opciones).toMatchObject({ title: '¿Eliminar «CATEGORIA1»?', confirmButtonColor: '#b91c1c', focusCancel: true, confirmButtonText: 'Sí, eliminar' });
+    expect(opciones).toMatchObject({ titleText: '¿Eliminar «CATEGORIA1»?', confirmButtonColor: '#b91c1c', focusCancel: true, confirmButtonText: 'Sí, eliminar' });
     expect(opciones.html).toBeUndefined();
 
     fire.mockResolvedValueOnce({ isConfirmed: false, isDismissed: true });
@@ -58,19 +58,19 @@ describe('alertas.js (fase 18)', () => {
   it('confirmarGuardar, avisoExito y mostrarError', async () => {
     fire.mockResolvedValueOnce({ isConfirmed: true });
     expect(await alertas.confirmarGuardar()).toBe(true);
-    expect(fire.mock.calls[0][0]).toMatchObject({ title: '¿Guardar los cambios?', confirmButtonText: 'Sí, guardar' });
+    expect(fire.mock.calls[0][0]).toMatchObject({ titleText: '¿Guardar los cambios?', confirmButtonText: 'Sí, guardar' });
 
     fire.mockResolvedValueOnce({});
     await alertas.avisoExito('Guardado');
     const aviso = fire.mock.calls[1][0];
-    expect(aviso).toMatchObject({ toast: true, position: 'top-end', timer: 2000, showConfirmButton: false, title: 'Guardado' });
+    expect(aviso).toMatchObject({ toast: true, position: 'top-end', timer: 2000, showConfirmButton: false, titleText: 'Guardado' });
     const popup = { setAttribute: vi.fn() };
     aviso.didOpen(popup);
     expect(popup.setAttribute).toHaveBeenCalledWith('role', 'status');
 
     fire.mockResolvedValueOnce({});
     await alertas.mostrarError('No se puede eliminar', 'Tiene registros asociados.');
-    expect(fire.mock.calls[2][0]).toMatchObject({ icon: 'error', title: 'No se puede eliminar', text: 'Tiene registros asociados.', confirmButtonText: 'Entendido' });
+    expect(fire.mock.calls[2][0]).toMatchObject({ icon: 'error', titleText: 'No se puede eliminar', text: 'Tiene registros asociados.', confirmButtonText: 'Entendido' });
   });
 
   it('ninguna pantalla importa sweetalert2: solo alertas.js', () => {

@@ -1,0 +1,125 @@
+.seccion {
+  padding: var(--espacio-16) 0;
+  scroll-margin-top: var(--altura-barra);
+}
+
+.contenedor {
+  max-width: var(--ancho-contenido);
+  margin: 0 auto;
+  padding: 0 var(--margen-pagina);
+  display: grid;
+  gap: var(--espacio-10);
+}
+
+.cabecera {
+  display: grid;
+  gap: var(--espacio-3);
+  text-align: center;
+  justify-items: center;
+}
+
+.lema {
+  font-size: clamp(1.6rem, 1.1rem + 2vw, 2.5rem);
+  font-weight: 300;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  color: var(--color-texto);
+  text-wrap: balance;
+}
+
+.bajada {
+  max-width: 48rem;
+  font-size: var(--tamano-lg);
+  color: var(--color-texto-secundario);
+  text-wrap: pretty;
+}
+
+.cuerpo {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+  gap: var(--espacio-10);
+  align-items: center;
+}
+
+@media (max-width: 56rem) {
+  .cuerpo {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.titulo {
+  margin-bottom: var(--espacio-8);
+  font-size: clamp(1.75rem, 1.3rem + 1.5vw, 2.25rem);
+  font-weight: 400;
+}
+
+.titulo strong {
+  font-weight: 800;
+}
+
+.lista {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: var(--espacio-6) var(--espacio-8);
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.servicio {
+  position: relative;
+  padding-inline-start: var(--espacio-8);
+}
+
+/* El punto de color es decoración (la referencia los usa así); el nombre es el que se lee. */
+.servicio::before {
+  content: '';
+  position: absolute;
+  inset-block-start: 0.45em;
+  inset-inline-start: 0;
+  inline-size: 0.7rem;
+  block-size: 0.7rem;
+  border-radius: 50%;
+  background: var(--color-acento);
+}
+
+.nombre {
+  font-size: var(--tamano-lg);
+  font-weight: 600;
+  color: var(--color-acento-hover);
+}
+
+.texto {
+  margin-top: var(--espacio-1);
+  font-size: var(--tamano-sm);
+  line-height: var(--interlineado-texto);
+  color: var(--color-texto-secundario);
+}
+
+.foto {
+  position: relative;
+  margin: 0;
+  overflow: hidden;
+  border-radius: var(--radio-xl);
+  border: 1px solid var(--color-borde);
+  background: var(--color-fondo-hundido);
+}
+
+.foto img {
+  display: block;
+  inline-size: 100%;
+  block-size: auto;
+  aspect-ratio: 1 / 1;
+  object-fit: cover;
+}
+
+.marca {
+  position: absolute;
+  inset-block-end: var(--espacio-2);
+  inset-inline-start: var(--espacio-2);
+  padding: 2px var(--espacio-2);
+  border-radius: var(--radio-sm, 4px);
+  background: rgb(15 23 42 / 0.7);
+  color: #fff;
+  font-size: var(--tamano-xs);
+}

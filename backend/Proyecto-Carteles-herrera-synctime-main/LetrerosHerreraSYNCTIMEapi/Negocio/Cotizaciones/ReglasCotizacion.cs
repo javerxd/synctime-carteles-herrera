@@ -35,11 +35,86 @@ public static class ViasRespuesta
 
 // Lo que llega para emitir o editar una cotizacion, ya separado del formato de la peticion.
 // Los montos y la cantidad son obligatorios: null (no vino en la peticion) es un error del campo, nunca un 0.
-public sealed record EntradaMaterial(int IdMaterial, string? MedidaAplicada, decimal? Cantidad, decimal? CostoUnitario);
+// Fase 19 (E): con Piezas la linea se calcula por medidas (Ancho, Alto, UnidadMedidas cm o m) segun el Tipo del material
+// (m2, ml o unidad, que sale de su unidad de medida): la cantidad y la medida aplicada las arma el servidor, nunca el navegador.
+public sealed record EntradaMaterial(int IdMaterial, string? MedidaAplicada, decimal? Cantidad, decimal? CostoUnitario,
+    decimal? Ancho = null, decimal? Alto = null, string? UnidadMedidas = null, decimal? Piezas = null, string? Tipo = null)
+{
+    public bool PorMedidas => Piezas is not null;
+}
 
 // Fase 18 (G): la instalacion y el traslado son obligatorios como los demas montos ($0 si no hay).
 public sealed record EntradaCotizacion(IReadOnlyList<EntradaMaterial>? Materiales, decimal? CostoManoObra, decimal? OtrosCostos, string? Observaciones,
-    decimal? CostoInstalacion, decimal? CostoTraslado);
+    decimal? CostoInstalacion, decimal? CostoTraslado, decimal? Descuento = 0);
+
+// ── Fase 19 (E): calculo automatico por material y medidas ──
+// El tipo de calculo sale de la unidad de medida del material: m2 (area), ml (metro lineal) o unidad.
+// La cantidad se redondea hacia arriba a 2 decimales (el minimo que se cobra es 0,01 m2 o 0,01 m).
+public static class CalculoMedidas
+{
+    public const string Area = "m2";
+    public const string Lineal = "ml";
+    public const string Unidad = "unidad";
+    public const string Centimetros = "cm";
+    public const string Metros = "m";
+    public const decimal MaxMedida = 100_000;
+
+    private static readonly string[] DeArea = ["m2", "m²", "mt2", "mts2", "metro cuadrado", "metros cuadrados"];
+    private static readonly string[] DeLineal = ["m", "ml", "mt", "mts", "metro", "metros", "metro lineal", "metros lineales"];
+
+    public static string TipoDe(string? unidadMedida)
+    {
+        var u = (unidadMedida ?? "").Trim().ToLowerInvariant();
+        if (DeArea.Contains(u)) return Area;
+        if (DeLineal.Contains(u)) return Lineal;
+        return Unidad;
+    }
+
+    public static decimal RedondearArriba(decimal valor) => Math.Ceiling(valor * 100m) / 100m;
+
+    // null si faltan datos. Las medidas van en cm o m; el resultado, en m2, m o piezas.
+    public static decimal? Cantidad(string tipo, decimal? ancho, decimal? alto, string? unidad, decimal? piezas)
+    {
+        if (piezas is not decimal n) return null;
+        var factor = unidad == Centimetros ? 0.01m : 1m;
+        return tipo switch
+        {
+            Area when ancho is decimal a && alto is decimal h => RedondearArriba(a * factor * h * factor * n),
+            Lineal when ancho is decimal l => RedondearArriba(l * factor * n),
+            Unidad => n,
+            _ => null,
+        };
+    }
+
+    private static string Num(decimal valor) => valor.ToString("0.##", System.Globalization.CultureInfo.GetCultureInfo("es-CL"));
+
+    // El texto que queda en la cotizacion (y que ve el cliente): «40 × 20 cm × 3 = 0,24 m²».
+    public static string Medida(string tipo, decimal? ancho, decimal? alto, string? unidad, decimal piezas, decimal cantidad) => tipo switch
+    {
+        Area => $"{Num(ancho ?? 0)} × {Num(alto ?? 0)} {unidad} × {Num(piezas)} = {Num(cantidad)} m²",
+        Lineal => $"{Num(ancho ?? 0)} {unidad} × {Num(piezas)} = {Num(cantidad)} m",
+        _ => $"{Num(piezas)} {(piezas == 1 ? "unidad" : "unidades")}",
+    };
+
+    // La linea con la cantidad y la medida calculadas; igual si no es por medidas o si los datos no alcanzan (Validar lo explica).
+    public static EntradaMaterial Resolver(EntradaMaterial linea)
+    {
+        if (!linea.PorMedidas || linea.Tipo is null) return linea;
+        if (!MedidasValidas(linea)) return linea with { Cantidad = null };
+        var cantidad = Cantidad(linea.Tipo, linea.Ancho, linea.Alto, linea.UnidadMedidas, linea.Piezas);
+        if (cantidad is not decimal c) return linea with { Cantidad = null };
+        return linea with { Cantidad = c, MedidaAplicada = Medida(linea.Tipo, linea.Ancho, linea.Alto, linea.UnidadMedidas, linea.Piezas!.Value, c) };
+    }
+
+    private static bool EnRango(decimal? v) => v is decimal x && x > 0 && x <= MaxMedida && x == Math.Round(x, 2);
+
+    public static bool MedidasValidas(EntradaMaterial l) => l.Tipo switch
+    {
+        Area => EnRango(l.Ancho) && EnRango(l.Alto) && l.UnidadMedidas is Centimetros or Metros && EnRango(l.Piezas),
+        Lineal => EnRango(l.Ancho) && l.UnidadMedidas is Centimetros or Metros && EnRango(l.Piezas),
+        _ => EnRango(l.Piezas),
+    };
+}
 
 public static class ValidacionCotizacion
 {
@@ -86,6 +161,8 @@ public static class ValidacionCotizacion
             errores["costoTraslado"] = ["Indica el costo de traslado ($0 si no tiene)."];
         else if (!EsPesoEnRango(entrada.CostoTraslado.Value))
             errores["costoTraslado"] = [$"El traslado va en pesos, sin decimales, de $0 a {FormatoChile.Pesos((long)MaxCosto)}."];
+        if (entrada.Descuento is not decimal descuento || !EsPesoEnRango(descuento))
+            errores["descuento"] = [$"El descuento va en pesos, sin decimales, de $0 a {FormatoChile.Pesos((long)MaxCosto)}."];
         if (entrada.Observaciones?.Trim().Length > MaxObservaciones)
             errores["observaciones"] = [$"Las observaciones admiten hasta {MaxObservaciones} caracteres."];
 
@@ -101,10 +178,35 @@ public static class ValidacionCotizacion
         return errores;
     }
 
+    private static bool MedidaEnRango(decimal? v) => v is decimal x && x > 0 && x <= CalculoMedidas.MaxMedida && x == Math.Round(x, 2);
+
     private static void ValidarLinea(EntradaMaterial linea, string campo, Dictionary<string, string[]> errores)
     {
         if (linea.IdMaterial <= 0)
             errores[$"{campo}.idMaterial"] = ["Elige el material."];
+        if (linea.PorMedidas)
+        {
+            var antes = errores.Count;
+            var tipo = linea.Tipo ?? CalculoMedidas.Unidad;
+            if (tipo is CalculoMedidas.Area or CalculoMedidas.Lineal)
+            {
+                if (!MedidaEnRango(linea.Ancho))
+                    errores[$"{campo}.ancho"] = [tipo == CalculoMedidas.Area ? "Indica el ancho, mayor que 0 y con hasta 2 decimales." : "Indica el largo, mayor que 0 y con hasta 2 decimales."];
+                if (tipo == CalculoMedidas.Area && !MedidaEnRango(linea.Alto))
+                    errores[$"{campo}.alto"] = ["Indica el alto, mayor que 0 y con hasta 2 decimales."];
+                if (linea.UnidadMedidas is not (CalculoMedidas.Centimetros or CalculoMedidas.Metros))
+                    errores[$"{campo}.unidadMedidas"] = ["Elige si las medidas van en centímetros o en metros."];
+            }
+            if (!MedidaEnRango(linea.Piezas))
+                errores[$"{campo}.piezas"] = ["Indica la cantidad, mayor que 0 y con hasta 2 decimales."];
+            // Con medidas mal escritas no se dice ademas que la cantidad calculada falta.
+            if (errores.Count > antes)
+            {
+                if (linea.CostoUnitario is null)
+                    errores[$"{campo}.costoUnitario"] = ["Indica el costo unitario ($0 si no tiene)."];
+                return;
+            }
+        }
         if (linea.MedidaAplicada?.Trim().Length > MaxMedida)
             errores[$"{campo}.medidaAplicada"] = [$"La medida admite hasta {MaxMedida} caracteres."];
         if (linea.Cantidad is not decimal cantidad || cantidad <= 0 || cantidad > MaxCantidad || cantidad != Math.Round(cantidad, 2))
@@ -124,7 +226,7 @@ public static class ValidacionCotizacion
 
     public static decimal Total(EntradaCotizacion entrada) =>
         (entrada.Materiales ?? []).Sum(Subtotal) + (entrada.CostoManoObra ?? 0) + (entrada.OtrosCostos ?? 0)
-        + (entrada.CostoInstalacion ?? 0) + (entrada.CostoTraslado ?? 0);
+        + (entrada.CostoInstalacion ?? 0) + (entrada.CostoTraslado ?? 0) - (entrada.Descuento ?? 0);
 
     // El monto base del pedido es el total redondeado al peso, con la mitad hacia arriba.
     public static int Redondear(decimal total) => (int)Math.Round(total, 0, MidpointRounding.AwayFromZero);

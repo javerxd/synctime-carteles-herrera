@@ -148,3 +148,35 @@
   opacity: 0.55;
   transition: opacity var(--duracion-estado) var(--curva-estandar);
 }
+
+/* Fase 19: filas con tono (por ejemplo, aceptada en verde claro y rechazada en rojo claro). Va al final para
+   ganarle al fondo de la ficha angosta; el hover oscurece apenas el mismo tono. */
+.tabla tbody tr[data-tono='exito'] > * {
+  background: var(--tono-exito-fondo);
+}
+
+.tabla tbody tr[data-tono='peligro'] > * {
+  background: var(--tono-peligro-fondo);
+}
+
+@container (min-width: 48rem) {
+  .tabla tbody tr[data-tono='exito'] > :first-child {
+    box-shadow: inset 3px 0 0 var(--tono-exito-borde);
+  }
+
+  .tabla tbody tr[data-tono='peligro'] > :first-child {
+    box-shadow: inset 3px 0 0 var(--tono-peligro-borde);
+  }
+}
+
+@container (max-width: 47.99rem) {
+  .tabla tbody tr[data-tono='exito'] {
+    background: var(--tono-exito-fondo);
+    border-color: var(--tono-exito-borde);
+  }
+
+  .tabla tbody tr[data-tono='peligro'] {
+    background: var(--tono-peligro-fondo);
+    border-color: var(--tono-peligro-borde);
+  }
+}

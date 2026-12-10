@@ -1,5 +1,6 @@
 import { useRef } from 'react';
 import { Link } from 'react-router-dom';
+import { Eye } from 'lucide-react';
 import {
   Aviso, BarraFiltros, Boton, Campo, EstadoCotizacion, EstadoVacio, Paginacion, TablaAdaptable, TEXTOS_ESTADO_COTIZACION,
 } from '../../componentes/ui';
@@ -14,6 +15,9 @@ import {
 import estilosPanel from '../panel/Panel.module.css';
 import estilosSolicitud from '../solicitudes/Solicitudes.module.css';
 import estilos from './Cotizaciones.module.css';
+
+/** Fase 19: la aprobada en verde claro y la rechazada en rojo claro (la insignia sigue diciendo el estado). */
+const tonoCotizacion = (c) => ({ aprobada: 'exito', rechazada: 'peligro' })[c.estado];
 
 const nombreDe = (persona) => (typeof persona === 'string' ? persona : persona?.nombre ? nombreCompleto(persona) : '—');
 
@@ -58,6 +62,13 @@ export default function ListaCotizaciones() {
     { clave: 'estado', encabezado: 'Estado', render: (c) => <EstadoCotizacion estado={c.estado} /> },
     { clave: 'total', encabezado: 'Total', alinear: 'fin', render: (c) => <strong className="cifras">{formatearPesos(c.totalRedondeado ?? c.total)}</strong> },
     { clave: 'elaboradaPor', encabezado: 'Elaborada por', render: (c) => nombreDe(c.elaboradaPor) },
+    {
+      clave: 'acciones', encabezado: 'Acciones',
+      render: (c) => (
+        <Boton como={Link} to={`/panel/cotizaciones/${c.idCotizacion}`} variante="secundario" tamano="compacto" iconoInicio={Eye} className={estilos.sinCorte}
+          aria-label={`Ver detalles de la cotización ${numeroCotizacion(c)}`}>Ver detalles</Boton>
+      ),
+    },
   ];
 
   return (
@@ -92,7 +103,7 @@ export default function ListaCotizaciones() {
           {errorVisible.message}
         </Aviso>
       ) : (
-        <TablaAdaptable titulo="Cotizaciones" columnas={columnas} filas={filas} claveFila="idCotizacion" cargando={consulta.cargando}
+        <TablaAdaptable titulo="Cotizaciones" columnas={columnas} filas={filas} claveFila="idCotizacion" tonoFila={tonoCotizacion} cargando={consulta.cargando}
           actualizando={actualizando}
           vacio={(
             <EstadoVacio

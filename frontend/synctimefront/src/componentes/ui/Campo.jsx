@@ -3,6 +3,9 @@ import { ChevronDown, CircleAlert } from 'lucide-react';
 import { unirClases } from './clases';
 import estilos from './Campo.module.css';
 
+const QUITAR_NO_DIGITOS = /\D/g;
+const QUITAR_NO_LETRAS = /[^\p{L}\p{M} '’´-]/gu;
+
 /**
  * Campo de formulario con etiqueta vinculada, ayuda y error. `como` elige el control: `input`
  * (por defecto), `select` (las opciones van como hijos) o `textarea`.
@@ -19,6 +22,7 @@ export function Campo({
   className,
   children,
   'aria-describedby': describeExterno,
+  soloLetras = false,
   ...resto
 }) {
   const generado = useId();
@@ -27,6 +31,17 @@ export function Campo({
   const idError = `${idCampo}-error`;
   const describe = [ayuda && idAyuda, error && idError, describeExterno].filter(Boolean).join(' ') || undefined;
   const esLista = Control === 'select';
+  // Fase 19: largo máximo por omisión (teléfono 9, búsqueda 20); un campo puede pedir otro con maxLength.
+  const largoPorOmision = resto.type === 'tel' ? 9 : resto.type === 'search' ? 20 : undefined;
+  // Fase 19: el teléfono solo acepta dígitos y los nombres solo letras (con ' ´ ’ y -): lo demás no se escribe.
+  const filtro = resto.type === 'tel' ? QUITAR_NO_DIGITOS : soloLetras ? QUITAR_NO_LETRAS : null;
+  const alCambiar = filtro && resto.onChange
+    ? (evento) => {
+      const limpio = evento.target.value.replace(filtro, '');
+      if (limpio !== evento.target.value) evento.target.value = limpio;
+      resto.onChange(evento);
+    }
+    : resto.onChange;
 
   return (
     <div className={unirClases(estilos.campo, className)}>
@@ -45,7 +60,10 @@ export function Campo({
       )}
       <div className={unirClases(estilos.marco, esLista && estilos.marcoLista)}>
         <Control
+          maxLength={largoPorOmision}
           {...resto}
+          {...(resto.type === 'tel' ? { inputMode: 'numeric' } : null)}
+          onChange={alCambiar}
           id={idCampo}
           required={requerido || resto.required || undefined}
           aria-invalid={error ? 'true' : resto['aria-invalid']}

@@ -57,7 +57,7 @@ test.describe('estados que antes no se miraban', () => {
       await page.setViewportSize({ width: ancho, height: 900 });
       await prepararApi(page, '/ingresar');
       await page.goto('/ingresar');
-      await page.getByRole('button', { name: 'Ingresar' }).click();
+      await page.getByRole('button', { name: 'Iniciar sesión' }).click();
       const correo = page.getByRole('textbox', { name: 'Correo electrónico' });
       await expect(correo).toHaveAttribute('aria-invalid', 'true');
       await expect(correo).toBeFocused();

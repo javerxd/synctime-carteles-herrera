@@ -7,6 +7,7 @@ import { ProveedorAvisos } from '../avisos/Avisos';
 import EditorMantenedor from '../paginas/mantenedores/EditorMantenedor';
 import ListaMantenedor from '../paginas/mantenedores/ListaMantenedor';
 import Mantenedores from '../paginas/mantenedores/Mantenedores';
+import Empleados from '../paginas/empleados/Empleados';
 import {
   empleadoParaApi, erroresDeApi, requierePasswordEmpleado, FILTROS_MANTENEDOR, logoVigente, parametrosMantenedor, publicacionParaApi, puedeSerVisible, textoConflicto,
   validarCategoria, validarEmpleado, validarMaterial, validarProducto, validarPublicacion,
@@ -48,6 +49,7 @@ function abrir(entrada) {
           </Route>
           <Route path="/panel/mantenedores/:tipo/nuevo" element={<EditorMantenedor />} />
           <Route path="/panel/mantenedores/:tipo/:id" element={<EditorMantenedor />} />
+          <Route path="/panel/empleados" element={<Empleados />} />
           <Route path="/panel/empleados/nuevo" element={<EditorMantenedor tipo="personal" />} />
           <Route path="/panel/empleados/:id" element={<EditorMantenedor tipo="personal" />} />
         </Routes>
@@ -168,6 +170,77 @@ describe('listado de un mantenedor', () => {
     expect(vitrina.cambiarVisible).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('switch', { name: 'Mostrar «Panadería» en la vitrina' }));
     await waitFor(() => expect(vitrina.cambiarVisible).toHaveBeenCalledWith(4, true, 'v4'));
+  });
+});
+
+describe('fase 18: editar y eliminar desde cada fila', () => {
+  it('cada fila tiene «Editar», que abre su ficha, y «Eliminar», que pide confirmar y borra con la versión vista', async () => {
+    categorias.listar.mockResolvedValue(pagina([{ idCategoria: 1, nombre: 'Luminosos', activo: true, rowVersion: 'v1' }]));
+    categorias.eliminar.mockResolvedValue();
+    abrir('/panel/mantenedores/categorias');
+    expect(await screen.findByRole('link', { name: 'Editar «Luminosos»' })).toHaveAttribute('href', '/panel/mantenedores/categorias/1');
+    const eliminar = screen.getByRole('button', { name: 'Eliminar «Luminosos»' });
+    confirmarEliminar.mockResolvedValueOnce(false);
+    fireEvent.click(eliminar);
+    await waitFor(() => expect(confirmarEliminar).toHaveBeenCalledWith('Luminosos'));
+    expect(categorias.eliminar).not.toHaveBeenCalled();
+    const llamadas = categorias.listar.mock.calls.length;
+    fireEvent.click(eliminar);
+    await waitFor(() => expect(categorias.eliminar).toHaveBeenCalledWith(1, 'v1'));
+    expect(avisoExito).toHaveBeenCalledWith('«Luminosos» quedó eliminado');
+    await waitFor(() => expect(categorias.listar.mock.calls.length).toBeGreaterThan(llamadas));
+  });
+
+  it('si la fila no trae la versión, la lee antes de borrar', async () => {
+    materialesTaller.listar.mockResolvedValue(pagina([{ idMaterial: 2, nombre: 'Acrílico', unidadMedida: 'm2', costoUnitarioAprox: 1000, activo: true }]));
+    materialesTaller.obtener.mockResolvedValue({ idMaterial: 2, nombre: 'Acrílico', rowVersion: 'm2' });
+    materialesTaller.eliminar.mockResolvedValue();
+    abrir('/panel/mantenedores/materiales');
+    fireEvent.click(await screen.findByRole('button', { name: 'Eliminar «Acrílico»' }));
+    await waitFor(() => expect(materialesTaller.eliminar).toHaveBeenCalledWith(2, 'm2'));
+    expect(materialesTaller.obtener).toHaveBeenCalledWith(2);
+  });
+
+  it('algo en uso (409 en_uso) se explica con mostrarError y la fila se queda', async () => {
+    materialesTaller.listar.mockResolvedValue(pagina([{ idMaterial: 2, nombre: 'Acrílico', unidadMedida: 'm2', costoUnitarioAprox: 1000, activo: true, rowVersion: 'm2' }]));
+    materialesTaller.eliminar.mockRejectedValue(new ErrorApi({ estado: 409, codigo: 'en_uso', mensaje: 'Este material está en cotizaciones: desactívalo en lugar de borrarlo.' }));
+    abrir('/panel/mantenedores/materiales');
+    fireEvent.click(await screen.findByRole('button', { name: 'Eliminar «Acrílico»' }));
+    await waitFor(() => expect(mostrarError).toHaveBeenCalledWith('No se puede eliminar', 'Este material está en cotizaciones: desactívalo en lugar de borrarlo.'));
+    expect(avisoExito).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Eliminar «Acrílico»' })).toBeInTheDocument();
+  });
+
+  it('tras eliminar, el foco vuelve al título del listado; dos clics seguidos abren una sola confirmación', async () => {
+    categorias.listar.mockResolvedValue(pagina([{ idCategoria: 1, nombre: 'Luminosos', activo: true, rowVersion: 'v1' }]));
+    categorias.eliminar.mockResolvedValue();
+    let confirmar;
+    confirmarEliminar.mockImplementationOnce(() => new Promise((r) => { confirmar = r; }));
+    abrir('/panel/mantenedores/categorias');
+    const boton = await screen.findByRole('button', { name: 'Eliminar «Luminosos»' });
+    fireEvent.click(boton);
+    fireEvent.click(boton);
+    expect(confirmarEliminar).toHaveBeenCalledTimes(1);
+    await act(async () => confirmar(true));
+    await waitFor(() => expect(categorias.eliminar).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Categorías' })).toHaveFocus());
+  });
+
+  it('versión vieja (409 version_obsoleta): lo explica y recarga el listado', async () => {
+    categorias.listar.mockResolvedValue(pagina([{ idCategoria: 1, nombre: 'Luminosos', activo: true, rowVersion: 'v1' }]));
+    categorias.eliminar.mockRejectedValue(new ErrorApi({ estado: 409, codigo: 'version_obsoleta', mensaje: 'Otra persona cambió este registro.' }));
+    abrir('/panel/mantenedores/categorias');
+    fireEvent.click(await screen.findByRole('button', { name: 'Eliminar «Luminosos»' }));
+    await waitFor(() => expect(mostrarError).toHaveBeenCalledWith('No se pudo eliminar', expect.stringMatching(/Otra persona lo modificó/)));
+    await waitFor(() => expect(categorias.listar).toHaveBeenCalledTimes(2));
+    expect(avisoExito).not.toHaveBeenCalled();
+  });
+
+  it('en Empleados cada fila tiene «Editar» pero no «Eliminar»: el personal solo se desactiva', async () => {
+    personal.listar.mockResolvedValue(pagina([{ idEmpleado: 5, rut: '12.345.678-5', nombre: 'Hugo', apellido: 'Vera', email: 'hugo@taller.cl', rol: 'operario', activo: true }]));
+    abrir('/panel/empleados');
+    expect(await screen.findByRole('link', { name: 'Editar «Hugo Vera»' })).toHaveAttribute('href', '/panel/empleados/5');
+    expect(screen.queryByRole('button', { name: /^Eliminar/ })).not.toBeInTheDocument();
   });
 });
 

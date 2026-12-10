@@ -10,8 +10,8 @@ const CORREO = /^[^\s@;,"]+@[^\s@;,"]+\.[^\s@;,"]+$/;
 
 const MENSAJES = {
   correo: 'Escribe un correo válido, por ejemplo nombre@correo.cl. Con él ingresas y recuperas tu contraseña.',
-  telefono: 'Escribe un teléfono de 9 dígitos, por ejemplo 9 1234 5678.',
-  rut: 'El RUT no es válido. Revisa el número y el dígito verificador, por ejemplo 12.345.678-5.',
+  telefono: 'Escribe un teléfono de 9 dígitos, por ejemplo 912345678.',
+  rut: 'El RUT no es válido. Revisa el número y el dígito verificador, por ejemplo 12345678-5.',
 };
 
 export function esTelefono(valor) {

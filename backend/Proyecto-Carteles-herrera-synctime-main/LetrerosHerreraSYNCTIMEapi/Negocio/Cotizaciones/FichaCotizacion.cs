@@ -28,7 +28,9 @@ public sealed record FichaCotizacion(
     RespuestaCotizacion? Respuesta,
     int? IdPedido,
     bool PedidoEliminado,
-    byte[] RowVersion)
+    byte[] RowVersion,
+    // Fase 19 (E): descuento en pesos (ya restado del total).
+    int Descuento = 0)
 {
     // El cliente ve la misma cotizacion, sin el id de quien la elaboro y solo con su nombre de pila.
     public FichaCotizacion ParaElCliente() => this with
@@ -49,7 +51,9 @@ public sealed record DatosCliente(int IdCliente, string Nombre, string Apellido,
 // Un letrero de la solicitud, tal como lo pidio el cliente.
 public sealed record ItemCotizacion(string Producto, string? Descripcion, int? AnchoMm, int? AltoMm, int Cantidad, decimal? AreaM2);
 
-public sealed record MaterialCotizacion(int IdMaterial, string Material, string Unidad, string? MedidaAplicada, decimal Cantidad, int CostoUnitario, decimal Subtotal);
+// Fase 19 (E): Tipo (m2, ml o unidad) y, si la linea se calculo por medidas, sus medidas y piezas.
+public sealed record MaterialCotizacion(int IdMaterial, string Material, string Unidad, string? MedidaAplicada, decimal Cantidad, int CostoUnitario, decimal Subtotal,
+    string Tipo = CalculoMedidas.Unidad, decimal? Ancho = null, decimal? Alto = null, string? UnidadMedidas = null, decimal? Piezas = null);
 
 // Alguien del taller. IdEmpleado no se envia cuando es null (lo que ve el cliente).
 public sealed record PersonaDelTaller(

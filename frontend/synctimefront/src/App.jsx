@@ -28,6 +28,7 @@ const BandejaSolicitudes = lazy(() => import('./paginas/solicitudes/panel/Bandej
 const FichaSolicitud = lazy(() => import('./paginas/solicitudes/panel/FichaSolicitud'));
 const RegistroPresencial = lazy(() => import('./paginas/solicitudes/panel/RegistroPresencial'));
 const Clientes = lazy(() => import('./paginas/solicitudes/panel/Clientes'));
+const NuevoCliente = lazy(() => import('./paginas/solicitudes/panel/Clientes').then((m) => ({ default: m.NuevoCliente })));
 const FichaCliente = lazy(() => import('./paginas/solicitudes/panel/Clientes').then((m) => ({ default: m.FichaCliente })));
 const InicioPanel = lazy(() => import('./paginas/panel/InicioPanel'));
 const ListaPedidos = lazy(() => import('./paginas/pedidos/ListaPedidos'));
@@ -133,6 +134,7 @@ export default function App() {
               <Route path="cotizaciones/:id/pedido" element={enCarga(<CrearPedido />)} />
               <Route path="calendario" element={enCarga(<CalendarioEntregas />)} />
               <Route path="clientes" element={enCarga(<Clientes />)} />
+              <Route path="clientes/nuevo" element={enCarga(<NuevoCliente />)} />
               <Route path="clientes/:id" element={enCarga(<FichaCliente />)} />
               {/* Fase 13B: el operativo es de todo el personal; cada pestaña limita por rol (y la API también). */}
               <Route path="reportes" element={enCarga(<Reportes />)} />

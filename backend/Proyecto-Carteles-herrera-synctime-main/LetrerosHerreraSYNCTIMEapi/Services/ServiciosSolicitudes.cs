@@ -917,9 +917,12 @@ public sealed record FilaCliente(int IdCliente, string? Rut, string Nombre, stri
 public sealed class ServicioClientes(LetrerosHerreradbContext db)
 {
     // Listado del personal: busca por telefono, RUT o nombre; ordenado por apellido y nombre.
-    public Task<ResultadoPaginado<FilaCliente>> ListarAsync(ParametrosListado parametros, CancellationToken ct)
+    // Fase 19: `activo` filtra los activos (true) o los desactivados (false); sin el, todos.
+    public Task<ResultadoPaginado<FilaCliente>> ListarAsync(ParametrosListado parametros, CancellationToken ct, bool? activo = null)
     {
         var consulta = db.Clientes.AsNoTracking();
+        if (activo is bool soloActivos)
+            consulta = consulta.Where(c => c.Activo == soloActivos);
         if (parametros.Buscar is { } buscar)
         {
             var digitos = new string(buscar.Where(char.IsDigit).ToArray());
@@ -939,6 +942,20 @@ public sealed class ServicioClientes(LetrerosHerreradbContext db)
             .OrderBy(c => c.Apellido).ThenBy(c => c.Nombre).ThenBy(c => c.IdCliente)
             .Select(Fila)
             .PaginarAsync(parametros, ct);
+    }
+
+    // Fase 19: antes de «Crear cliente», los activos con el mismo nombre, el mismo apellido o el mismo telefono (hasta 20),
+    // para que el personal confirme que no es alguien que ya existe.
+    public async Task<IReadOnlyList<FilaCliente>> CoincidenciasAsync(string? nombre, string? apellido, string? telefono, CancellationToken ct)
+    {
+        var n = nombre?.Trim() ?? "";
+        var a = apellido?.Trim() ?? "";
+        var t = ValidacionCuenta.NormalizarTelefono(telefono ?? "");
+        return await db.Clientes.AsNoTracking()
+            .Where(c => c.Activo && ((n != "" && c.Nombre == n) || (a != "" && c.Apellido == a) || (t != null && c.Telefono == t)))
+            // El mismo telefono es el duplicado mas probable: va primero para que nunca quede fuera del tope.
+            .OrderByDescending(c => t != null && c.Telefono == t).ThenBy(c => c.Apellido).ThenBy(c => c.Nombre).ThenBy(c => c.IdCliente)
+            .Take(20).Select(Fila).ToListAsync(ct);
     }
 
     // Para el registro presencial: antes de crear un cliente, se busca por telefono o RUT. 0 o 1 resultado.

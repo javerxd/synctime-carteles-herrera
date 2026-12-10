@@ -1,3 +1,4 @@
+import { rutCorto } from '../../utilidades/rut';
 import { useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { Send } from 'lucide-react';
@@ -66,7 +67,7 @@ function FormularioDatos({ datosCuenta, alGuardar }) {
       nombre: datosCuenta.nombre ?? '',
       apellido: datosCuenta.apellido ?? '',
       telefono: telefonoLegible(datosCuenta.telefono ?? ''),
-      rut: datosCuenta.rut ?? '',
+      rut: rutCorto(datosCuenta.rut ?? ''),
       direccion: datosCuenta.direccion ?? '',
     },
     validar: validarDatos,
@@ -97,11 +98,11 @@ function FormularioDatos({ datosCuenta, alGuardar }) {
       <h2 id="titulo-datos" className={estilos.subtitulo}>Tus datos</h2>
       <form ref={refFormulario} className={estilos.formulario} onSubmit={guardar} noValidate>
         <Resultado exito={envio.exito} error={envio.error} refFoco={envio.refFoco} />
-        <Campo etiqueta="Nombre" requerido maxLength={LIMITES.nombre} autoComplete="given-name" {...campo('nombre')} />
-        <Campo etiqueta="Apellido" requerido maxLength={LIMITES.nombre} autoComplete="family-name" {...campo('apellido')} />
-        <Campo etiqueta="Teléfono" requerido type="tel" inputMode="tel" maxLength={16} autoComplete="tel-national"
-          ayuda="9 dígitos, por ejemplo 9 1234 5678." {...campo('telefono')} />
-        <Campo etiqueta="RUT" maxLength={12} autoComplete="off" ayuda="Opcional. Con dígito verificador, por ejemplo 12.345.678-5."
+        <Campo etiqueta="Nombre" soloLetras requerido maxLength={LIMITES.nombre} autoComplete="given-name" {...campo('nombre')} />
+        <Campo etiqueta="Apellido" soloLetras requerido maxLength={LIMITES.nombre} autoComplete="family-name" {...campo('apellido')} />
+        <Campo etiqueta="Teléfono" requerido type="tel" inputMode="tel" autoComplete="tel-national"
+          ayuda="9 dígitos, por ejemplo 912345678." {...campo('telefono')} />
+        <Campo etiqueta="RUT" maxLength={10} autoComplete="off" ayuda="Opcional. Con dígito verificador, por ejemplo 12345678-5."
           {...campo('rut')} />
         <Campo etiqueta="Dirección" maxLength={LIMITES.direccion} autoComplete="street-address" ayuda="Opcional." {...campo('direccion')} />
         <div className={estilos.pieSeccion}>

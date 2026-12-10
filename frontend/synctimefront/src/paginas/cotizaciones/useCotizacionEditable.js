@@ -1,10 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  campoLinea, erroresCotizacionDesdeApi, lineaVacia, ordenCamposCotizacion, validarCotizacion,
-} from './reglasCotizacion';
+  campoLinea, erroresCotizacionDesdeApi, lineaVacia, ordenCamposCotizacion, validarCotizacion, tipoDeMaterial } from './reglasCotizacion';
 
 const CAMPO_LINEA = /^materiales\.(\d+)\.(\w+)$/;
-const VACIO = { lineas: [], costoManoObra: '', otrosCostos: '', costoInstalacion: '', costoTraslado: '', observaciones: '' };
+const VACIO = { lineas: [], costoManoObra: '', otrosCostos: '', costoInstalacion: '', costoTraslado: '', descuento: '', observaciones: '' };
 
 /**
  * Estado del editor de cotización (materiales, mano de obra, otros costos y observaciones), con el patrón
@@ -16,7 +15,8 @@ export function useCotizacionEditable({ inicial = VACIO, materiales = [] } = {})
   const [lineas, setLineas] = useState(() => inicial.lineas ?? []);
   const [montos, setMontos] = useState(() => ({
     costoManoObra: inicial.costoManoObra ?? '', otrosCostos: inicial.otrosCostos ?? '',
-    costoInstalacion: inicial.costoInstalacion ?? '', costoTraslado: inicial.costoTraslado ?? '', observaciones: inicial.observaciones ?? '',
+    costoInstalacion: inicial.costoInstalacion ?? '', costoTraslado: inicial.costoTraslado ?? '', descuento: inicial.descuento ?? '',
+    observaciones: inicial.observaciones ?? '',
   }));
   const [tocados, setTocados] = useState({});
   const [intento, setIntento] = useState(false);
@@ -67,7 +67,8 @@ export function useCotizacionEditable({ inicial = VACIO, materiales = [] } = {})
     setLineas((lista) => lista.map((linea, i) => {
       if (i !== indice) return linea;
       const escritoAMano = linea.costoUnitario !== '' && linea.costoUnitario !== linea.sugerido;
-      return { ...linea, idMaterial, sugerido, costoUnitario: escritoAMano || sugerido === null ? linea.costoUnitario : sugerido };
+      // Fase 19 (E): el material decide si la línea se calcula por m², por metro lineal o por unidad.
+      return { ...linea, idMaterial, sugerido, tipo: tipoDeMaterial(material?.unidadMedida), costoUnitario: escritoAMano || sugerido === null ? linea.costoUnitario : sugerido };
     }));
     limpiarErrorApi(campoLinea(indice, 'idMaterial'));
   }

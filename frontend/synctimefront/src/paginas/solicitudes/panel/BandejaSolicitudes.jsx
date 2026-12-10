@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Paperclip, Plus } from 'lucide-react';
+import { Eye, Paperclip, Plus } from 'lucide-react';
 import {
   Aviso, BarraFiltros, Boton, Campo, EstadoSolicitud, EstadoVacio, Paginacion, TablaAdaptable, TEXTOS_ESTADO_SOLICITUD,
 } from '../../../componentes/ui';
@@ -18,6 +18,10 @@ import estilosPanel from '../../panel/Panel.module.css';
 import estilos from '../Solicitudes.module.css';
 
 /** /panel/solicitudes: bandeja de solicitudes en línea y presenciales, con filtros, búsqueda, orden y paginación. */
+
+/** Fase 19: la aceptada en verde claro y la rechazada en rojo claro (la insignia sigue diciendo el estado). */
+const tonoSolicitud = (s) => ({ aceptado: 'exito', rechazado: 'peligro' })[s.estado];
+
 export default function BandejaSolicitudes() {
   const [parametros, setParametros] = useSearchParams();
   const filtros = filtrosDesde(parametros);
@@ -113,6 +117,13 @@ export default function BandejaSolicitudes() {
       ) : <span aria-label="Sin archivos">—</span>),
     },
     { clave: 'registradaPor', encabezado: 'Registrada por', render: registradaPor },
+    {
+      clave: 'acciones', encabezado: 'Acciones',
+      render: (s) => (
+        <Boton como={Link} to={`/panel/solicitudes/${s.idSolicitud}`} variante="secundario" tamano="compacto" iconoInicio={Eye} className={estilos.sinCorte}
+          aria-label={`Ver detalles de la solicitud ${numeroSolicitud(s)}`}>Ver detalles</Boton>
+      ),
+    },
   ];
 
   return (
@@ -147,8 +158,8 @@ export default function BandejaSolicitudes() {
           error={rangoInvalido ? 'La fecha «Hasta» no puede ser anterior a «Desde».' : undefined}
           onChange={(e) => cambiar({ hasta: e.target.value })} />
         <Campo etiqueta="Orden" como="select" value={filtros.orden} onChange={(e) => cambiar({ orden: e.target.value })}>
-          <option value="fecha_desc">Más recientes primero</option>
-          <option value="fecha_asc">Más antiguas primero</option>
+          <option value="fecha_desc">Más recientes</option>
+          <option value="fecha_asc">Más antiguas</option>
         </Campo>
       </BarraFiltros>
 
@@ -163,6 +174,7 @@ export default function BandejaSolicitudes() {
           columnas={columnas}
           filas={filas}
           claveFila="idSolicitud"
+          tonoFila={tonoSolicitud}
           cargando={consulta.cargando}
           vacio={(
             <EstadoVacio

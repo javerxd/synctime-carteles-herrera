@@ -61,7 +61,7 @@ public class ReglaNombreTests
     [Fact]
     public void LaCuenta_RechazaNombresYApellidosFueraDeLaRegla()
     {
-        var errores = ValidacionCuenta.Validar(null, "Pérez-Gil", "Abcdefghijklmnopqrstu", "912345678", null);
+        var errores = ValidacionCuenta.Validar(null, "Pérez-", "Abcdefghijklmnopqrstu", "912345678", null);
 
         Assert.Equal(["apellido", "nombre"], errores.Keys.Order());
         Assert.Equal(ReglaNombre.Mensaje("caracteres"), errores["nombre"][0]);
@@ -97,7 +97,7 @@ public class ReglaNombreTests
         var valido = new EntradaEmpleado("12.345.678-5", "Camila", "Rojas", "912345678", "camila@letrerosherrera.cl", "diseñador");
         Assert.Empty(ValidacionMantenedores.Empleado(valido, roles));
 
-        var errores = ValidacionMantenedores.Empleado(valido with { Nombre = "Ana2", Apellido = "O'Higgins" }, roles);
+        var errores = ValidacionMantenedores.Empleado(valido with { Nombre = "Ana2", Apellido = "O'" }, roles);
         Assert.Equal(["apellido", "nombre"], errores.Keys.Order());
     }
 

@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
 import { ArrowRight, Paperclip } from 'lucide-react';
-import { Aviso, Boton, Esqueleto, EstadoVacio, Tarjeta } from '../../../componentes/ui';
+import { Aviso, Boton, Esqueleto, EstadoSolicitud, EstadoVacio, Tarjeta } from '../../../componentes/ui';
 import { solicitudes } from '../../../api/solicitudes';
 import { formatearFechaHora } from '../../../utilidades/formato';
 import { useConsulta } from '../../../utilidades/useConsulta';
@@ -10,8 +10,7 @@ import { FILTRO_PENDIENTES, resumenProducto } from './reglasBandeja';
 import estilos from '../Solicitudes.module.css';
 
 /**
- * Inicio del panel: las solicitudes por atender (estado «Solicitada»), de la más antigua a la más nueva,
- * para que nadie espere de más. Ahí llegan el diseñador y el operario al ingresar. Cada fila es corta: cliente,
+ * Inicio del panel (fase 19): «Nuevas solicitudes», las 5 últimas agregadas al sistema, de cualquier estado. Ahí llegan el diseñador y el operario al ingresar. Cada fila es corta: cliente,
  * producto, fecha y origen, sin líneas largas (fase 12D).
  */
 export function SolicitudesPorAtender() {
@@ -23,29 +22,29 @@ export function SolicitudesPorAtender() {
     <section aria-labelledby="titulo-pendientes">
       <div className={estilos.cabeceraSeccion}>
         <h2 id="titulo-pendientes" className={estilos.subtituloPanel}>
-          Solicitudes por atender{consulta.datos ? <> <span className={estilos.cuenta}>({total})</span></> : ''}
+          Nuevas solicitudes
         </h2>
         {total > 0 && (
-          <Link to="/panel/solicitudes?estado=solicitado&orden=fecha_asc" className={estilos.verTodas}>
+          <Link to="/panel/solicitudes" className={estilos.verTodas}>
             Ver todas<ArrowRight size={16} aria-hidden="true" />
           </Link>
         )}
       </div>
       {consulta.cargando && (
         <div className={estilos.listaPendientes}>
-          <p role="status" className="solo-lectores">Cargando las solicitudes por atender…</p>
+          <p role="status" className="solo-lectores">Cargando las nuevas solicitudes…</p>
           <Esqueleto forma="bloque" alto="3.5rem" />
           <Esqueleto forma="bloque" alto="3.5rem" />
         </div>
       )}
       {consulta.error && (
-        <Aviso tono="peligro" titulo="No pudimos cargar las solicitudes por atender"
+        <Aviso tono="peligro" titulo="No pudimos cargar las nuevas solicitudes"
           accion={<Boton variante="secundario" tamano="compacto" onClick={consulta.recargar}>Reintentar</Boton>}>
           {consulta.error.message}
         </Aviso>
       )}
       {consulta.datos && lista.length === 0 && (
-        <EstadoVacio nivelTitulo={3} titulo="No hay solicitudes por atender"
+        <EstadoVacio nivelTitulo={3} titulo="Aún no hay solicitudes"
           descripcion="Cuando llegue una nueva, aparecerá aquí y llegará un aviso al correo del taller." />
       )}
       {lista.length > 0 && (
@@ -57,7 +56,7 @@ export function SolicitudesPorAtender() {
                   <Link to={`/panel/solicitudes/${s.idSolicitud}`} className={estilos.enlaceTarjeta}>
                     <span className="cifras">{numeroSolicitud(s)}</span> · {nombreCompleto(s.cliente)}
                   </Link>
-                  <OrigenSolicitud origen={s.origen} />
+                  <span className={estilos.insigniasTarjeta}><EstadoSolicitud estado={s.estado} /><OrigenSolicitud origen={s.origen} /></span>
                 </div>
                 <p className={estilos.metaTarjeta}>
                   {resumenProducto(s) && <>{resumenProducto(s)}{' · '}</>}

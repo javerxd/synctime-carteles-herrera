@@ -10,6 +10,8 @@ import estilos from './TablaAdaptable.module.css';
  * ensancha la página. Los roles explícitos conservan la semántica de tabla cuando el CSS cambia su forma.
  * columnas: [{ clave, encabezado, alinear: 'inicio' | 'fin', render: (fila) => nodo, principal }]
  * claveFila: nombre de la propiedad única de cada fila, o una función (fila) => clave.
+ * `tonoFila`: (fila) => 'exito' | 'peligro' | undefined. Pinta la fila con un fondo suave (fase 19); el estado
+ * se sigue leyendo en su insignia, así el color nunca es la única señal.
  * `actualizando`: las filas son del filtro anterior y ya se piden las nuevas; se ven atenuadas (aria-busy) en vez
  * de saltar al esqueleto, así la tabla y la paginación no parpadean.
  */
@@ -24,6 +26,7 @@ export function TablaAdaptable({
   vacio,
   tituloVisible = false,
   className,
+  tonoFila,
 }) {
   const clave = typeof claveFila === 'function' ? claveFila : (fila) => fila[claveFila];
 
@@ -69,7 +72,7 @@ export function TablaAdaptable({
           </thead>
           <tbody role="rowgroup">
             {filas.map((fila) => (
-              <tr key={clave(fila)} role="row">
+              <tr key={clave(fila)} role="row" data-tono={tonoFila?.(fila) || undefined}>
                 {columnas.map((c) => {
                   const contenido = c.render ? c.render(fila) : fila[c.clave];
                   // La columna principal (el cliente, el trabajo) es el encabezado de su fila.

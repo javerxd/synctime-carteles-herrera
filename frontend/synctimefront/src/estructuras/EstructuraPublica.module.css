@@ -304,6 +304,12 @@
   border-top: 1px solid var(--color-borde);
   color: var(--color-texto-secundario);
   font-size: var(--tamano-xs);
+  /* Fase 19: los derechos a la izquierda y el logo con el equipo a la derecha; en angosto, uno bajo el otro. */
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--espacio-3) var(--espacio-6);
 }
 
 /* ── Fase 5: contacto del pie, preferencias de cookies y botón flotante de WhatsApp ── */

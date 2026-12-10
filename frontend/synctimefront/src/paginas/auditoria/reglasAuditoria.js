@@ -1,4 +1,4 @@
-// Reglas del visor de auditoría (fase 11): filtros, nombres en español y el detalle legible. Sin React.
+﻿// Reglas del visor de auditoría (fase 11): filtros, nombres en español y el detalle legible. Sin React.
 import { esFecha } from '../../utilidades/fechas';
 import { parametrosBase } from '../../utilidades/filtrosUrl';
 import { TEXTOS_TIPO_CORREO } from '../correos/reglasCorreos';
@@ -61,6 +61,7 @@ const ETIQUETAS = {
   otrosCostos: 'Otros costos',
   costoInstalacion: 'Instalación',
   costoTraslado: 'Traslado',
+  descuento: 'Descuento',
   numeroFactura: 'Número de factura',
   medioPago: 'Medio de pago',
   fechaPago: 'Fecha de pago',

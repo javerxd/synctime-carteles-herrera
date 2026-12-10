@@ -17,9 +17,9 @@ export function CamposPersonal({ campo, nuevo, esUnoMismo, pidePassword }) {
   return (
     <>
       <div className={estilos.dosColumnas}>
-        <Campo etiqueta="Nombre" requerido maxLength={LIMITES.nombrePersona} autoComplete="off" {...campo('nombre')} />
-        <Campo etiqueta="Apellido" requerido maxLength={LIMITES.nombrePersona} autoComplete="off" {...campo('apellido')} />
-        <Campo etiqueta="RUT" requerido maxLength={12} autoComplete="off" ayuda="Con dígito verificador, por ejemplo 12.345.678-5." {...campo('rut')} />
+        <Campo etiqueta="Nombre" soloLetras requerido maxLength={LIMITES.nombrePersona} autoComplete="off" {...campo('nombre')} />
+        <Campo etiqueta="Apellido" soloLetras requerido maxLength={LIMITES.nombrePersona} autoComplete="off" {...campo('apellido')} />
+        <Campo etiqueta="RUT" requerido maxLength={10} autoComplete="off" ayuda="Con dígito verificador, por ejemplo 12345678-5." {...campo('rut')} />
         <Campo etiqueta="Teléfono" requerido type="tel" inputMode="tel" autoComplete="off" ayuda="9 dígitos." {...campo('telefono')} />
       </div>
       <Campo etiqueta="Correo" requerido type="email" inputMode="email" autoComplete="off" maxLength={LIMITES.correo}

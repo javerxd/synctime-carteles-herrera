@@ -14,7 +14,7 @@ export const RUTA_COMPLETAR_GOOGLE = '/cuenta/google/completar';
  * guarda el pase en memoria y sigue en «Completa tu registro» como cliente; un correo de cliente con contraseña (409 cuenta_existente)
  * o de un empleado que desvinculó su Google (409 cuenta_personal_existente) se explica.
  */
-export function IngresoGoogle({ destino = '/cuenta', destinoPersonal = '/panel', alEmpezar }) {
+export function IngresoGoogle({ destino = '/cuenta', destinoPersonal = '/panel', alEmpezar, textoGoogle }) {
   const { ingresarConGoogle } = useSesion();
   const navegar = useNavigate();
   const ubicacion = useLocation();
@@ -50,7 +50,7 @@ export function IngresoGoogle({ destino = '/cuenta', destinoPersonal = '/panel',
 
   return (
     <>
-      <BotonGoogle alCredencial={alCredencial} alFallo={alFallo} antesDeActivar={() => { alEmpezar?.(); return true; }} />
+      <BotonGoogle automatico textoGoogle={textoGoogle} etiqueta="Reintentar con Google" alCredencial={alCredencial} alFallo={alFallo} antesDeActivar={() => { alEmpezar?.(); return true; }} />
       <SeparadorGoogle />
     </>
   );

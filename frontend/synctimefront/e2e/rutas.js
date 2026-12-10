@@ -4,7 +4,7 @@ import { RESPUESTAS, destinoDe, entrarComo, entrarComoCliente } from './apiSimul
 // de accesibilidad (axe a 360, 768 y 1440 px), la prueba de llamadas duplicadas y la de red lenta.
 export const PANTALLAS = [
   ['/', 'Letreros que se ven de lejos.'],
-  ['/ingresar', 'Ingresar'],
+  ['/ingresar', 'Iniciar sesión'],
   ['/consultas', 'Escríbenos'],
   ['/cuenta/registro', 'Crear cuenta'],
   ['/cuenta/recuperar', 'Recuperar tu contraseña'],
@@ -26,6 +26,7 @@ export const PANTALLAS = [
   ['/panel/solicitudes/123', 'Solicitud #123'],
   ['/panel/solicitudes/nueva', 'Registrar solicitud presencial'],
   ['/panel/clientes', 'Clientes'],
+  ['/panel/clientes/nuevo', 'Crear cliente'],
   ['/panel/clientes/9', 'Rosa Pino'],
   ['/panel/cotizaciones', 'Cotizaciones'],
   ['/panel/cotizaciones/45', 'Cotización #45'],
@@ -64,9 +65,9 @@ export const PANTALLAS = [
 /** Las direcciones antiguas que solo redirigen: [desde, hasta, título de la pantalla de destino]. Las abre e2e/rutasNuevas.spec.js. */
 export const REDIRECCIONES = [
   // Fase 18 (I): un solo ingreso; las direcciones antiguas llevan a él.
-  ['/login', '/ingresar', 'Ingresar'],
-  ['/ingresar/cliente', '/ingresar', 'Ingresar'],
-  ['/personal/ingresar', '/ingresar', 'Ingresar'],
+  ['/login', '/ingresar', 'Iniciar sesión'],
+  ['/ingresar/cliente', '/ingresar', 'Iniciar sesión'],
+  ['/personal/ingresar', '/ingresar', 'Iniciar sesión'],
   ['/dashboard', '/panel', 'Hola, Marta'],
 ];
 

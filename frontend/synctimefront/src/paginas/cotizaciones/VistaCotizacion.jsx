@@ -2,7 +2,7 @@ import { EstadoCotizacion } from '../../componentes/ui';
 import { unirClases } from '../../componentes/ui/clases';
 import { formatearFechaHora, formatearPesos } from '../../utilidades/formato';
 import { formatearArea, medidasCm, nombreCompleto, numeroSolicitud } from '../solicitudes/reglasSolicitud';
-import { formatearCantidad, montoOSinCosto, numeroCotizacion, VIAS_RESPUESTA } from './reglasCotizacion';
+import { desgloseIva, formatearCantidad, montoOSinCosto, numeroCotizacion, VIAS_RESPUESTA } from './reglasCotizacion';
 import estilos from './Cotizaciones.module.css';
 
 const nombreProducto = (item) => item.producto?.nombre ?? item.producto ?? 'Letrero';
@@ -117,7 +117,13 @@ export function VistaCotizacion({ cotizacion, nivel = 2, paraCliente = false, bo
           <div><dt>Otros costos</dt><dd className="cifras">{montoOSinCosto(cotizacion.otrosCostos)}</dd></div>
           <div><dt>Instalación</dt><dd className="cifras">{montoOSinCosto(cotizacion.costoInstalacion)}</dd></div>
           <div><dt>Traslado</dt><dd className="cifras">{montoOSinCosto(cotizacion.costoTraslado)}</dd></div>
-          <div className={estilos.filaTotal}><dt>Total</dt><dd className="cifras">{formatearPesos(total)}</dd></div>
+          {Number(cotizacion.descuento) > 0 && (
+            <div><dt>Descuento</dt><dd className="cifras">−{formatearPesos(Number(cotizacion.descuento))}</dd></div>
+          )}
+          {/* Fase 19 (E): el total trae el IVA incluido; se muestra el neto y el IVA 19 % que contiene. */}
+          <div className={estilos.filaNeto}><dt>Neto</dt><dd className="cifras">{formatearPesos(desgloseIva(total).neto)}</dd></div>
+          <div><dt>IVA 19 %</dt><dd className="cifras">{formatearPesos(desgloseIva(total).iva)}</dd></div>
+          <div className={estilos.filaTotal}><dt>Total IVA incluido</dt><dd className="cifras">{formatearPesos(total)}</dd></div>
         </dl>
         <p className={estilos.notaTotal}>
           Valores en pesos, con IVA incluido.{conCentavos ? ' Los subtotales se muestran redondeados al peso.' : ''}

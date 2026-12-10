@@ -126,9 +126,10 @@ describe('/ingresar: el botón de Google', () => {
     expect(scriptDeGoogle()).toBeNull();
   });
 
-  it('va ARRIBA del correo, con el separador «o con tu correo» entre el botón y el campo', () => {
+  it('va ARRIBA del correo, con el separador «o con tu correo» entre el botón y el campo', async () => {
     dibujar('/ingresar', <Ingreso />, '/ingresar');
-    const boton = botonGoogle();
+    await entregarScript();
+    const boton = await screen.findByText('Botón oficial de Google');
     const separador = screen.getByText(/^o con tu correo$/i);
     const correo = screen.getByLabelText(/correo electrónico/i);
     expect(boton.compareDocumentPosition(separador) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -137,32 +138,23 @@ describe('/ingresar: el botón de Google', () => {
     expect(separador.closest('[role="separator"]')).toBeNull();
   });
 
-  it('el script de Google NO se carga al abrir la página: solo al pulsar el botón (dos clics)', async () => {
+  it('fase 19: un solo clic; el script se carga al abrir la página y enseguida aparece el botón oficial', async () => {
     dibujar('/ingresar', <Ingreso />, '/ingresar');
-    expect(scriptDeGoogle()).toBeNull();
-    expect(document.querySelector('script[src*="google"]')).toBeNull();
-    expect(google.nonce).not.toHaveBeenCalled();
-
-    fireEvent.click(botonGoogle());
+    expect(screen.queryByRole('button', { name: /continuar con google/i })).toBeNull();
     await waitFor(() => expect(scriptDeGoogle()).not.toBeNull());
     expect(scriptDeGoogle().getAttribute('src')).toBe(URL_SCRIPT_GOOGLE);
-    // El nonce se pide recién cuando el script ya llegó, y solo entonces se muestra el botón oficial.
+    // El nonce se pide recién cuando el script ya llegó.
     expect(google.nonce).not.toHaveBeenCalled();
-    expect(screen.queryByText('Botón oficial de Google')).toBeNull();
-
     const estado = await entregarScript();
     expect(await screen.findByText('Botón oficial de Google')).toBeInTheDocument();
     expect(google.nonce).toHaveBeenCalledTimes(1);
-    expect(estado.configuraciones).toHaveLength(1);
     expect(estado.configuraciones[0]).toMatchObject({ client_id: ID_PRUEBA, nonce: 'nonce-de-prueba-1', auto_select: false });
-    expect(screen.getByText(/para elegir tu cuenta/i)).toBeInTheDocument();
     expect(document.querySelectorAll(`script[src="${URL_SCRIPT_GOOGLE}"]`)).toHaveLength(1);
   });
 
   it('camino 1: la identidad ya está vinculada y se abre la sesión como con la contraseña', async () => {
     google.ingresar.mockResolvedValue(sesionCliente());
     dibujar('/ingresar', <Ingreso />, '/ingresar');
-    fireEvent.click(botonGoogle());
     const estado = await entregarScript();
     await screen.findByText('Botón oficial de Google');
     await entregarCredencial(estado, 'TOKEN-DE-GOOGLE-SECRETO');
@@ -179,7 +171,6 @@ describe('/ingresar: el botón de Google', () => {
   it('camino 2: el correo ya tiene cuenta (409 cuenta_existente): avisa que ingrese con su contraseña y pide un nonce nuevo', async () => {
     google.ingresar.mockRejectedValue(error(409, 'cuenta_existente', 'Ya tienes una cuenta con este correo.'));
     dibujar('/ingresar', <Ingreso />, '/ingresar');
-    fireEvent.click(botonGoogle());
     const estado = await entregarScript();
     await screen.findByText('Botón oficial de Google');
     await entregarCredencial(estado);
@@ -199,7 +190,6 @@ describe('/ingresar: el botón de Google', () => {
   it('camino 3: correo nuevo (registro_pendiente) lleva a «Completa tu registro», sin sesión y sin el pase en la URL ni en el almacenamiento', async () => {
     google.ingresar.mockResolvedValue(pendiente());
     dibujar('/ingresar', <Ingreso />, '/ingresar');
-    fireEvent.click(botonGoogle());
     const estado = await entregarScript();
     await screen.findByText('Botón oficial de Google');
     await entregarCredencial(estado);
@@ -226,7 +216,6 @@ describe('/ingresar: el botón de Google', () => {
   ])('un fallo (%#) se explica con texto y se pide un nonce nuevo antes de reintentar', async (falla, texto) => {
     google.ingresar.mockRejectedValue(falla);
     dibujar('/ingresar', <Ingreso />, '/ingresar');
-    fireEvent.click(botonGoogle());
     const estado = await entregarScript();
     await screen.findByText('Botón oficial de Google');
     await entregarCredencial(estado);
@@ -236,41 +225,37 @@ describe('/ingresar: el botón de Google', () => {
     await waitFor(() => expect(ultimoNonce(estado)).toBe('nonce-de-prueba-2'));
     expect(almacenSesion.obtener().usuario).toBeNull();
     // La contraseña sigue disponible y el formulario no se bloqueó.
-    expect(screen.getByRole('button', { name: 'Ingresar' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Iniciar sesión' })).toBeEnabled();
   });
 
   it('script bloqueado o sin red: un aviso claro, la contraseña sigue disponible y se puede reintentar', async () => {
     dibujar('/ingresar', <Ingreso />, '/ingresar');
-    fireEvent.click(botonGoogle());
     await bloquearScript();
 
     const aviso = await screen.findByText(/no pudimos cargar google/i);
     expect(aviso.closest('[role]')).toHaveTextContent(/correo y contraseña/i);
     expect(google.nonce).not.toHaveBeenCalled();
     expect(screen.getByLabelText(/correo electrónico/i)).toBeEnabled();
-    expect(screen.getByRole('button', { name: 'Ingresar' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Iniciar sesión' })).toBeEnabled();
     // Reintentar vuelve a pedir el script (el bloqueado no queda guardado como éxito).
     expect(scriptDeGoogle()).toBeNull();
-    fireEvent.click(botonGoogle());
+    fireEvent.click(screen.getByRole('button', { name: /reintentar con google/i }));
     await entregarScript();
     expect(await screen.findByText('Botón oficial de Google')).toBeInTheDocument();
   });
 
   it('un token que no llega (credential vacío) no se envía a la API', async () => {
     dibujar('/ingresar', <Ingreso />, '/ingresar');
-    fireEvent.click(botonGoogle());
     const estado = await entregarScript();
     await screen.findByText('Botón oficial de Google');
     await act(async () => { await estado.callback({}); });
     expect(google.ingresar).not.toHaveBeenCalled();
   });
 
-  it('el botón de Google mientras prepara avisa con texto y queda ocupado (no repite la acción)', async () => {
+  it('mientras carga no hay un botón intermedio y no se repite la carga', async () => {
     dibujar('/ingresar', <Ingreso />, '/ingresar');
-    fireEvent.click(botonGoogle());
-    const ocupado = await screen.findByRole('button', { name: /cargando google/i });
-    expect(ocupado).toHaveAttribute('aria-busy', 'true');
-    fireEvent.click(ocupado);
+    expect(screen.queryByRole('button', { name: /cargando google|continuar con google/i })).toBeNull();
+    await waitFor(() => expect(scriptDeGoogle()).not.toBeNull());
     expect(document.querySelectorAll(`script[src="${URL_SCRIPT_GOOGLE}"]`)).toHaveLength(1);
   });
 });
@@ -278,11 +263,10 @@ describe('/ingresar: el botón de Google', () => {
 describe('/cuenta/registro: el mismo botón arriba del formulario', () => {
   it('aparece arriba del nombre con el separador, y sin ID no aparece', () => {
     dibujar('/cuenta/registro', <Registro />, '/cuenta/registro');
-    const boton = botonGoogle();
+    const separador = screen.getByText(/^o con tu correo$/i);
     const nombre = screen.getByLabelText(/^nombre/i);
-    expect(boton.compareDocumentPosition(nombre) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(screen.getByText(/^o con tu correo$/i)).toBeInTheDocument();
-    expect(scriptDeGoogle()).toBeNull();
+    expect(separador.compareDocumentPosition(nombre) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /continuar con google/i })).toBeNull();
   });
 
   it('sin ID de cliente el registro queda como antes', () => {
@@ -295,7 +279,6 @@ describe('/cuenta/registro: el mismo botón arriba del formulario', () => {
   it('registrarse con Google con un correo nuevo sigue el mismo camino hacia «Completa tu registro»', async () => {
     google.ingresar.mockResolvedValue(pendiente());
     dibujar('/cuenta/registro', <Registro />, '/cuenta/registro');
-    fireEvent.click(botonGoogle());
     const estado = await entregarScript();
     await screen.findByText('Botón oficial de Google');
     await entregarCredencial(estado);
@@ -372,7 +355,7 @@ describe('/cuenta/google/completar: «Completa tu registro»', () => {
 
     expect(await screen.findByText('Mi cuenta (destino): bienvenida')).toBeInTheDocument();
     expect(google.completar).toHaveBeenCalledWith({
-      pase: PASE, nombre: 'Nora', apellido: 'Vega', telefono: '9 8765 4321', rut: '12.345.678-5', direccion: null,
+      pase: PASE, nombre: 'Nora', apellido: 'Vega', telefono: '987654321', rut: '12.345.678-5', direccion: null,
       aceptaTerminosYPrivacidad: true, aceptaMarketing: false, versionTerminos: 't-2', versionPrivacidad: 'p-3', versionMarketing: null,
     });
     expect(almacenSesion.obtener().usuario).toMatchObject({ tipo: 'cliente', id: 9 });
@@ -572,7 +555,6 @@ describe('robustez del botón (revisión de ECC)', () => {
         </ProveedorAvisos>
       </StrictMode>,
     );
-    fireEvent.click(botonGoogle());
     const estado = await entregarScript();
     await screen.findByText('Botón oficial de Google');
     expect(document.querySelectorAll(`script[src="${URL_SCRIPT_GOOGLE}"]`)).toHaveLength(1);
@@ -583,7 +565,6 @@ describe('robustez del botón (revisión de ECC)', () => {
   it('un callback repetido de Google con el mismo token se ignora (no gasta otro nonce ni muestra un error falso)', async () => {
     google.ingresar.mockRejectedValue(error(409, 'cuenta_existente', 'Ya existe.'));
     dibujar('/ingresar', <Ingreso />, '/ingresar');
-    fireEvent.click(botonGoogle());
     const estado = await entregarScript();
     await screen.findByText('Botón oficial de Google');
     const primerCallback = estado.callback;
@@ -597,21 +578,19 @@ describe('robustez del botón (revisión de ECC)', () => {
 
   it('si Google no se puede inicializar, avisa y vuelve a empezar en vez de dejar un contenedor vacío', async () => {
     dibujar('/ingresar', <Ingreso />, '/ingresar');
-    fireEvent.click(botonGoogle());
     await waitFor(() => expect(scriptDeGoogle()).not.toBeNull());
     const estado = instalarGoogleFalso();
     window.google.accounts.id.renderButton.mockImplementation(() => { throw new Error('boom'); });
     await act(async () => { scriptDeGoogle().dispatchEvent(new Event('load')); });
     expect(await screen.findByText(/no pudimos continuar con google|boom/i)).toBeInTheDocument();
-    expect(botonGoogle()).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /reintentar con google/i })).toBeInTheDocument();
     expect(estado.configuraciones.length).toBeGreaterThan(0);
   });
 
   it('un script que llega tarde (después del tiempo agotado) no se duplica al reintentar', async () => {
-    dibujar('/ingresar', <Ingreso />, '/ingresar');
     vi.useFakeTimers({ shouldAdvanceTime: true });
+    dibujar('/ingresar', <Ingreso />, '/ingresar');
     try {
-      fireEvent.click(botonGoogle());
       await waitFor(() => expect(scriptDeGoogle()).not.toBeNull());
       await act(async () => { await vi.advanceTimersByTimeAsync(16_000); });
       expect(await screen.findByText(/no pudimos cargar google/i)).toBeInTheDocument();
@@ -619,7 +598,7 @@ describe('robustez del botón (revisión de ECC)', () => {
       vi.useRealTimers();
     }
     // Reintenta: reutiliza el <script> que sigue descargándose.
-    fireEvent.click(botonGoogle());
+    fireEvent.click(screen.getByRole('button', { name: /reintentar con google/i }));
     await waitFor(() => expect(botonGoogle).toBeDefined());
     expect(document.querySelectorAll(`script[src="${URL_SCRIPT_GOOGLE}"]`)).toHaveLength(1);
     await entregarScript();

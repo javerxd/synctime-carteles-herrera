@@ -26,6 +26,7 @@ Registro de todo requisito que **no** se cumple al pie de la letra, o que no se 
 | Mapa «Cómo llegar» | Teselas de OpenStreetMap | La causa del 403 era `<meta name="referrer" content="no-referrer">` en `index.html`: OpenStreetMap bloquea las peticiones sin Referer. Ahora `strict-origin-when-cross-origin` (envía solo el origen del sitio). Verificado en la app: 6 de 6 teselas cargadas. La dirección de las teselas se puede cambiar con `VITE_MAPA_TESELAS` | Claude, fase 12C | 20-11-2026 |
 | RFS01 (búsqueda de la vitrina) | Vitrina paginada por la API | La vitrina se pide completa (páginas de 100, tope 20) y se filtra en el navegador para que la búsqueda «contiene» responda al escribir; la API de `/catalogo` no cambia. Si el catálogo superara 2.000 trabajos, habría que filtrar en el servidor con `q` | El usuario (búsqueda) y Claude (dónde se filtra) | 20-11-2026 |
 | Nombres y apellidos | Hasta 80 caracteres sin revisar los símbolos | Hasta 20 caracteres, solo letras (con tildes y ñ), sin espacios al inicio ni al final y hasta 5 espacios entre palabras. Solo se valida al crear y editar; no se agrega restricción en la base de datos, para no romper registros existentes. Rechaza «Pérez-Gil» y «O'Higgins». Fase 12D | El usuario | 20-11-2026 |
+| Nombres con apóstrofo o guion | Rechazaba «Pérez-Gil» y «O'Higgins» | Acepta apóstrofo (' ’ ´) y guion entre dos letras; el campo no deja escribir otros símbolos ni números, y el teléfono solo dígitos. Fase 19 | El usuario | 10-12-2026 |
 
 ## Cambios de la revisión con la profesora guía (12-11-2026)
 

@@ -8,6 +8,9 @@ import { estadoEntrega } from './reglasCalendario';
 import { MODALIDADES_CORTAS, nombreDe, numeroPedido } from './reglasPedido';
 import estilos from './Pedidos.module.css';
 
+// Fase 19: el inicio muestra como máximo 5 por lista; el resto está en el calendario.
+export const MAXIMO_ALERTAS = 5;
+
 function ListaAlerta({ id, titulo, pedidos: lista, vacio, enlace, textoEnlace }) {
   return (
     <section aria-labelledby={id} className={estilos.bloqueAlerta}>
@@ -17,7 +20,7 @@ function ListaAlerta({ id, titulo, pedidos: lista, vacio, enlace, textoEnlace })
       </div>
       {lista.length === 0 ? <p className={estilos.nota}>{vacio}</p> : (
         <ul className={estilos.listaAlerta}>
-          {lista.map((p) => (
+          {lista.slice(0, MAXIMO_ALERTAS).map((p) => (
             <li key={p.idPedido}>
               <Link to={`/panel/pedidos/${p.idPedido}`} className={estilos.enlaceAlerta}>
                 <span className="cifras">{numeroPedido(p)}</span> · {nombreDe(p.cliente)}
@@ -30,6 +33,9 @@ function ListaAlerta({ id, titulo, pedidos: lista, vacio, enlace, textoEnlace })
             </li>
           ))}
         </ul>
+      )}
+      {lista.length > MAXIMO_ALERTAS && (
+        <p className={estilos.nota}>Y {lista.length - MAXIMO_ALERTAS} más en el calendario.</p>
       )}
     </section>
   );

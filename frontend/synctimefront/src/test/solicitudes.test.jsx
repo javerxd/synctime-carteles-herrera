@@ -327,6 +327,29 @@ describe('bandeja de solicitudes', () => {
   });
 });
 
+describe('fase 19 B: acciones y color de cada solicitud', () => {
+  const fila = (id, estado) => ({ idSolicitud: id, numero: `#${id}`, fechaChile: '2026-11-14T10:32:00', estado, origen: 'online',
+    cliente: { nombre: 'Rosa', apellido: 'Pino', telefono: '912345678' }, cantidadItems: 1, cantidadAdjuntos: 0, registradaPor: null });
+
+  it('cada fila tiene «Ver detalles»; la aceptada se pinta verde y la rechazada roja', async () => {
+    solicitudes.listar.mockResolvedValue({ elementos: [fila(1, 'aceptado'), fila(2, 'rechazado'), fila(3, 'solicitado')], total: 3, pagina: 1, tamano: 20, totalPaginas: 1 });
+    dibujar('/panel/solicitudes', '/panel/solicitudes', <BandejaSolicitudes />);
+    const ver = await screen.findByRole('link', { name: 'Ver detalles de la solicitud #1' });
+    expect(ver).toHaveAttribute('href', '/panel/solicitudes/1');
+    expect(screen.getByRole('columnheader', { name: 'Acciones' })).toBeInTheDocument();
+    expect(ver.closest('tr')).toHaveAttribute('data-tono', 'exito');
+    expect(screen.getByRole('link', { name: 'Ver detalles de la solicitud #2' }).closest('tr')).toHaveAttribute('data-tono', 'peligro');
+    expect(screen.getByRole('link', { name: 'Ver detalles de la solicitud #3' }).closest('tr')).not.toHaveAttribute('data-tono');
+  });
+
+  it('el orden dice «Más recientes» y «Más antiguas»', async () => {
+    solicitudes.listar.mockResolvedValue({ elementos: [], total: 0, pagina: 1, tamano: 20, totalPaginas: 0 });
+    dibujar('/panel/solicitudes', '/panel/solicitudes', <BandejaSolicitudes />);
+    const orden = screen.getByRole('combobox', { name: 'Orden' });
+    expect(within(orden).getAllByRole('option').map((o) => o.textContent)).toEqual(['Más recientes', 'Más antiguas']);
+  });
+});
+
 describe('ficha de la solicitud', () => {
   const FICHA = {
     ...COMPROBANTE,

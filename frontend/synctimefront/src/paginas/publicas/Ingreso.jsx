@@ -193,8 +193,8 @@ export default function Ingreso() {
     <div className={estilos.pagina}>
       <Tarjeta como="section" aria-labelledby="titulo-ingreso" className={estilos.tarjeta}>
         <img src="/marca/logo-lh-256.webp" alt="" width="56" height="56" className={estilos.logo} />
-        <h1 id="titulo-ingreso" className={estilos.titulo}>Ingresar</h1>
-        <p className={estilos.bajada}>Clientes y personal de Letreros Herrera: entra con tu correo y tu contraseña.</p>
+        <h1 id="titulo-ingreso" className={estilos.titulo}>Iniciar sesión</h1>
+        <p className={estilos.bajada}>Inicia sesión con Google o con tu correo y contraseña.</p>
 
         {estado?.errorSalida && <Aviso tono="peligro" titulo={estado.errorSalida} />}
         {/* `avisoTono` lo usa quien trae a la persona de vuelta (por ejemplo, un registro con Google que venció). */}
@@ -217,6 +217,7 @@ export default function Ingreso() {
         {/* «Continuar con Google» arriba del correo, con su separador (solo si hay ID de cliente de Google). */}
         {!capturando && (
           <IngresoGoogle
+            textoGoogle="signin_with"
             destino={destinoTrasIngresar(estado, 'cliente')}
             destinoPersonal={destinoTrasIngresar(estado, 'empleado')}
             alEmpezar={() => { setErrores({}); setElegir(false); }}
@@ -255,8 +256,8 @@ export default function Ingreso() {
           <p className={estilos.olvido}>
             <Enlace como={Link} to="/cuenta/recuperar">¿Olvidaste tu contraseña?</Enlace>
           </p>
-          <Boton type="submit" anchoCompleto cargando={cargando && !verificando && !elegir} textoCargando="Ingresando…" disabled={capturando || (cargando && elegir)}>
-            Ingresar
+          <Boton type="submit" anchoCompleto cargando={cargando && !verificando && !elegir} textoCargando="Iniciando sesión…" disabled={capturando || (cargando && elegir)}>
+            Iniciar sesión
           </Boton>
           {!capturando && (
             <Boton ref={botonRostro} variante="secundario" anchoCompleto iconoInicio={ScanFace}
@@ -276,11 +277,10 @@ export default function Ingreso() {
         )}
 
         <div className={estilos.separador}>
-          <p>¿Aún no tienes cuenta de cliente? Créala en un minuto con tu correo.</p>
+          <p>¿Aún no tienes cuenta?</p>
           <Boton como={Link} to="/cuenta/registro" state={estado} variante="secundario" anchoCompleto iconoInicio={UserPlus}>
             Crear cuenta
           </Boton>
-          <p>Las cuentas del personal las crea la administración del taller.</p>
         </div>
       </Tarjeta>
     </div>

@@ -81,7 +81,7 @@ describe('barra superior', () => {
   it('quita «Cómo llegar» y «Contacto»: quedan Trabajos, Horario y Consultas', async () => {
     estructura();
     const menu = screen.getByRole('navigation', { name: 'Principal' });
-    expect(within(menu).getByRole('link', { name: 'Trabajos' })).toBeInTheDocument();
+    expect(within(menu).getByRole('link', { name: 'Catálogo' })).toBeInTheDocument();
     expect(within(menu).getByRole('link', { name: 'Horario' })).toBeInTheDocument();
     expect(within(menu).getByRole('link', { name: 'Consultas' })).toHaveAttribute('href', '/consultas');
     expect(within(menu).queryByRole('link', { name: 'Cómo llegar' })).not.toBeInTheDocument();
@@ -91,7 +91,7 @@ describe('barra superior', () => {
 
   it('«Ingresar» lleva el icono de usuario y «Solicitar cotización» es el botón principal', async () => {
     estructura();
-    const ingresar = screen.getByRole('link', { name: 'Ingresar' });
+    const ingresar = screen.getByRole('link', { name: 'Iniciar sesión' });
     expect(ingresar).toHaveAttribute('href', '/ingresar');
     expect(ingresar.querySelector('svg.lucide-user-round')).not.toBeNull();
     const solicitar = screen.getByRole('link', { name: 'Solicitar cotización' });
@@ -130,13 +130,13 @@ describe('barra superior', () => {
       estructura('/consultas');
       fireEvent.click(within(screen.getByRole('navigation', { name: 'Principal' })).getByRole('link', { name: 'Consultas' }));
       await waitFor(() => expect(desplazar).toHaveBeenCalledTimes(1));
-      fireEvent.click(screen.getByRole('link', { name: 'Ingresar' }));
+      fireEvent.click(screen.getByRole('link', { name: 'Iniciar sesión' }));
       await waitFor(() => expect(desplazar).toHaveBeenCalledTimes(2));
     });
 
     it('un ancla de la portada (/#vitrina) no sube: baja a su sección', async () => {
       estructura('/consultas');
-      fireEvent.click(within(screen.getByRole('navigation', { name: 'Principal' })).getByRole('link', { name: 'Trabajos' }));
+      fireEvent.click(within(screen.getByRole('navigation', { name: 'Principal' })).getByRole('link', { name: 'Catálogo' }));
       await screen.findByText(/Portada/);
       expect(desplazar).not.toHaveBeenCalled();
     });

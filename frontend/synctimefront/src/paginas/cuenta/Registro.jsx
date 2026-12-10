@@ -100,20 +100,20 @@ export default function Registro() {
         </p>
 
         {/* Fase 14B: el registro con Google va arriba del formulario, con su separador (solo si hay ID de cliente de Google). */}
-        <IngresoGoogle destino="/cuenta" />
+        <IngresoGoogle destino="/cuenta" textoGoogle="signup_with" />
 
         <form ref={refFormulario} className={estilos.formulario} onSubmit={enviar} noValidate>
           <div ref={refResultado} tabIndex={-1} className={estilos.resultado}>
             {estado.error && <Aviso tono="peligro" titulo={estado.error} />}
           </div>
 
-          <Campo etiqueta="Nombre" requerido maxLength={LIMITES.nombre} autoComplete="given-name" {...texto('nombre')} />
-          <Campo etiqueta="Apellido" requerido maxLength={LIMITES.nombre} autoComplete="family-name" {...texto('apellido')} />
-          <Campo etiqueta="Teléfono" requerido type="tel" inputMode="tel" maxLength={16} autoComplete="tel-national"
-            ayuda="9 dígitos, por ejemplo 9 1234 5678." {...texto('telefono')} />
+          <Campo etiqueta="Nombre" soloLetras requerido maxLength={LIMITES.nombre} autoComplete="given-name" {...texto('nombre')} />
+          <Campo etiqueta="Apellido" soloLetras requerido maxLength={LIMITES.nombre} autoComplete="family-name" {...texto('apellido')} />
+          <Campo etiqueta="Teléfono" requerido type="tel" inputMode="tel" autoComplete="tel-national"
+            ayuda="9 dígitos, por ejemplo 912345678." {...texto('telefono')} />
           <Campo etiqueta="Correo electrónico" requerido type="email" inputMode="email" maxLength={LIMITES.correo} autoComplete="email"
             ayuda="Con él ingresas y recuperas tu contraseña. Te enviaremos un enlace para confirmarlo." {...texto('correo')} />
-          <Campo etiqueta="RUT" maxLength={12} autoComplete="off" ayuda="Opcional. Con dígito verificador, por ejemplo 12.345.678-5."
+          <Campo etiqueta="RUT" maxLength={10} autoComplete="off" ayuda="Opcional. Con dígito verificador, por ejemplo 12345678-5."
             {...texto('rut')} />
           <Campo etiqueta="Dirección" maxLength={LIMITES.direccion} autoComplete="street-address" ayuda="Opcional."
             {...texto('direccion')} />

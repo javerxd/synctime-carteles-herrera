@@ -92,6 +92,8 @@ export const clientes = {
       throw error;
     }
   },
+  /** Fase 19: GET /clientes/coincidencias → los activos con el mismo nombre, apellido o teléfono (lista). */
+  coincidencias: ({ nombre, apellido, telefono }) => api.get('/clientes/coincidencias', { parametros: { nombre, apellido, telefono } }),
   /** { rut?, nombre, apellido, telefono, email?, direccion? } → cliente. 409 si el teléfono ya existe. */
   crear: (cliente) => api.post('/clientes', { activo: true, ...cliente }),
   /** Con la versión vista (If-Match, fase 9, RNFP10): 409 version_obsoleta si otra persona cambió la ficha. */

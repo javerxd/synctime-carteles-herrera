@@ -106,8 +106,10 @@
   pointer-events: none;
 }
 
-/* La región del error siempre existe (para que el anuncio funcione) y no ocupa sitio vacía */
+/* La región del error siempre existe (para que el anuncio funcione) y reserva su línea aunque esté vacía:
+   así el cuadro no se mueve al aparecer el error (fase 19). */
 .error {
+  min-height: calc(var(--tamano-sm) * var(--interlineado-compacto));
   display: flex;
   align-items: flex-start;
   gap: var(--espacio-1-5);
@@ -115,10 +117,6 @@
   font-size: var(--tamano-sm);
   font-weight: var(--peso-medio);
   line-height: var(--interlineado-compacto);
-}
-
-.error:empty {
-  display: none;
 }
 
 .iconoError {

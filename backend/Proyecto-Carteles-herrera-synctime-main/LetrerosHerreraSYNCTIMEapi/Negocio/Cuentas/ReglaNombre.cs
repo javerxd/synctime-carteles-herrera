@@ -20,8 +20,14 @@ public static partial class ReglaNombre
     public const string Largo = "largo";
 
     // Letras con sus marcas combinadas (una tilde escrita aparte), separadas por un solo espacio.
-    [GeneratedRegex(@"^[\p{L}\p{M}]+( [\p{L}\p{M}]+)*$")]
+    [GeneratedRegex(@"^[^ ]+( [^ ]+)*$")]
     private static partial Regex SoloLetras();
+
+    // Fase 19: una palabra son letras, con apóstrofos (' ’ ´) o guion solo entre dos letras: O'Higgins, Pérez-Gil.
+    [GeneratedRegex(@"^\p{L}[\p{L}\p{M}]*(?:['’´-]\p{L}[\p{L}\p{M}]*)*$")]
+    private static partial Regex Palabra();
+
+    private static bool EsSeparador(char c) => c is '\'' or '’' or '´' or '-';
 
     // null si el valor cumple; si no, el código de la primera regla que falla (orden: vacío, bordes,
     // caracteres, espacios, largo).
@@ -35,11 +41,11 @@ public static partial class ReglaNombre
         if (valor.Length > TopeDeRevision)
             return Largo;
         foreach (var c in valor)
-            if (c != ' ' && !char.IsLetter(c) && char.GetUnicodeCategory(c) is not (System.Globalization.UnicodeCategory.NonSpacingMark
+            if (c != ' ' && !EsSeparador(c) && !char.IsLetter(c) && char.GetUnicodeCategory(c) is not (System.Globalization.UnicodeCategory.NonSpacingMark
                 or System.Globalization.UnicodeCategory.SpacingCombiningMark or System.Globalization.UnicodeCategory.EnclosingMark))
                 return Caracteres;
         // Cada palabra empieza con una letra: una marca combinante suelta («́») no es un nombre.
-        if (valor.Split(' ').Any(palabra => palabra.Length > 0 && !char.IsLetter(palabra[0])))
+        if (valor.Split(' ').Any(palabra => palabra.Length > 0 && !Palabra().IsMatch(palabra)))
             return Caracteres;
         if (!SoloLetras().IsMatch(valor) || valor.Count(c => c == ' ') > MaximoEspacios)
             return Espacios;
@@ -50,7 +56,7 @@ public static partial class ReglaNombre
     {
         Bordes => "Quita los espacios al inicio y al final.",
         Espacios => $"Deja un solo espacio entre palabras, hasta {MaximoEspacios + 1} palabras.",
-        _ => $"Usa solo letras, hasta {MaximoCaracteres} caracteres.",
+        _ => $"Usa solo letras (y ' o - dentro de una palabra), hasta {MaximoCaracteres} caracteres.",
     };
 
     // El mensaje para mostrar junto al campo, o null si el valor es válido. «mensajeVacio» es el del

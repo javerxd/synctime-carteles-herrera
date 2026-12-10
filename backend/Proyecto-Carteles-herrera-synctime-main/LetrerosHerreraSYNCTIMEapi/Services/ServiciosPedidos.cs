@@ -132,6 +132,7 @@ public sealed class ServicioPedidos(LetrerosHerreradbContext db, ColaEnTransacci
     public async Task<ResultadoPedido> CrearDirectoAsync(PersonalQueOpera quien, EntradaPedidoDirecto entrada, CancellationToken ct)
     {
         var hoy = TiempoChile.Hoy(reloj);
+        entrada = entrada with { Cotizacion = await ConsultasDeCotizacion.ConMedidasAsync(db, entrada.Cotizacion, ct) };
         var errores = ValidacionSolicitud.Validar(entrada.DescripcionGeneral, entrada.Detalles, adjuntos: null);
         await ValidarProductosAsync(entrada.Detalles, errores, ct);
         var cliente = await db.Clientes.AsNoTracking().Where(c => c.IdCliente == entrada.IdCliente).Select(c => new { c.Activo }).FirstOrDefaultAsync(ct);

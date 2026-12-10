@@ -124,7 +124,7 @@ describe('Acceso del personal: entrar con rostro y prueba de vida', () => {
     expect(screen.getByRole('button', { name: /entrar con rostro/i })).toHaveFocus();
 
     fireEvent.change(campoPassword(), { target: { value: 'una-password' } });
-    fireEvent.click(screen.getByRole('button', { name: /^ingresar$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^iniciar sesión$/i }));
     await avanzar(10);
     expect(almacenSesion.obtenerToken()).toBe('con-password');
   });
@@ -135,7 +135,7 @@ describe('Acceso del personal: entrar con rostro y prueba de vida', () => {
     renderLogin();
     escribirEmail();
     fireEvent.change(campoPassword(), { target: { value: 'una-password-1' } });
-    fireEvent.click(screen.getByRole('button', { name: /^ingresar$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^iniciar sesión$/i }));
     await avanzar(10);
     expect(localStorage.getItem(`synctime_equipo:${EMAIL.toLowerCase()}`)).toBe('e2.1.2.1999999999.firma');
   });

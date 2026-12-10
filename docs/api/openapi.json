@@ -530,7 +530,7 @@
         "tags": [
           "Cotizaciones"
         ],
-        "summary": "Edita una cotización «pendiente» (If-Match): reemplaza sus líneas, mano de obra, otros costos y observaciones",
+        "summary": "Edita una cotización «pendiente» (If-Match): reemplaza sus líneas, mano de obra, otros costos, descuento y observaciones. Fase 19: una línea con piezas (y ancho, alto y unidadMedidas cm o m según el material: m2, metro lineal o unidad) se calcula en el servidor; el descuento en pesos se resta del total",
         "x-acceso": "personal"
       },
       "delete": {
@@ -857,6 +857,15 @@
           "Clientes"
         ],
         "summary": "Busca un cliente por teléfono o RUT antes del registro presencial; responde una lista de 0 o 1 cliente",
+        "x-acceso": "personal"
+      }
+    },
+    "/api/v1/clientes/coincidencias": {
+      "get": {
+        "tags": [
+          "Clientes"
+        ],
+        "summary": "Clientes activos con el mismo nombre, apellido o teléfono, para confirmar antes de crear uno nuevo (hasta 20)",
         "x-acceso": "personal"
       }
     },

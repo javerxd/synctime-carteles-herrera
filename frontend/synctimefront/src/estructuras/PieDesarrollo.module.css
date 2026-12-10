@@ -1,0 +1,45 @@
+/* Fase 19: logo institucional y equipo de desarrollo, en la misma línea que los derechos (se apilan en angosto). */
+.desarrollo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--espacio-2) var(--espacio-3);
+}
+
+.logo {
+  display: block;
+  width: auto;
+  height: 2.5rem;
+}
+
+.fino {
+  color: var(--color-texto-secundario);
+  font-size: var(--tamano-xs);
+}
+
+.lista {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--espacio-1) var(--espacio-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.enlace {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--espacio-1-5);
+  min-height: 1.5rem; /* objetivo táctil de 24 px (WCAG 2.5.8) */
+  color: var(--color-texto-secundario);
+  font-size: var(--tamano-xs);
+  font-weight: var(--peso-medio);
+  text-decoration: none;
+  transition: color var(--duracion-estado) var(--curva-estandar);
+}
+
+.enlace:hover {
+  color: var(--color-enlace, var(--color-acento));
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}

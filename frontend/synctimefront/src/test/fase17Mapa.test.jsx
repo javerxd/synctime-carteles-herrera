@@ -7,11 +7,12 @@ import { MapaUbicacion } from '../paginas/publicas/mapa/MapaUbicacion';
 // OpenStreetMap no permite descargarlas por adelantado, así que la portada ya no muestra una imagen hecha con
 // ellas. Antes de activar el mapa se ve un recuadro propio con la dirección; nada del mapa viene de terceros.
 describe('mapa de la portada sin imagen de teselas descargadas', () => {
-  it('muestra la dirección y el botón del mapa, sin ninguna imagen', () => {
+  it('antes de llegar a la pantalla muestra la dirección, sin ninguna imagen ni botón para activar el mapa', () => {
     const { container } = render(<MapaUbicacion />);
     expect(container.querySelector('img')).toBeNull();
     expect(screen.getByText(/Villagrán 810/)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Mapa interactivo' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Mapa interactivo' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Ver la fachada' })).toBeInTheDocument();
   });
 
   it('el sitio ya no publica la imagen ni el script que la generaba', () => {

@@ -13,7 +13,7 @@ export function telefonoNormalizado(valor) {
   return limpio;
 }
 
-/** El RUT como lo guarda la API: 12.345.678-5. */
+/** El RUT como lo guarda la API: 12345678-5. */
 export const rutNormalizado = (valor) => (String(valor ?? '').trim() ? formatearRut(valor) : '');
 
 /** Buscar: al menos uno, y bien escrito. */
@@ -23,8 +23,8 @@ export function validarBusqueda({ telefono = '', rut = '' }) {
     errores.telefono = 'Escribe el teléfono o el RUT del cliente para buscarlo.';
     return errores;
   }
-  if (telefono.trim() && !esTelefono(telefono)) errores.telefono = 'Escribe un teléfono de 9 dígitos, por ejemplo 9 1234 5678.';
-  if (rut.trim() && !validarRut(rut)) errores.rut = 'El RUT no es válido. Revisa el número y el dígito verificador, por ejemplo 12.345.678-5.';
+  if (telefono.trim() && !esTelefono(telefono)) errores.telefono = 'Escribe un teléfono de 9 dígitos, por ejemplo 912345678.';
+  if (rut.trim() && !validarRut(rut)) errores.rut = 'El RUT no es válido. Revisa el número y el dígito verificador, por ejemplo 12345678-5.';
   return errores;
 }
 
@@ -37,8 +37,8 @@ export function validarCliente({ nombre = '', apellido = '', telefono = '', rut 
   if (errorDelNombre) errores.nombre = errorDelNombre;
   const errorDelApellido = errorNombre(apellido, 'Escribe el apellido del cliente.');
   if (errorDelApellido) errores.apellido = errorDelApellido;
-  if (!esTelefono(telefono)) errores.telefono = 'Escribe un teléfono de 9 dígitos, por ejemplo 9 1234 5678.';
-  if (rut.trim() && !validarRut(rut)) errores.rut = 'El RUT no es válido. Revisa el número y el dígito verificador, por ejemplo 12.345.678-5.';
+  if (!esTelefono(telefono)) errores.telefono = 'Escribe un teléfono de 9 dígitos, por ejemplo 912345678.';
+  if (rut.trim() && !validarRut(rut)) errores.rut = 'El RUT no es válido. Revisa el número y el dígito verificador, por ejemplo 12345678-5.';
   if (email.trim() && (!CORREO.test(email.trim()) || email.trim().length > LIMITES.correo)) errores.email = 'Escribe un correo válido, por ejemplo nombre@correo.cl, o déjalo en blanco.';
   if (direccion.trim().length > LIMITES.direccion) errores.direccion = `Usa hasta ${LIMITES.direccion} caracteres.`;
   return errores;

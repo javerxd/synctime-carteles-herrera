@@ -11,6 +11,8 @@ import NuevaSolicitud from '../paginas/solicitudes/NuevaSolicitud';
 import { FichaCliente } from '../paginas/solicitudes/panel/Clientes';
 import { almacenSesion } from '../sesion/sesion';
 
+// Fase 19: guardar la ficha del cliente confirma con SweetAlert2; aquí se acepta siempre.
+vi.mock('../paginas/compartidos/alertas', async (original) => ({ ...(await original()), confirmarGuardar: vi.fn(async () => true) }));
 vi.mock('../api/authService', () => ({ COOKIE_CSRF: 'synctime_csrf', default: { renovar: vi.fn(), salir: vi.fn(), reenviarVerificacion: vi.fn() } }));
 vi.mock('../api/panel', () => ({
   panel: {

@@ -1,4 +1,4 @@
-using System.Text.Encodings.Web;
+﻿using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using LetrerosHerreraSYNCTIMEapi.Models;
@@ -40,7 +40,7 @@ public static class ReglasAuditoria
     {
         [typeof(Solicitud)] = new("solicitud", "Solicitud", C("Estado", "EliminadoLogico", "FechaEliminacionLogica", "IdCliente", "IdEmpleadoRegistra")),
         [typeof(SolicitudDetalle)] = new("solicitud_detalle", "Ítem de solicitud", C("IdSolicitud", "IdProducto", "AnchoMm", "AltoMm", "Cantidad")),
-        [typeof(Cotizacion)] = new("cotizacion", "Cotización", C("IdSolicitud", "Estado", "CostoManoObra", "OtrosCostos", "CostoInstalacion", "CostoTraslado", "TotalCotizacion",
+        [typeof(Cotizacion)] = new("cotizacion", "Cotización", C("IdSolicitud", "Estado", "CostoManoObra", "OtrosCostos", "CostoInstalacion", "CostoTraslado", "Descuento", "TotalCotizacion",
             "CostoMaterialesTotal", "ViaRespuesta", "FechaRespuesta", "EliminadoLogico", "IdEmpleadoRespuesta")),
         [typeof(Pedido)] = new("pedido", "Pedido", C("IdSolicitud", "EstadoPedido", "EstadoPago", "MontoBaseTrabajo", "CostoInstalacionAdicional",
             "MontoTotalFinal", "MontoAbonado", "SaldoPendiente", "FechaEntregaEstimada", "FechaEntregaReal", "ModalidadEntrega", "IdEmpleadoResponsable",

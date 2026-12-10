@@ -73,7 +73,8 @@ export function registradaPor(s) {
 }
 
 /** Lo que muestra el inicio del panel: las «Solicitadas», de la más antigua a la más nueva. */
-export const FILTRO_PENDIENTES = { estado: 'solicitado', orden: 'fecha_asc', pagina: 1, tamano: 5 };
+// Fase 19: el inicio muestra las 5 solicitudes agregadas más recientes, de cualquier estado.
+export const FILTRO_PENDIENTES = { orden: 'fecha_desc', pagina: 1, tamano: 5 };
 
 /** «Banners», o «Banners y 2 más» cuando la solicitud trae varios letreros (fila corta de «Solicitudes por atender»). */
 export function resumenProducto(solicitud) {
