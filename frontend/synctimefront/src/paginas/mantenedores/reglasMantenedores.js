@@ -5,7 +5,7 @@ import { pesosDesdeTexto } from '../cotizaciones/reglasCotizacion';
 import { cmAMm, numero } from '../solicitudes/reglasSolicitud';
 import { parametrosBase } from '../../utilidades/filtrosUrl';
 import { MAXIMO_CARACTERES, errorNombre } from '../../utilidades/reglaNombre';
-import { validarRut } from '../../utilidades/rut';
+import { rutCorto, validarRut } from '../../utilidades/rut';
 
 // ── Listados ──
 
@@ -200,7 +200,7 @@ export const EMPLEADO_VACIO = {
   rut: '', nombre: '', apellido: '', telefono: '', email: '', rol: '', password: '', passwordRepetida: '', passwordActual: '',
 };
 export const empleadoDesdeApi = (e) => ({
-  rut: e?.rut ?? '', nombre: e?.nombre ?? '', apellido: e?.apellido ?? '', telefono: e?.telefono ?? '', email: e?.email ?? '',
+  rut: rutCorto(e?.rut ?? ''), nombre: e?.nombre ?? '', apellido: e?.apellido ?? '', telefono: e?.telefono ?? '', email: e?.email ?? '',
   rol: e?.rol ?? '', password: '', passwordRepetida: '', passwordActual: '',
 });
 /**
@@ -224,10 +224,10 @@ export function empleadoParaApi(f, { nuevo = false, requierePassword = false } =
 export function validarEmpleado(f, { nuevo = false, requierePassword = false } = {}) {
   const correo = texto(f.email);
   const errores = {
-    rut: !texto(f.rut) ? 'Escribe el RUT.' : validarRut(f.rut) ? null : 'El RUT no es válido. Revisa el número y el dígito verificador, por ejemplo 12.345.678-5.',
+    rut: !texto(f.rut) ? 'Escribe el RUT.' : validarRut(f.rut) ? null : 'El RUT no es válido. Revisa el número y el dígito verificador, por ejemplo 12345678-5.',
     nombre: errorNombre(f.nombre, 'Escribe el nombre.'),
     apellido: errorNombre(f.apellido, 'Escribe el apellido.'),
-    telefono: esTelefono(f.telefono) ? null : 'Escribe un teléfono de 9 dígitos, por ejemplo 9 1234 5678.',
+    telefono: esTelefono(f.telefono) ? null : 'Escribe un teléfono de 9 dígitos, por ejemplo 912345678.',
     email: !correo ? 'Escribe el correo con que ingresará.' : CORREO.test(correo) && correo.length <= LIMITES.correo ? null : 'Escribe un correo válido, por ejemplo nombre@correo.cl.',
     rol: f.rol in ROLES ? null : 'Elige el rol.',
   };

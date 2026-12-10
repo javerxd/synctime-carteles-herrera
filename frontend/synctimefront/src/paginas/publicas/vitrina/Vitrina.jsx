@@ -70,7 +70,7 @@ export function Vitrina() {
     <section id="vitrina" className={estilos.seccionAlterna} aria-labelledby="titulo-vitrina">
       <div className={estilos.contenedorSimple}>
         <div className={estilos.encabezado}>
-          <h2 id="titulo-vitrina">Trabajos realizados</h2>
+          <h2 id="titulo-vitrina">Nuestro catálogo</h2>
           <p className={estilos.descripcion}>Precios de referencia: cada trabajo se cotiza según medidas, materiales e instalación.</p>
         </div>
 

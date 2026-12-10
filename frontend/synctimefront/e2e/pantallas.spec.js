@@ -93,7 +93,7 @@ test('dashboard: el anillo filtra la tabla, cada gráfico tiene su tabla y el sa
 
 test('sin sesión, el panel lleva al acceso del personal', async ({ page }) => {
   await page.goto('/panel/pedidos');
-  await expect(page.getByRole('heading', { level: 1, name: 'Ingresar' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Iniciar sesión' })).toBeVisible();
 });
 
 test('el código QR del portal se dibuja y se puede descargar', async ({ page }) => {
@@ -296,7 +296,7 @@ test('salir del panel avisa a la API y vuelve al acceso del personal', async ({ 
   const salida = page.waitForRequest((r) => r.url().endsWith('/api/v1/auth/salir') && r.method() === 'POST');
   await page.getByRole('button', { name: 'Cerrar sesión' }).click();
   await salida;
-  await expect(page.getByRole('heading', { level: 1, name: 'Ingresar' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Iniciar sesión' })).toBeVisible();
 });
 
 test('sin sesión, Mi cuenta lleva al ingreso único; su «¿Olvidaste tu contraseña?» va a la recuperación', async ({ page }) => {
@@ -304,7 +304,7 @@ test('sin sesión, Mi cuenta lleva al ingreso único; su «¿Olvidaste tu contra
   await page.goto('/cuenta');
   // Fase 18 (I): la guarda lleva al ingreso único (ya no hay selector ni formularios separados).
   await expect(page).toHaveURL(/\/ingresar$/);
-  await expect(page.getByRole('heading', { level: 1, name: 'Ingresar' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Iniciar sesión' })).toBeVisible();
   await expect(page.getByRole('link', { name: '¿Olvidaste tu contraseña?' })).toHaveAttribute('href', '/cuenta/recuperar');
 });
 
@@ -389,7 +389,7 @@ test('recuperación en dos pasos: pide el código, cambia la contraseña y vuelv
 
   await codigo.fill('123456');
   await page.getByRole('button', { name: 'Cambiar contraseña' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Ingresar' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Iniciar sesión' })).toBeVisible();
   await expect(page.getByText('Tu contraseña se cambió. Ingresa con la nueva.')).toBeVisible();
   expect(pedidos[0]).toEqual({ tipo: 'cliente', correo: 'rosa@correo.test' });
   expect(pedidos[2]).toEqual({ tipo: 'cliente', correo: 'rosa@correo.test', codigo: '123456', password: 'nueva-clave-1' });
@@ -447,10 +447,10 @@ test('sin sesión, «Solicitar cotización» pasa por el ingreso y vuelve al for
   await page.getByRole('main').getByRole('link', { name: 'Solicitar cotización' }).first().click();
   // El selector conserva adónde volver: al elegir «Cliente» y entrar, termina en el formulario.
   await page.getByRole('main').getByRole('link', { name: /Cliente/ }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Ingresar' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Iniciar sesión' })).toBeVisible();
   await page.getByRole('textbox', { name: 'Correo electrónico' }).fill('rosa@correo.test');
   await page.getByLabel(/^Contraseña/).fill('clave-de-prueba');
-  await page.getByRole('button', { name: 'Ingresar' }).click();
+  await page.getByRole('button', { name: 'Iniciar sesión' }).click();
   await expect(page).toHaveURL(/\/cuenta\/solicitud$/);
   await expect(page.getByRole('heading', { level: 1, name: 'Solicitar una cotización' })).toBeVisible();
 });
@@ -644,10 +644,10 @@ test('el enlace «Ver solicitud» del correo pide ingresar y vuelve a la ficha',
     return ruta.fulfill({ json: RESPUESTAS[destino] ?? [] });
   });
   await page.goto('/panel/solicitudes/123');
-  await expect(page.getByRole('heading', { level: 1, name: 'Ingresar' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Iniciar sesión' })).toBeVisible();
   await page.getByRole('textbox', { name: 'Correo electrónico' }).fill('operario@letreria.test');
   await page.getByLabel(/^Contraseña/).fill('clave-de-prueba');
-  await page.getByRole('button', { name: 'Ingresar', exact: true }).click();
+  await page.getByRole('button', { name: 'Iniciar sesión', exact: true }).click();
   await expect(page).toHaveURL(/\/panel\/solicitudes\/123$/);
   await expect(page.getByRole('heading', { level: 1, name: 'Solicitud #123' })).toBeVisible();
 });
@@ -1222,7 +1222,7 @@ test('12C: la barra tiene Trabajos, Horario y Consultas; sin «Cómo llegar»; e
   await page.setViewportSize({ width: 1440, height: 800 });
   await page.goto('/');
   const barra = page.getByRole('banner');
-  for (const nombre of ['Trabajos', 'Horario', 'Consultas']) await expect(barra.getByRole('link', { name: nombre })).toBeVisible();
+  for (const nombre of ['Servicios', 'Catálogo', 'Horario', 'Consultas']) await expect(barra.getByRole('link', { name: nombre })).toBeVisible();
   await expect(barra.getByRole('link', { name: 'Cómo llegar' })).toHaveCount(0);
   await expect(barra.getByRole('link', { name: 'Contacto' })).toHaveCount(0);
   await expect(barra.getByText('Cerrado')).toBeVisible();
@@ -1290,7 +1290,7 @@ test('12C: la marca, «Consultas» y «Ingresar» llevan arriba aunque ya se est
   const barra = page.getByRole('banner');
   // Se repite el desplazamiento hasta que la página (que aún carga) sea lo bastante larga.
   const bajar = () => expect.poll(() => page.evaluate(() => { window.scrollTo(0, 600); return window.scrollY; })).toBeGreaterThan(100);
-  for (const [enlace, ruta] of [['Letreros Herrera', '/'], ['Consultas', '/consultas'], ['Ingresar', '/ingresar']]) {
+  for (const [enlace, ruta] of [['Letreros Herrera', '/'], ['Consultas', '/consultas'], ['Iniciar sesión', '/ingresar']]) {
     await bajar();
     await barra.getByRole('link', { name: enlace }).click();
     await expect(page).toHaveURL(new RegExp(`${ruta}$`));
@@ -1336,7 +1336,7 @@ test('18 (I): las direcciones antiguas del ingreso llevan al ingreso único', as
   for (const antigua of ['/ingresar/cliente', '/personal/ingresar', '/login']) {
     await page.goto(antigua);
     await expect(page).toHaveURL(/\/ingresar$/);
-    await expect(page.getByRole('heading', { level: 1, name: 'Ingresar' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Iniciar sesión' })).toBeVisible();
   }
 });
 
@@ -1345,7 +1345,7 @@ test('12C: a 360 px la barra muestra marca, cartel, «Ingresar» y menú sin des
   await page.setViewportSize({ width: 360, height: 800 });
   await page.goto('/');
   const barra = page.getByRole('banner');
-  await expect(barra.getByRole('link', { name: 'Ingresar' })).toBeVisible();
+  await expect(barra.getByRole('link', { name: 'Iniciar sesión' })).toBeVisible();
   await expect(barra.getByRole('button', { name: 'Menú' })).toBeVisible();
   await expect(barra.getByText('Cerrado')).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
@@ -1505,7 +1505,7 @@ test('fase 12D: un nombre con números se rechaza en el registro, junto a su cam
   await nombre.fill('Ana2');
   await page.getByRole('textbox', { name: /^Apellido/ }).fill('Pérez');
   await page.getByRole('button', { name: 'Crear cuenta' }).click();
-  await expect(page.getByText('Usa solo letras, hasta 20 caracteres.').first()).toBeVisible();
+  await expect(page.getByText("Usa solo letras (y ' o - dentro de una palabra), hasta 20 caracteres.").first()).toBeVisible();
   await expect(nombre).toHaveAttribute('aria-invalid', 'true');
   await expect(nombre).toHaveValue('Ana2');
 });

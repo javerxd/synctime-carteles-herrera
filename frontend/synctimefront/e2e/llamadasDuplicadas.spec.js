@@ -77,7 +77,7 @@ test.describe('formularios: cada envío sale una sola vez', () => {
     await page.goto('/ingresar');
     await page.getByRole('textbox', { name: 'Correo electrónico' }).fill('rosa@correo.test');
     await page.getByLabel(/^Contraseña/).fill('clave-de-prueba');
-    await page.getByRole('button', { name: 'Ingresar' }).click();
+    await page.getByRole('button', { name: 'Iniciar sesión' }).click();
     await expect(page.getByRole('heading', { level: 1, name: 'Mi cuenta' })).toBeVisible();
     await asentar(page);
     expect(llamadas.filter((l) => l.metodo === 'POST' && l.url.endsWith('/auth/ingresar'))).toHaveLength(1);

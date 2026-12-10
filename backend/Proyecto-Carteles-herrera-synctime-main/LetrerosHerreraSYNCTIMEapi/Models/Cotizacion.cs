@@ -16,6 +16,8 @@ public class Cotizacion
     // Fase 18 (G): dos partidas que se ven siempre (en 0, «Sin costo»). Suman al total.
     public decimal CostoInstalacion { get; set; }
     public decimal CostoTraslado { get; set; }
+    // Fase 19 (E): descuento opcional en pesos enteros, que se resta del total.
+    public decimal Descuento { get; set; }
     public decimal TotalCotizacion { get; set; }
     public string Estado { get; set; } = "pendiente";
     public byte[] RowVersion { get; set; } = null!;

@@ -7,11 +7,11 @@ import { conMayuscula, formatearValor, TARJETAS, textoRespondidas } from './form
 import { Variacion } from './TarjetasResumen';
 import estilos from './Indicadores.module.css';
 
-const FILTROS = { periodo: 'mes', comparar: 'anterior', alcanceSaldo: 'vigente' };
+const FILTROS = { periodo: 'mes', comparar: 'anterior', alcanceSaldo: 'periodo' };
 const CLAVES = ['ingresos', 'pedidos', 'conversion', 'rechazo'];
 
 /**
- * Inicio del dueño y del administrador (fase 12A): el saldo por cobrar de toda la deuda vigente y los ingresos,
+ * Inicio del dueño y del administrador (fase 12A): el saldo por cobrar (fase 19: solo de los pedidos del mes) y los ingresos,
  * los pedidos y la conversión del mes, con un enlace al dashboard. Fase 18 (H1): y el % de cotizaciones rechazadas, con el «3 de 8».
  */
 export function MetricasInicio() {
@@ -39,7 +39,7 @@ export function MetricasInicio() {
           <li className={estilos.tarjetaSaldo}>
             <span className={estilos.nombreTarjeta}>Saldo por cobrar</span>
             <span className={estilos.valorTarjeta}>{formatearValor(datos.saldo.valor, 'pesos')}</span>
-            <span className={estilos.detalleTarjeta}>Toda la deuda vigente, sin límite de fecha</span>
+            <span className={estilos.detalleTarjeta}>Pedidos del mes que aún deben saldo</span>
           </li>
           {CLAVES.map((clave) => datos.tarjetas?.find((x) => x.clave === clave)).filter(Boolean).map((t) => {
             const { clave } = t;

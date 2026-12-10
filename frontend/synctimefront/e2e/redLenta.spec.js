@@ -72,17 +72,17 @@ const RUTAS = {
     ruta: '/', titulo: 'Letreros que se ven de lejos.', contexto: 'publico',
     async usar(page) {
       // La vitrina carga con la portada: se filtra por texto, sin tildes.
-      const vitrina = page.getByRole('region', { name: /Trabajos/ }).first();
+      const vitrina = page.getByRole('region', { name: /Nuestro catálogo/ }).first();
       await page.getByRole('searchbox', { name: 'Buscar trabajos' }).fill('vitrina');
       await expect(vitrina.getByRole('status')).toHaveText('1 trabajo');
     },
   },
   ingreso: {
-    ruta: '/ingresar', titulo: 'Ingresar', contexto: 'publico',
+    ruta: '/ingresar', titulo: 'Iniciar sesión', contexto: 'publico',
     async usar(page) {
       await page.getByRole('textbox', { name: 'Correo electrónico' }).fill('rosa@correo.test');
       await page.getByLabel(/^Contraseña/).fill('clave-de-prueba');
-      await page.getByRole('button', { name: 'Ingresar' }).click();
+      await page.getByRole('button', { name: 'Iniciar sesión' }).click();
       await expect(page.getByRole('heading', { level: 1, name: 'Mi cuenta' })).toBeVisible({ timeout: 20_000 });
     },
   },

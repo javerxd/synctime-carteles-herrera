@@ -1,4 +1,4 @@
-using LetrerosHerreraSYNCTIMEapi.Negocio.Cotizaciones;
+﻿using LetrerosHerreraSYNCTIMEapi.Negocio.Cotizaciones;
 using LetrerosHerreraSYNCTIMEapi.Negocio.Solicitudes;
 
 namespace LetrerosHerreraSYNCTIMEapi.Negocio.Correo;
@@ -24,6 +24,8 @@ public static class CotizacionLista
                 new DatoCorreo("Otros costos", Partida(cotizacion.OtrosCostos)),
                 new DatoCorreo("Instalación", Partida(cotizacion.CostoInstalacion)),
                 new DatoCorreo("Traslado", Partida(cotizacion.CostoTraslado)),
+                // Fase 19 (E): el descuento ya va restado del total.
+                new DatoCorreo("Descuento", cotizacion.Descuento > 0 ? $"−{FormatoChile.Pesos(cotizacion.Descuento)}" : "Sin descuento"),
                 new DatoCorreo("Total", $"{total} (IVA incluido)"));
 
         if (cotizacion.Items.Count > 0)

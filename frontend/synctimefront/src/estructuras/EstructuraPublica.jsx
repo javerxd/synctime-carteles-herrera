@@ -12,6 +12,7 @@ import ErrorBoundary from '../componentes/ErrorBoundary';
 import { useSesion } from '../sesion/sesion';
 import { Marca } from './Marca';
 import { BotonSolicitar } from './Solicitud';
+import { PieDesarrollo } from './PieDesarrollo';
 import estilos from './EstructuraPublica.module.css';
 
 const ANIO_ACTUAL = new Date().getFullYear();
@@ -24,11 +25,12 @@ function AccesoCuenta() {
   if (esPersonal) return <Boton como={Link} to="/panel" variante="secundario" tamano="compacto" iconoInicio={LayoutDashboard}>{etiqueta('Ir al panel')}</Boton>;
   // El estilo que tenía «Solicitar cotización» (borde y fondo claro) más el icono de usuario; en el teléfono
   // queda el icono y el nombre accesible, siempre visible junto al menú.
-  return <Boton como={Link} to="/ingresar" variante="secundario" tamano="compacto" iconoInicio={UserRound}>{etiqueta('Ingresar')}</Boton>;
+  return <Boton como={Link} to="/ingresar" variante="secundario" tamano="compacto" iconoInicio={UserRound}>{etiqueta('Iniciar sesión')}</Boton>;
 }
 
 const SECCIONES = [
-  ['/#vitrina', 'Trabajos'],
+  ['/#servicios', 'Servicios'],
+  ['/#vitrina', 'Catálogo'],
   ['/#horario', 'Horario'],
   ['/consultas', 'Consultas'],
 ];
@@ -160,7 +162,10 @@ export function EstructuraPublica() {
             </ul>
           </nav>
         </div>
-        <p className={estilos.derechos}>© {ANIO_ACTUAL} {TALLER.nombre} · SyncTime</p>
+        <div className={estilos.derechos}>
+          <p>© {ANIO_ACTUAL} {TALLER.nombre} · SyncTime</p>
+          <PieDesarrollo />
+        </div>
       </footer>
 
       {enlaceWhatsapp() && (

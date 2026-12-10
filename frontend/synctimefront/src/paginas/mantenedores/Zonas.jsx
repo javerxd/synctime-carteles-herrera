@@ -2,13 +2,12 @@ import { useId, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Eye, EyeOff, Power, PowerOff, ShieldCheck, ShieldOff, Trash2 } from 'lucide-react';
 import { Aviso, Boton, Insignia, Tarjeta } from '../../componentes/ui';
-import { ErrorApi } from '../../api/cliente';
 import { vitrina } from '../../api/mantenedores';
 import { useAvisos } from '../../avisos/Avisos';
 import { useSesion } from '../../sesion/sesion';
 import { avisoExito, confirmarEliminar, confirmarGuardar, mostrarError, pedirMotivo } from '../compartidos/alertas';
-import { mensajeFallaGestion } from '../compartidos/reautenticacion';
-import { MENSAJE_LOGO, puedeSerVisible, textoConflicto } from './reglasMantenedores';
+import { MENSAJE_LOGO, puedeSerVisible } from './reglasMantenedores';
+import { conTexto } from './conTexto';
 import { baseDe } from './tipos';
 import estilosPanel from '../panel/Panel.module.css';
 import estilos from './Mantenedores.module.css';
@@ -34,12 +33,6 @@ function AvisoCambios({ hayCambios, id }) {
   return hayCambios ? <p id={id} className={estilos.motivo}>{MENSAJE_CAMBIOS}</p> : null;
 }
 
-/** Un 409 con el texto que corresponde (propio, ultimo_dueno, logo_sin_autorizacion), para el diálogo o el aviso. */
-function conTexto(falla) {
-  if (falla?.estado === 403 || falla?.estado === 429) return new ErrorApi({ estado: falla.estado, codigo: falla.codigo, mensaje: mensajeFallaGestion(falla) });
-  if (falla?.estado !== 409 || falla.codigo === 'version_obsoleta') return falla;
-  return new ErrorApi({ estado: 409, codigo: falla.codigo, mensaje: textoConflicto(falla) });
-}
 
 /**
  * Activar o desactivar (lo desactivado deja de ofrecerse en los formularios). Fase 18: desactivar pide el motivo, que

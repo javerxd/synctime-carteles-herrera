@@ -16,8 +16,14 @@ public static class ClienteApi
             .RequireAuthorization(Politicas.Empleado).RequireRateLimiting("ApiGeneral");
 
         // Fase 7: listado paginado con busqueda por telefono, RUT o nombre (?q=&pagina=&tamano=).
-        clientes.MapGet("/", async (ServicioClientes servicio, CancellationToken ct, string? q, int? pagina, int? tamano) =>
-            Results.Ok(await servicio.ListarAsync(new ParametrosListado(pagina, tamano, buscar: q), ct)));
+        clientes.MapGet("/", async (ServicioClientes servicio, CancellationToken ct, string? q, int? pagina, int? tamano, bool? activo) =>
+            Results.Ok(await servicio.ListarAsync(new ParametrosListado(pagina, tamano, buscar: q), ct, activo)));
+
+        // Fase 19: los clientes activos parecidos (mismo nombre, apellido o telefono) antes de crear uno nuevo.
+        clientes.MapGet("/coincidencias", async (ServicioClientes servicio, CancellationToken ct, string? nombre, string? apellido, string? telefono) =>
+            string.IsNullOrWhiteSpace(nombre) && string.IsNullOrWhiteSpace(apellido) && string.IsNullOrWhiteSpace(telefono)
+                ? ErrorApi.Invalido("Indica el nombre, el apellido o el teléfono.")
+                : Results.Ok(await servicio.CoincidenciasAsync(nombre, apellido, telefono, ct)));
 
         // Fase 7: para el registro presencial, buscar al cliente antes de crearlo. Responde una lista de 0 o 1.
         clientes.MapGet("/buscar", async (ServicioClientes servicio, CancellationToken ct, string? telefono, string? rut) =>

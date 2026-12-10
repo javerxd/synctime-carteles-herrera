@@ -103,6 +103,7 @@ Object.assign(RESPUESTAS, {
   '/api/v1/mis/solicitudes': { elementos: BANDEJA.elementos.slice(0, 2), total: 2, pagina: 1, tamano: 10, totalPaginas: 1 },
   '/api/v1/mis/solicitudes/123': COMPROBANTE,
   '/api/v1/clientes': CLIENTES,
+  '/api/v1/clientes/coincidencias': [],
   '/api/v1/clientes/9': CLIENTES.elementos[0],
   '/api/v1/mis/adjuntos': [],
 });

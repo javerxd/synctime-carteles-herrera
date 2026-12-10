@@ -1,6 +1,6 @@
 /**
  * Fase 18 (bloque C): las confirmaciones y avisos con SweetAlert2. Es el único archivo que importa `sweetalert2`
- * (lo comprueba alertas.test.js): las pantallas solo llaman a estas cinco funciones.
+ * (lo comprueba alertas.test.js): las pantallas solo llaman a las funciones de aquí.
  *
  * Los textos se pasan siempre como `text` o `inputLabel`, nunca como `html`: un nombre escrito por alguien no puede
  * inyectar HTML. `returnFocus` devuelve el foco al botón que abrió el diálogo y Esc cancela.
@@ -50,7 +50,7 @@ async function conBase(opciones) {
 export async function confirmarEliminar(nombre) {
   const resultado = await conBase({
     icon: 'warning',
-    title: nombre ? `¿Eliminar «${nombre}»?` : '¿Eliminar este registro?',
+    titleText: nombre ? `¿Eliminar «${nombre}»?` : '¿Eliminar este registro?',
     text: 'Esta acción no se puede deshacer.',
     showCancelButton: true,
     confirmButtonText: 'Sí, eliminar',
@@ -73,7 +73,7 @@ export function problemaMotivo(motivo) {
 export async function pedirMotivo(titulo, { boton = 'Confirmar', texto } = {}) {
   const resultado = await conBase({
     icon: 'question',
-    title: titulo,
+    titleText: titulo,
     text: texto,
     input: 'textarea',
     inputLabel: 'Motivo *',
@@ -90,7 +90,7 @@ export async function pedirMotivo(titulo, { boton = 'Confirmar', texto } = {}) {
 export async function confirmarGuardar({ titulo = '¿Guardar los cambios?', texto, boton = 'Sí, guardar' } = {}) {
   const resultado = await conBase({
     icon: 'question',
-    title: titulo,
+    titleText: titulo,
     text: texto,
     showCancelButton: true,
     confirmButtonText: boton,
@@ -105,7 +105,7 @@ export async function avisoExito(texto) {
     toast: true,
     position: 'top-end',
     icon: 'success',
-    title: texto,
+    titleText: texto,
     showConfirmButton: false,
     timer: 2000,
     timerProgressBar: true,
@@ -121,8 +121,58 @@ export async function avisoExito(texto) {
 export function mostrarError(titulo, texto) {
   return conBase({
     icon: 'error',
-    title: titulo,
+    titleText: titulo,
     text: texto,
     confirmButtonText: 'Entendido',
   });
+}
+
+/** Fase 19: lo que se explica antes de desactivar a un cliente. */
+export const textoDesactivarCliente = 'Un cliente desactivado deja de aparecer en el sistema, pero lo ya registrado no cambia.';
+
+/** «¿Desactivar a nombre?»: botón rojo, foco en «Cancelar». Devuelve true si se confirmó. */
+export async function confirmarDesactivar(nombre) {
+  const resultado = await conBase({
+    icon: 'warning',
+    titleText: `¿Desactivar a ${nombre}?`,
+    text: textoDesactivarCliente,
+    showCancelButton: true,
+    confirmButtonText: 'Sí, desactivar',
+    confirmButtonColor: ROJO,
+    focusCancel: true,
+  });
+  return Boolean(resultado?.isConfirmed);
+}
+
+/**
+ * Fase 19: antes de crear un cliente, la lista de los que ya existen con el mismo nombre, apellido o teléfono. La lista se
+ * arma con nodos y textContent (nunca HTML escrito por alguien). Devuelve true si se pulsa «Crear cliente».
+ */
+export async function confirmarNoExiste(parecidos) {
+  const lista = document.createElement('ul');
+  lista.style.cssText = 'text-align:left;margin:0;padding-left:1.25rem;max-height:14rem;overflow:auto';
+  for (const c of parecidos) {
+    const item = document.createElement('li');
+    item.textContent = [`${c.nombre} ${c.apellido}`, c.telefono, c.rut].filter(Boolean).join(' · ');
+    lista.append(item);
+  }
+  const contenido = document.createElement('div');
+  const intro = document.createElement('p');
+  intro.textContent = 'Ya hay clientes con el mismo nombre, apellido o teléfono. Si ninguno es la persona que vas a registrar, créalo.';
+  intro.style.marginBottom = '0.75rem';
+  contenido.append(intro, lista);
+  const resultado = await conBase({
+    icon: 'info',
+    title: 'Confirma que el nuevo cliente no exista',
+    html: contenido,
+    showCancelButton: true,
+    confirmButtonText: 'Crear cliente',
+    focusCancel: true,
+  });
+  return Boolean(resultado?.isConfirmed);
+}
+
+/** Fase 19: el visto verde con «OK» (por ejemplo, «Cliente creado»); se resuelve al cerrarlo. */
+export function avisoCreado(titulo) {
+  return conBase({ icon: 'success', titleText: titulo, confirmButtonText: 'OK' });
 }

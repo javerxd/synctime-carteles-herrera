@@ -247,7 +247,7 @@ public sealed class Fase12dTests(ApiFixture api)
 
     [Theory]
     [InlineData("Ana2", "Rojas", "nombre")]
-    [InlineData("Camila", "Pérez-Gil", "apellido")]
+    [InlineData("Camila", "Pérez-", "apellido")]
     [InlineData("Abcdefghijklmnopqrstu", "Rojas", "nombre")]
     [InlineData(" Camila", "Rojas", "nombre")]
     [InlineData("Ana  María", "Rojas", "nombre")]
@@ -285,7 +285,7 @@ public sealed class Fase12dTests(ApiFixture api)
 
         var rechazo = await gestion.PostAsJsonAsync("/api/v1/empleados", new
         {
-            rut = api.Rut(), nombre = "Emp3", apellido = "O'Higgins", telefono = api.Telefono(), email = $"emp{api.Siguiente()}@test.local",
+            rut = api.Rut(), nombre = "Emp3", apellido = "O'", telefono = api.Telefono(), email = $"emp{api.Siguiente()}@test.local",
             password = ApiFixture.AdminPassword, rol = Roles.Operario, passwordActual = ApiFixture.AdminPassword
         }).EsperarAsync(HttpStatusCode.BadRequest);
 

@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { Link, Navigate, useLocation } from 'react-router-dom';
-import { ArrowRight, Clock, Mail, MapPin, MessageSquareText, Phone } from 'lucide-react';
+import { ArrowRight, Clock, Mail, MapPin, MessageSquareText, Navigation, Phone, Store } from 'lucide-react';
 import {
   Aviso, Boton, Enlace, Esqueleto, IconoWhatsapp, Insignia, Tarjeta,
 } from '../../componentes/ui';
@@ -13,6 +13,7 @@ import { CartelGrande } from './cartel/CartelLocal';
 import { franja, hora } from './horario';
 import { MapaUbicacion } from './mapa/MapaUbicacion';
 import { useEstadoLocal } from './useEstadoLocal';
+import { Servicios } from './Servicios';
 import { Vitrina } from './vitrina/Vitrina';
 import estilos from './Portada.module.css';
 
@@ -54,20 +55,21 @@ export default function Portada() {
           <div className={estilos.propuesta}>
             <h1 id="titulo-portada" className={estilos.titulo}>Letreros que se ven de lejos.</h1>
             <p className={estilos.bajada}>
-              Diseñamos, fabricamos e instalamos letreros luminosos, letras corpóreas, rotulación de vehículos y
-              gráfica para tu negocio en Los Ángeles.
+              Letreros, rotulación y gráfica para tu negocio en Los Ángeles, del diseño a la instalación.
             </p>
             <div className={estilos.acciones}>
               <BotonSolicitar />
-              <Boton como="a" href="#vitrina" variante="secundario" iconoFin={ArrowRight}>Ver trabajos</Boton>
+              <Boton como="a" href="#vitrina" variante="secundario" iconoFin={ArrowRight}>Ver catálogo</Boton>
             </div>
           </div>
           <Mostrador estado={estado} />
         </div>
       </section>
 
+      <Servicios />
       <Vitrina />
       <HorarioYUbicacion estado={estado} />
+      <Ubicacion />
       <Contacto />
     </>
   );
@@ -122,8 +124,8 @@ function HorarioYUbicacion({ estado }) {
   const franjasDe = (dia) => (atencion.datos ?? []).find((a) => Number(a.diaSemana) === dia)?.franjas ?? [];
   const hayFranjas = (atencion.datos ?? []).some((a) => a.franjas?.length);
   return (
-    <section className={estilos.seccion} aria-label="Horario y ubicación">
-      <div className={estilos.contenedorDoble}>
+    <section className={estilos.seccion} aria-label="Horario de atención">
+      <div className={estilos.contenedorSimple}>
         <div id="horario">
           <h2 className={estilos.tituloBloque}>Horario de atención</h2>
           {estado.cargando && <Esqueleto lineas={7} />}
@@ -158,20 +160,67 @@ function HorarioYUbicacion({ estado }) {
             </>
           )}
         </div>
-        <div id="ubicacion">
-          <h2 className={estilos.tituloBloque}>Cómo llegar</h2>
-          <address className={estilos.direccion}>
-            <strong>{TALLER.nombre}</strong><br />
-            {TALLER.direccion}<br />
-            {TALLER.codigoPostal} {TALLER.ciudad}
-          </address>
-          <MapaUbicacion />
-          <div className={estilos.accionesUbicacion}>
-            <Boton como="a" href={TALLER.mapa} target="_blank" rel="noopener noreferrer" variante="secundario" iconoInicio={MapPin}>
-              Abrir en Google Maps<span className="solo-lectores"> (se abre en otra pestaña)</span>
+      </div>
+    </section>
+  );
+}
+
+const ABRIR_EN = [
+  { nombre: 'Google Maps', enlace: () => TALLER.mapa },
+  { nombre: 'Waze', enlace: ({ latitud, longitud }) => `https://waze.com/ul?ll=${latitud},${longitud}&navigate=yes` },
+  { nombre: 'Apple Maps', enlace: ({ latitud, longitud }) => `https://maps.apple.com/?daddr=${latitud},${longitud}` },
+];
+
+/**
+ * Fase 19 (pedido del usuario, con dos referencias de diseño): «Dónde encontrarnos». A la izquierda la ficha
+ * del taller (dirección, teléfono, «Cómo llegar» y las apps de mapas); a la derecha el mapa con el pin.
+ */
+function Ubicacion() {
+  const telefono = enlaceTelefono();
+  return (
+    <section id="ubicacion" className={estilos.seccionUbicacion} aria-labelledby="titulo-ubicacion">
+      <div className={estilos.contenedorUbicacion}>
+        <div className={estilos.textoUbicacion}>
+          <p className={estilos.antetitulo}><MapPin size={16} strokeWidth={2} aria-hidden="true" />Dónde encontrarnos</p>
+          <h2 id="titulo-ubicacion" className={estilos.tituloUbicacion}>Tu letrero también puede empezar en el taller.</h2>
+          <p className={estilos.descripcion}>
+            Visítanos en Los Ángeles, Región del Biobío. Trae tu idea, las medidas o una foto del lugar y lo vemos juntos.
+          </p>
+          <Tarjeta className={estilos.fichaUbicacion}>
+            <div className={estilos.cabezaFicha}>
+              <span className={estilos.iconoFicha}><Store size={22} strokeWidth={1.75} aria-hidden="true" /></span>
+              <div>
+                <p className={estilos.etiquetaFicha}>Taller y local</p>
+                <p className={estilos.nombreFicha}>{TALLER.nombre}</p>
+              </div>
+            </div>
+            <address className={estilos.datosFicha}>
+              <span>
+                <MapPin size={18} strokeWidth={1.75} aria-hidden="true" />
+                <span>{TALLER.direccion}, {TALLER.codigoPostal}<br />{TALLER.ciudad}, Chile.</span>
+              </span>
+              {telefono && (
+                <span>
+                  <Phone size={18} strokeWidth={1.75} aria-hidden="true" />
+                  <Enlace href={telefono} className={estilos.telefonoFicha}>{TALLER.telefono}</Enlace>
+                </span>
+              )}
+            </address>
+            <Boton como="a" href={TALLER.mapa} target="_blank" rel="noopener noreferrer" iconoInicio={Navigation} className={estilos.botonRuta}>
+              Cómo llegar<span className="solo-lectores"> (abre Google Maps en otra pestaña)</span>
             </Boton>
-          </div>
+            <ul className={estilos.appsMapa} aria-label="Abrir la ubicación en otra app">
+              {ABRIR_EN.map(({ nombre, enlace }) => (
+                <li key={nombre}>
+                  <a className={estilos.chipMapa} href={enlace(TALLER.coordenadas)} target="_blank" rel="noopener noreferrer">
+                    {nombre}<span className="solo-lectores"> (se abre en otra pestaña)</span>
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </Tarjeta>
         </div>
+        <MapaUbicacion />
       </div>
     </section>
   );

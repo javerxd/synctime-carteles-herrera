@@ -21,7 +21,7 @@ export function validarContacto({ nombre = '', correo = '', telefono = '', asunt
   const c = correo.trim();
   if (!CORREO.test(c) || c.length > 254) errores.correo = 'Escribe un correo válido, por ejemplo nombre@correo.cl, para poder responderte.';
 
-  if (telefono.trim() && !esTelefono(telefono)) errores.telefono = 'El teléfono debe tener 9 dígitos, por ejemplo 9 1234 5678. Es opcional.';
+  if (telefono.trim() && !esTelefono(telefono)) errores.telefono = 'El teléfono debe tener 9 dígitos, por ejemplo 912345678. Es opcional.';
 
   const a = asunto.trim();
   if (!a) errores.asunto = 'Escribe el asunto de tu consulta.';

@@ -107,6 +107,9 @@
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
   gap: var(--espacio-3);
+  /* Fase 19: los cuadros de una fila quedan a la misma altura aunque las ayudas tengan largos distintos (el error
+     tiene su línea reservada en Campo, así que alinear abajo ya no los mueve al aparecer). */
+  align-items: end;
 }
 
 .totalFormulario {

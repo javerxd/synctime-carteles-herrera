@@ -26,7 +26,7 @@ export function CamposMaterial({ campo }) {
     <>
       <Campo etiqueta="Nombre" requerido maxLength={LIMITES.nombreMaterial} autoComplete="off" {...campo('nombre')} />
       <div className={estilos.dosColumnas}>
-        <Campo etiqueta="Unidad de medida" requerido maxLength={LIMITES.unidad} ayuda="Por ejemplo m2, ml o unidad." {...campo('unidadMedida')} />
+        <Campo etiqueta="Unidad de medida" requerido maxLength={LIMITES.unidad} ayuda="Decide el cálculo en las cotizaciones: m2 se cobra por área (ancho × alto), ml por metro lineal (largo) y cualquier otra, por unidad." {...campo('unidadMedida')} />
         <Campo etiqueta="Costo unitario aproximado" requerido inputMode="numeric" ayuda="En pesos. El editor de cotizaciones lo sugiere."
           {...campo('costoUnitarioAprox')} />
       </div>

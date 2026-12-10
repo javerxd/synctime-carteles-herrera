@@ -109,12 +109,12 @@ export function FormularioContacto() {
       </div>
 
       <div className={estilos.fila}>
-        <Campo etiqueta="Nombre" requerido maxLength={LIMITES.nombre} autoComplete="name" {...propiedades('nombre')} />
+        <Campo etiqueta="Nombre" soloLetras requerido maxLength={LIMITES.nombre} autoComplete="name" {...propiedades('nombre')} />
         <Campo etiqueta="Correo electrónico" requerido type="email" inputMode="email" maxLength={254} autoComplete="email"
           ayuda="Te respondemos aquí." {...propiedades('correo')} />
       </div>
       <div className={estilos.fila}>
-        <Campo etiqueta="Teléfono" type="tel" inputMode="tel" maxLength={16} autoComplete="tel"
+        <Campo etiqueta="Teléfono" type="tel" inputMode="tel" autoComplete="tel"
           ayuda="Opcional, por si prefieres que te llamemos." {...propiedades('telefono')} />
         <Campo etiqueta="Asunto" requerido maxLength={LIMITES.asunto} {...propiedades('asunto')} />
       </div>

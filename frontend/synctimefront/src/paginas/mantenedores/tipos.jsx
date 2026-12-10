@@ -13,6 +13,7 @@ import {
   PUBLICACION_VACIA, publicacionDesdeApi, requierePasswordEmpleado, publicacionParaApi, ROLES, validarCategoria, validarEmpleado, validarMaterial, validarProducto,
   validarPublicacion,
 } from './reglasMantenedores';
+import { TEXTOS_TIPO, tipoDeMaterial } from '../cotizaciones/reglasCotizacion';
 import estilos from './Mantenedores.module.css';
 
 /** Dónde vive cada mantenedor. Desde la fase 12D el personal tiene su propia pantalla, fuera del mantenedor genérico. */
@@ -133,7 +134,7 @@ export const TIPOS = {
     ayudaEliminar: 'Solo se puede eliminar si no está en ninguna cotización. Si lo está, desactívalo.',
     columnas: [
       { clave: 'nombre', encabezado: 'Nombre', principal: true, render: (r) => enlace('materiales', r.idMaterial, r.nombre) },
-      { clave: 'unidad', encabezado: 'Unidad', render: (r) => r.unidadMedida },
+      { clave: 'unidad', encabezado: 'Unidad', render: (r) => `${r.unidadMedida} · ${TEXTOS_TIPO[tipoDeMaterial(r.unidadMedida)]}` },
       { clave: 'costo', encabezado: 'Costo aprox.', alinear: 'fin', render: (r) => <span className="cifras">{formatearPesos(r.costoUnitarioAprox)}</span> },
       { clave: 'activo', encabezado: 'Estado', render: (r) => <EstadoActivo activo={r.activo} /> },
     ],

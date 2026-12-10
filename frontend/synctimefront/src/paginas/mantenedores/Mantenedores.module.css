@@ -348,3 +348,11 @@
     transition: none;
   }
 }
+
+/* Fase 18: «Editar» y «Eliminar» en cada fila del listado. */
+.accionesFila {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--espacio-2);
+}

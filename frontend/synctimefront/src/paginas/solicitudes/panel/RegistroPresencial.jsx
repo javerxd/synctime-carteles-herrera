@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, Save, Search, UserPlus, UserRound } from 'lucide-react';
+import { ArrowLeft, Check, Save, Search, UserPlus, UserRound } from 'lucide-react';
 import { Aviso, Boton, Campo, Enlace, Esqueleto, Tarjeta } from '../../../componentes/ui';
 import { publico } from '../../../api/publico';
 import { clientes, solicitudes } from '../../../api/solicitudes';
@@ -50,9 +50,9 @@ export function BuscarCliente({ alEncontrar, alNoEncontrar, primario }) {
     <form ref={refFormulario} className={estilosPanel.formulario} onSubmit={buscar} noValidate>
       {estado.error && <Aviso tono="peligro" titulo={estado.error} />}
       <div className={estilosPanel.dosColumnas}>
-        <Campo etiqueta="Teléfono" type="tel" inputMode="tel" autoComplete="off" ayuda="9 dígitos, por ejemplo 9 1234 5678."
+        <Campo etiqueta="Teléfono" type="tel" inputMode="tel" autoComplete="off" ayuda="9 dígitos, por ejemplo 912345678."
           disabled={estado.buscando} {...propiedades('telefono')} />
-        <Campo etiqueta="RUT" autoComplete="off" ayuda="Con dígito verificador, por ejemplo 12.345.678-5."
+        <Campo etiqueta="RUT" maxLength={10} autoComplete="off" ayuda="Con dígito verificador, por ejemplo 12345678-5."
           disabled={estado.buscando} {...propiedades('rut')} />
       </div>
       <div>
@@ -98,10 +98,10 @@ export function CrearCliente({ inicial, alCrear, alCancelar, paraQue = 'la solic
       <Aviso tono="info" titulo="No hay un cliente con esos datos">Regístralo para seguir con {paraQue}.</Aviso>
       {estado.error && <Aviso tono="peligro" titulo={estado.error} />}
       <div className={estilosPanel.dosColumnas}>
-        <Campo etiqueta="Nombre" requerido autoComplete="off" maxLength={MAXIMO_CARACTERES} {...campo('nombre')} />
-        <Campo etiqueta="Apellido" requerido autoComplete="off" maxLength={MAXIMO_CARACTERES} {...campo('apellido')} />
+        <Campo etiqueta="Nombre" soloLetras requerido autoComplete="off" maxLength={MAXIMO_CARACTERES} {...campo('nombre')} />
+        <Campo etiqueta="Apellido" soloLetras requerido autoComplete="off" maxLength={MAXIMO_CARACTERES} {...campo('apellido')} />
         <Campo etiqueta="Teléfono" requerido type="tel" inputMode="tel" autoComplete="off" {...campo('telefono')} />
-        <Campo etiqueta="RUT (opcional)" autoComplete="off" {...campo('rut')} />
+        <Campo etiqueta="RUT (opcional)" maxLength={10} autoComplete="off" {...campo('rut')} />
       </div>
       <Campo etiqueta="Correo" type="email" inputMode="email" autoComplete="off" maxLength={100}
         ayuda="Opcional. Si lo escribes, le llegará el comprobante." {...campo('email')} />
@@ -109,6 +109,107 @@ export function CrearCliente({ inicial, alCrear, alCancelar, paraQue = 'la solic
         <Boton variante="secundario" onClick={alCancelar} disabled={estado.guardando}>Buscar otra vez</Boton>
         <Boton type="submit" iconoInicio={UserPlus} cargando={estado.guardando} textoCargando="Creando…">Crear cliente</Boton>
       </div>
+    </form>
+  );
+}
+
+/**
+ * Fase 19: el cliente nuevo de una solicitud rápida. Solo nombre, apellido y teléfono son obligatorios; el correo, la
+ * dirección y el RUT se pueden completar después en su ficha.
+ */
+export function ClienteNuevo({ alCrear }) {
+  const {
+    aplicarErroresApi, comprobar, datos, propiedades, refFormulario,
+  } = useFormulario({
+    inicial: { nombre: '', apellido: '', telefono: '', email: '', direccion: '', rut: '' },
+    validar: validarCliente,
+    orden: ORDEN_CLIENTE,
+  });
+  const [estado, setEstado] = useState({ guardando: false, error: null });
+
+  async function guardar(evento) {
+    evento.preventDefault();
+    if (estado.guardando || !comprobar()) return;
+    setEstado({ guardando: true, error: null });
+    try {
+      const creado = await clientes.crear(clienteParaApi(datos));
+      setEstado({ guardando: false, error: null });
+      alCrear(creado);
+    } catch (error) {
+      if (aplicarErroresApi(error)) setEstado({ guardando: false, error: null });
+      else setEstado({ guardando: false, error: error?.message || 'No pudimos guardar al cliente. Inténtalo de nuevo.' });
+    }
+  }
+
+  const campo = (nombre) => ({ ...propiedades(nombre), disabled: estado.guardando });
+  return (
+    <form ref={refFormulario} className={estilosPanel.formulario} onSubmit={guardar} noValidate>
+      {estado.error && <Aviso tono="peligro" titulo={estado.error} />}
+      <div className={estilos.camposCliente}>
+        <Campo etiqueta="Nombre" soloLetras requerido autoComplete="off" maxLength={MAXIMO_CARACTERES} {...campo('nombre')} />
+        <Campo etiqueta="Apellido" soloLetras requerido autoComplete="off" maxLength={MAXIMO_CARACTERES} {...campo('apellido')} />
+        <Campo etiqueta="Teléfono" requerido type="tel" inputMode="tel" autoComplete="off" ayuda="9 dígitos, por ejemplo 912345678." {...campo('telefono')} />
+        <Campo etiqueta="Correo" type="email" inputMode="email" autoComplete="off" maxLength={100}
+          ayuda="Opcional. Si lo escribes, le llegará el comprobante." {...campo('email')} />
+        <Campo etiqueta="Dirección" autoComplete="off" maxLength={200} ayuda="Opcional." {...campo('direccion')} />
+        <Campo etiqueta="RUT" maxLength={10} autoComplete="off" ayuda="Opcional. Por ejemplo 12345678-5." {...campo('rut')} />
+      </div>
+      <div>
+        <Boton type="submit" iconoInicio={UserPlus} cargando={estado.guardando} textoCargando="Guardando…">Guardar datos</Boton>
+      </div>
+    </form>
+  );
+}
+
+/** Fase 19: busca entre los clientes activos por nombre, apellido o teléfono, y muestra a quiénes elegir. */
+export function BuscarClienteExistente({ alElegir }) {
+  const [texto, setTexto] = useState('');
+  const [estado, setEstado] = useState({ buscando: false, error: null, resultados: null, buscado: '' });
+
+  async function buscar(evento) {
+    evento.preventDefault();
+    const q = texto.trim();
+    if (!q) {
+      setEstado({ buscando: false, error: 'Escribe un nombre, un apellido o un teléfono para buscar.', resultados: null, buscado: '' });
+      return;
+    }
+    setEstado((e) => ({ ...e, buscando: true, error: null }));
+    try {
+      const pagina = await clientes.listar({ q, activo: true, pagina: 1, tamano: 10 });
+      setEstado({ buscando: false, error: null, resultados: pagina?.elementos ?? [], buscado: q });
+    } catch (error) {
+      setEstado({ buscando: false, error: error?.message || 'No pudimos buscar. Inténtalo de nuevo.', resultados: null, buscado: '' });
+    }
+  }
+
+  return (
+    <form className={estilosPanel.formulario} onSubmit={buscar} noValidate>
+      <Campo etiqueta="Nombre, apellido o teléfono" type="search" autoComplete="off" value={texto}
+        error={estado.error && !estado.resultados ? estado.error : undefined}
+        disabled={estado.buscando} onChange={(e) => setTexto(e.target.value)} />
+      <div>
+        <Boton type="submit" variante="secundario" iconoInicio={Search} cargando={estado.buscando} textoCargando="Buscando…">Buscar cliente</Boton>
+      </div>
+      {estado.resultados && (
+        <div role="status">
+          {estado.resultados.length ? (
+            <ul className={estilos.listaClientes}>
+              {estado.resultados.map((c) => (
+                <li key={c.idCliente} className={estilos.filaCliente}>
+                  <div className={estilos.datosCliente}>
+                    <p className={estilos.nombreCliente}>{nombreCompleto(c)}</p>
+                    <p className={estilos.detalleLetrero}>{[telefonoVisible(c.telefono), c.rut && formatearRut(c.rut)].filter(Boolean).join(' · ')}</p>
+                  </div>
+                  <Boton variante="secundario" tamano="compacto" iconoInicio={Check} onClick={() => alElegir(c)}
+                    aria-label={`Elegir a ${nombreCompleto(c)}`}>Elegir</Boton>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className={estilos.explicacion}>No encontramos clientes con «{estado.buscado}». Regístralo arriba como cliente nuevo.</p>
+          )}
+        </div>
+      )}
     </form>
   );
 }
@@ -143,8 +244,6 @@ export default function RegistroPresencial() {
   const productos = useConsulta('productos', publico.productos);
   const clienteInicial = useConsulta(`cliente:${idClienteInicial ?? 'ninguno'}`, () => (idClienteInicial ? clientes.obtener(idClienteInicial) : null));
   const [cliente, setCliente] = useState(null);
-  const [paso, setPaso] = useState('buscar');
-  const [busqueda, setBusqueda] = useState({});
   const {
     agregarItem, aplicarErroresApi, cambiarItem, comprobar, items, paraApi, propiedades, quitarItem, refFormulario, tocar, visibles,
   } = useSolicitudEditable();
@@ -168,7 +267,6 @@ export default function RegistroPresencial() {
 
   function elegir(elegido) {
     setCliente(elegido);
-    setPaso('buscar');
     anunciar({ tono: 'exito', titulo: `Cliente: ${nombreCompleto(elegido)}` });
     requestAnimationFrame(() => refSeccionSolicitud.current?.querySelector('select, input, textarea')?.focus());
   }
@@ -194,30 +292,30 @@ export default function RegistroPresencial() {
       <div>
         <Enlace como={Link} to="/panel/solicitudes" className={estilos.volver}><ArrowLeft size={16} aria-hidden="true" />Solicitudes</Enlace>
         <h1 className={estilosPanel.titulo}>Registrar solicitud presencial</h1>
-        <p className={estilosPanel.bajada}>Para quien pide en el local o por teléfono. Busca primero al cliente para no duplicarlo.</p>
+        <p className={estilosPanel.bajada}>Para quien pide en el local o por teléfono. Registra al cliente nuevo o busca uno existente para no duplicarlo.</p>
       </div>
 
       <div className={estilos.columnaFormulario}>
-        <Tarjeta como="section" aria-labelledby="titulo-cliente" className={estilos.seccion}>
-          <h2 id="titulo-cliente" className={estilos.subtitulo}>1. Cliente</h2>
-          {idClienteInicial && clienteInicial.cargando && <Esqueleto lineas={2} />}
-          {cliente ? (
-            <ClienteElegido cliente={cliente} alCambiar={() => { setCliente(null); setPaso('buscar'); }} />
-          ) : paso === 'crear' ? (
-            puedeCrear ? (
-              <CrearCliente inicial={busqueda} alCrear={elegir} alCancelar={() => setPaso('buscar')} />
-            ) : (
-              <>
-                <Aviso tono="aviso" titulo="No hay un cliente con esos datos">
-                  Crear clientes lo hacen el dueño, el administrador o un operario. Pídeles que lo registren y vuelve a buscarlo.
-                </Aviso>
-                <div><Boton variante="secundario" onClick={() => setPaso('buscar')}>Buscar otra vez</Boton></div>
-              </>
-            )
-          ) : (
-            <BuscarCliente primario alEncontrar={elegir} alNoEncontrar={(datos) => { setBusqueda(datos); setPaso('crear'); }} />
-          )}
-        </Tarjeta>
+        {cliente ? (
+          <Tarjeta como="section" aria-labelledby="titulo-cliente" className={estilos.seccion}>
+            <h2 id="titulo-cliente" className={estilos.subtitulo}>1. Cliente</h2>
+            <ClienteElegido cliente={cliente} alCambiar={() => setCliente(null)} />
+          </Tarjeta>
+        ) : (
+          <>
+            {idClienteInicial && clienteInicial.cargando && <Esqueleto lineas={2} />}
+            {puedeCrear && (
+              <Tarjeta como="section" aria-labelledby="titulo-cliente-nuevo" className={estilos.seccion}>
+                <h2 id="titulo-cliente-nuevo" className={estilos.subtitulo}>1. Cliente nuevo</h2>
+                <ClienteNuevo alCrear={elegir} />
+              </Tarjeta>
+            )}
+            <Tarjeta como="section" aria-labelledby="titulo-cliente-buscar" className={estilos.seccion}>
+              <h2 id="titulo-cliente-buscar" className={estilos.subtitulo}>1. Buscar cliente existente</h2>
+              <BuscarClienteExistente alElegir={elegir} />
+            </Tarjeta>
+          </>
+        )}
 
         <Tarjeta como="section" aria-labelledby="titulo-solicitud" className={estilos.seccion} ref={refSeccionSolicitud}>
           <h2 id="titulo-solicitud" className={estilos.subtitulo}>2. Letreros y descripción</h2>

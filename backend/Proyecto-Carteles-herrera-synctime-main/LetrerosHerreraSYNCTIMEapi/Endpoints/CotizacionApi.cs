@@ -107,14 +107,19 @@ public static class RespuestasCotizacion
 }
 
 // Los montos y la cantidad son nulables: si no vienen, la validacion responde 400 por campo en vez de tomar 0.
-public record CotizacionMaterialRequest(int IdMaterial, string? MedidaAplicada, decimal? Cantidad, decimal? CostoUnitario);
+// Fase 19 (E): con «piezas» la linea va por medidas (ancho, alto, unidadMedidas cm o m) y el servidor calcula la cantidad.
+public record CotizacionMaterialRequest(int IdMaterial, string? MedidaAplicada, decimal? Cantidad, decimal? CostoUnitario,
+    decimal? Ancho = null, decimal? Alto = null, string? UnidadMedidas = null, decimal? Piezas = null)
+{
+    public EntradaMaterial Entrada() => new(IdMaterial, MedidaAplicada, Cantidad, CostoUnitario, Ancho, Alto, UnidadMedidas, Piezas);
+}
 
 public record CotizacionRequest(List<CotizacionMaterialRequest>? Materiales, decimal? CostoManoObra, decimal? OtrosCostos, string? Observaciones,
-    byte[]? RowVersion = null, decimal? CostoInstalacion = null, decimal? CostoTraslado = null)
+    byte[]? RowVersion = null, decimal? CostoInstalacion = null, decimal? CostoTraslado = null, decimal? Descuento = 0)
 {
     public EntradaCotizacion Entrada() => new(
-        Materiales?.Select(m => new EntradaMaterial(m.IdMaterial, m.MedidaAplicada, m.Cantidad, m.CostoUnitario)).ToList(),
-        CostoManoObra, OtrosCostos, Observaciones, CostoInstalacion, CostoTraslado);
+        Materiales?.Select(m => m.Entrada()).ToList(),
+        CostoManoObra, OtrosCostos, Observaciones, CostoInstalacion, CostoTraslado, Descuento ?? 0);
 }
 
 public record RespuestaCotizacionRequest(string? Decision, string? Via, string? Motivo, byte[]? RowVersion = null);

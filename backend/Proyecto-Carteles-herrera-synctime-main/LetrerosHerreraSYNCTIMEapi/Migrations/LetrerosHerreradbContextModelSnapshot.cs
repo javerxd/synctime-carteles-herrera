@@ -958,6 +958,12 @@ namespace LetrerosHerreraSYNCTIMEapi.Migrations
                         .HasDefaultValue(0m)
                         .HasColumnName("costo_traslado");
 
+                    b.Property<decimal>("Descuento")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("decimal(12,2)")
+                        .HasDefaultValue(0m)
+                        .HasColumnName("descuento");
+
                     b.Property<bool>("EliminadoLogico")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bit")
@@ -1025,7 +1031,7 @@ namespace LetrerosHerreraSYNCTIMEapi.Migrations
                         .ValueGeneratedOnAddOrUpdate()
                         .HasColumnType("decimal(14,2)")
                         .HasColumnName("total_cotizacion")
-                        .HasComputedColumnSql("CONVERT(DECIMAL(14,2), costo_materiales_total + costo_mano_obra + otros_costos + costo_instalacion + costo_traslado)", true);
+                        .HasComputedColumnSql("CONVERT(DECIMAL(14,2), costo_materiales_total + costo_mano_obra + otros_costos + costo_instalacion + costo_traslado - descuento)", true);
 
                     b.Property<string>("ViaRespuesta")
                         .HasMaxLength(15)
@@ -1050,11 +1056,11 @@ namespace LetrerosHerreraSYNCTIMEapi.Migrations
 
                     b.ToTable("cotizaciones", null, t =>
                         {
-                            t.HasCheckConstraint("ck_cotizaciones_costos", "costo_materiales_total >= 0 AND costo_mano_obra >= 0 AND otros_costos >= 0 AND costo_instalacion >= 0 AND costo_traslado >= 0");
+                            t.HasCheckConstraint("ck_cotizaciones_costos", "costo_materiales_total >= 0 AND costo_mano_obra >= 0 AND otros_costos >= 0 AND costo_instalacion >= 0 AND costo_traslado >= 0 AND descuento >= 0");
 
                             t.HasCheckConstraint("ck_cotizaciones_estado", "estado IN (N'pendiente', N'aprobada', N'rechazada')");
 
-                            t.HasCheckConstraint("ck_cotizaciones_montos_enteros", "costo_mano_obra = FLOOR(costo_mano_obra) AND otros_costos = FLOOR(otros_costos) AND costo_instalacion = FLOOR(costo_instalacion) AND costo_traslado = FLOOR(costo_traslado)");
+                            t.HasCheckConstraint("ck_cotizaciones_montos_enteros", "costo_mano_obra = FLOOR(costo_mano_obra) AND otros_costos = FLOOR(otros_costos) AND costo_instalacion = FLOOR(costo_instalacion) AND costo_traslado = FLOOR(costo_traslado) AND descuento = FLOOR(descuento)");
 
                             t.HasCheckConstraint("ck_cotizaciones_respuesta", "(CASE WHEN estado = N'pendiente' THEN 1 ELSE 0 END) = (CASE WHEN fecha_respuesta IS NULL THEN 1 ELSE 0 END) AND (CASE WHEN via_respuesta IS NULL THEN 0 ELSE 1 END) = (CASE WHEN fecha_respuesta IS NULL THEN 0 ELSE 1 END)");
 
@@ -1070,6 +1076,14 @@ namespace LetrerosHerreraSYNCTIMEapi.Migrations
                         .HasColumnName("id_cotizacion_material");
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("IdCotizacionMaterial"));
+
+                    b.Property<decimal?>("Alto")
+                        .HasColumnType("decimal(10,2)")
+                        .HasColumnName("alto");
+
+                    b.Property<decimal?>("Ancho")
+                        .HasColumnType("decimal(10,2)")
+                        .HasColumnName("ancho");
 
                     b.Property<decimal>("Cantidad")
                         .HasColumnType("decimal(10,2)")
@@ -1092,11 +1106,20 @@ namespace LetrerosHerreraSYNCTIMEapi.Migrations
                         .HasColumnType("nvarchar(100)")
                         .HasColumnName("medida_aplicada");
 
+                    b.Property<decimal?>("Piezas")
+                        .HasColumnType("decimal(10,2)")
+                        .HasColumnName("piezas");
+
                     b.Property<decimal>("Subtotal")
                         .ValueGeneratedOnAddOrUpdate()
                         .HasColumnType("decimal(14,2)")
                         .HasColumnName("subtotal")
                         .HasComputedColumnSql("CONVERT(DECIMAL(14,2), cantidad * costo_unitario)", true);
+
+                    b.Property<string>("UnidadMedidas")
+                        .HasMaxLength(2)
+                        .HasColumnType("nvarchar(2)")
+                        .HasColumnName("unidad_medidas");
 
                     b.HasKey("IdCotizacionMaterial")
                         .HasName("pk_cotizacion_materiales");
@@ -1115,6 +1138,8 @@ namespace LetrerosHerreraSYNCTIMEapi.Migrations
                             t.HasCheckConstraint("ck_cot_mat_costo", "costo_unitario >= 0");
 
                             t.HasCheckConstraint("ck_cot_mat_costo_entero", "costo_unitario = FLOOR(costo_unitario)");
+
+                            t.HasCheckConstraint("ck_cot_mat_medidas", "(ancho IS NULL OR ancho > 0) AND (alto IS NULL OR alto > 0) AND (piezas IS NULL OR piezas > 0) AND (unidad_medidas IS NULL OR unidad_medidas IN (N'cm', N'm'))");
                         });
 
                     b.HasAnnotation("SqlServer:UseSqlOutputClause", false);

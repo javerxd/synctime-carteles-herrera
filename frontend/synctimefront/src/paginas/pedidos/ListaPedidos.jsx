@@ -1,6 +1,6 @@
 import { useRef } from 'react';
 import { Link } from 'react-router-dom';
-import { CheckCheck, Coins, Plus } from 'lucide-react';
+import { CheckCheck, Coins, Eye, Plus } from 'lucide-react';
 import {
   Aviso, BarraFiltros, Boton, Campo, Chip, EstadoPago, EstadoPedido, EstadoVacio, Paginacion, TablaAdaptable, Tarjeta,
   TEXTOS_ESTADO_PAGO, TEXTOS_ESTADO_PEDIDO,
@@ -19,6 +19,13 @@ import estilosSolicitud from '../solicitudes/Solicitudes.module.css';
 import estilos from './Pedidos.module.css';
 
 const cantidad = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
+
+// Fase 19: verde claro solo si está entregado y pagado del todo; rojo claro si está anulado.
+export const tonoPedido = (p) => {
+  if (p.estadoPedido === 'anulado') return 'peligro';
+  if (p.estadoPedido === 'entregado' && p.estadoPago === 'pagado_total') return 'exito';
+  return undefined;
+};
 
 /**
  * /panel/pedidos (RFS06, RFU36, E27): el estado del pedido y el de pago van por separado. Los filtros (estado del
@@ -55,8 +62,16 @@ export default function ListaPedidos() {
         </span>
       ),
     },
-    { clave: 'fecha', encabezado: 'Fecha', render: (p) => <span className={`cifras ${estilos.sinCorte}`}>{formatearFecha(p.fechaPedido)}</span> },
-    { clave: 'entrega', encabezado: 'Entrega estimada', render: (p) => <span className={`cifras ${estilos.sinCorte}`}>{formatearFecha(p.fechaEntregaEstimada)}</span> },
+    // Fase 19: fecha y entrega en una sola columna, para que «Acciones» quepa sin desplazar la tabla.
+    {
+      clave: 'fecha', encabezado: 'Fecha / entrega',
+      render: (p) => (
+        <span className={estilosSolicitud.celdaLetrero}>
+          <span className={`cifras ${estilos.sinCorte}`}>{formatearFecha(p.fechaPedido)}</span>
+          <span className={`cifras ${estilos.sinCorte} ${estilosSolicitud.detalleLetrero}`}>Entrega {formatearFecha(p.fechaEntregaEstimada)}</span>
+        </span>
+      ),
+    },
     {
       clave: 'estadoPedido', encabezado: 'Pedido',
       render: (p) => (
@@ -72,6 +87,13 @@ export default function ListaPedidos() {
     {
       clave: 'saldo', encabezado: 'Saldo', alinear: 'fin',
       render: (p) => <strong className="cifras">{formatearPesos(p.estadoPedido === 'anulado' ? 0 : p.saldoPendiente)}</strong>,
+    },
+    {
+      clave: 'acciones', encabezado: 'Acciones',
+      render: (p) => (
+        <Boton como={Link} to={`/panel/pedidos/${p.idPedido}`} variante="secundario" tamano="compacto" iconoInicio={Eye} className={estilos.sinCorte}
+          aria-label={`Ver detalles del pedido ${numeroPedido(p)}`}>Ver detalles</Boton>
+      ),
     },
   ];
 
@@ -138,7 +160,7 @@ export default function ListaPedidos() {
           {errorVisible.message}
         </Aviso>
       ) : (
-        <TablaAdaptable titulo={cobranza ? 'Pedidos por cobrar' : 'Pedidos'} columnas={columnas} filas={filas} claveFila="idPedido" cargando={consulta.cargando}
+        <TablaAdaptable titulo={cobranza ? 'Pedidos por cobrar' : 'Pedidos'} columnas={columnas} filas={filas} claveFila="idPedido" tonoFila={tonoPedido} cargando={consulta.cargando}
           actualizando={actualizando}
           vacio={(
             <EstadoVacio

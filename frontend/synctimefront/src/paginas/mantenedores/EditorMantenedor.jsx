@@ -173,9 +173,8 @@ function Formulario({ tipo, registro, nuevo, id, alGuardar, alCambiarSucio }) {
         titulo: 'Cambios guardados',
         texto: pidePassword ? 'Se cerraron las sesiones abiertas de esta persona.' : undefined,
       });
-      setEstado({ guardando: false, error: null });
-      setReiniciar(true);
-      alGuardar();
+      // Fase 19: tras guardar cambios también se vuelve a la lista (Empleados, Categorías, Tipos de letrero, etc.).
+      navegar(baseDe(tipo.clave), { replace: true });
     } catch (falla) {
       setEstado({ guardando: false, error: null });
       if (falla?.codigo === 'version_obsoleta') {

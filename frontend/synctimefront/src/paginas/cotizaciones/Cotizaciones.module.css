@@ -494,3 +494,9 @@
     width: 100%;
   }
 }
+
+/* Fase 19 (E): el neto abre el desglose del IVA con una línea fina. */
+.desglose .filaNeto {
+  border-block-start: 1px solid var(--color-borde-sutil);
+  padding-block-start: var(--espacio-2);
+}

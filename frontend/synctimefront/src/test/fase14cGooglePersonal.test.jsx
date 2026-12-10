@@ -103,19 +103,15 @@ describe('/ingresar: «Continuar con Google» (personal)', () => {
     expect(screen.getByRole('button', { name: /entrar con rostro/i })).toBeInTheDocument();
   });
 
-  it('va arriba del correo, con el separador, y el script solo se carga al pulsar', async () => {
+  it('va arriba del correo, con el separador, y el botón oficial se carga al abrir (un solo clic, fase 19)', async () => {
     dibujar('/ingresar', <Ingreso />, '/ingresar');
     const separador = screen.getByText(/^o con tu correo$/i);
     const correo = screen.getByLabelText(/correo electrónico/i);
-    expect(botonGoogle().compareDocumentPosition(separador) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(separador.compareDocumentPosition(correo) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     // La contraseña y el rostro siguen disponibles.
     expect(screen.getByLabelText(/^contraseña/i)).toBeEnabled();
-    expect(screen.getByRole('button', { name: /^ingresar$/i })).toBeEnabled();
-    expect(scriptDeGoogle()).toBeNull();
-    expect(google.nonce).not.toHaveBeenCalled();
-
-    fireEvent.click(botonGoogle());
+    expect(screen.getByRole('button', { name: /^iniciar sesión$/i })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: /continuar con google/i })).toBeNull();
     await waitFor(() => expect(scriptDeGoogle()).not.toBeNull());
     expect(scriptDeGoogle().getAttribute('src')).toBe(URL_SCRIPT_GOOGLE);
     const estado = await entregarScript();
@@ -126,7 +122,6 @@ describe('/ingresar: «Continuar con Google» (personal)', () => {
   it('un empleado con Google vinculado abre su sesión de personal y va al panel; nada queda en el almacenamiento', async () => {
     google.ingresar.mockResolvedValue(sesionEmpleado('dueño'));
     dibujar('/ingresar', <Ingreso />, '/ingresar');
-    fireEvent.click(botonGoogle());
     const estado = await entregarScript();
     await screen.findByText('Botón oficial de Google');
     await entregarCredencial(estado, 'TOKEN-DE-GOOGLE-DEL-PERSONAL');
@@ -151,7 +146,6 @@ describe('/ingresar: «Continuar con Google» (personal)', () => {
         </MemoryRouter>
       </ProveedorAvisos>,
     );
-    fireEvent.click(botonGoogle());
     const estado = await entregarScript();
     await screen.findByText('Botón oficial de Google');
     await entregarCredencial(estado);
@@ -161,7 +155,6 @@ describe('/ingresar: «Continuar con Google» (personal)', () => {
   it('un empleado que desvinculó su Google (409 cuenta_personal_existente) se explica con texto y se pide un nonce nuevo', async () => {
     google.ingresar.mockRejectedValue(error(409, 'cuenta_personal_existente', 'Este correo es de una cuenta del personal.'));
     dibujar('/ingresar', <Ingreso />, '/ingresar');
-    fireEvent.click(botonGoogle());
     const estado = await entregarScript();
     await screen.findByText('Botón oficial de Google');
     await entregarCredencial(estado);
@@ -178,7 +171,6 @@ describe('/ingresar: «Continuar con Google» (personal)', () => {
   it('un Google con un correo nuevo lleva a «Completa tu registro» como cliente', async () => {
     google.ingresar.mockResolvedValue(pendiente());
     dibujar('/ingresar', <Ingreso />, '/ingresar');
-    fireEvent.click(botonGoogle());
     const estado = await entregarScript();
     await screen.findByText('Botón oficial de Google');
     await entregarCredencial(estado);
@@ -190,7 +182,6 @@ describe('/ingresar: «Continuar con Google» (personal)', () => {
   it('un cliente con Google vinculado va a su cuenta', async () => {
     google.ingresar.mockResolvedValue({ token: 'jwt-cliente', tipo: 'cliente', usuario: ROSA });
     dibujar('/ingresar', <Ingreso />, '/ingresar');
-    fireEvent.click(botonGoogle());
     const estado = await entregarScript();
     await screen.findByText('Botón oficial de Google');
     await entregarCredencial(estado);
@@ -199,11 +190,10 @@ describe('/ingresar: «Continuar con Google» (personal)', () => {
 
   it('script bloqueado: aviso claro y la contraseña sigue disponible', async () => {
     dibujar('/ingresar', <Ingreso />, '/ingresar');
-    fireEvent.click(botonGoogle());
     await waitFor(() => expect(scriptDeGoogle()).not.toBeNull());
     scriptDeGoogle().dispatchEvent(new Event('error'));
     expect(await screen.findByText(/no pudimos cargar google/i)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /^ingresar$/i })).toBeEnabled();
+    expect(screen.getByRole('button', { name: /^iniciar sesión$/i })).toBeEnabled();
   });
 });
 
@@ -211,7 +201,6 @@ describe('avisos de Google en el ingreso único: dicen cómo seguir, aquí mismo
   async function pulsarYFallar(falla) {
     google.ingresar.mockRejectedValue(falla);
     dibujar('/ingresar', <Ingreso />, '/ingresar');
-    fireEvent.click(botonGoogle());
     const estado = await entregarScript();
     await screen.findByText('Botón oficial de Google');
     await entregarCredencial(estado);
@@ -229,7 +218,6 @@ describe('ingreso único: un Google vinculado a un empleado', () => {
   it('abre la sesión de personal y va al panel, no a Mi cuenta', async () => {
     google.ingresar.mockResolvedValue(sesionEmpleado('administrador'));
     dibujar('/ingresar', <Ingreso />, '/ingresar');
-    fireEvent.click(botonGoogle());
     const estado = await entregarScript();
     await screen.findByText('Botón oficial de Google');
     await entregarCredencial(estado);

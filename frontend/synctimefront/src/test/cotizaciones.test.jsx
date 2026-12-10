@@ -122,7 +122,7 @@ describe('reglas de la cotización (fase 8)', () => {
   it('arma el cuerpo de la API y traduce sus errores por campo', () => {
     expect(cotizacionParaApi({ lineas: [linea(2, '0,75', '9.900', ' 120 × 60 cm ')], costoManoObra: '45.000', otrosCostos: '', observaciones: '  ' })).toEqual({
       materiales: [{ idMaterial: 2, medidaAplicada: '120 × 60 cm', cantidad: 0.75, costoUnitario: 9900 }], costoManoObra: 45000, otrosCostos: 0,
-      costoInstalacion: 0, costoTraslado: 0, observaciones: null,
+      descuento: 0, costoInstalacion: 0, costoTraslado: 0, observaciones: null,
     });
     expect(erroresCotizacionDesdeApi({ 'materiales[1].Cantidad': ['Muy grande'], CostoManoObra: ['Debe ser entero'], Total: ['Debe ser mayor que 0'] }))
       .toEqual({ 'materiales.1.cantidad': 'Muy grande', costoManoObra: 'Debe ser mayor que 0' });
@@ -219,9 +219,12 @@ describe('editor de cotización', () => {
     await waitFor(() => expect(within(material).getByRole('option', { name: 'Vinilo impreso' })).toBeInTheDocument(), { timeout: 20000 });
     expect(within(material).queryByRole('option', { name: 'Perfil de aluminio' })).not.toBeInTheDocument();
     escribir(material, '2');
-    const costo = screen.getByRole('textbox', { name: /^Costo unitario/ });
+    // Fase 19 (E): el vinilo va por m², así que la línea pide las medidas: 250 × 100 cm × 1 = 2,5 m².
+    const costo = screen.getByRole('textbox', { name: /^Precio por m²/ });
     expect(costo).toHaveValue('9900');
-    escribir(screen.getByRole('textbox', { name: /^Cantidad \(m2\)/ }), '2,5');
+    escribir(screen.getByRole('textbox', { name: /^Ancho/ }), '250');
+    escribir(screen.getByRole('textbox', { name: /^Alto/ }), '100');
+    expect(screen.getByText(/^Área/)).toHaveTextContent('2,5 m²');
     escribir(screen.getByRole('textbox', { name: /^Mano de obra/ }), '30.000');
     escribir(screen.getByRole('textbox', { name: /^Instalación/ }), '5.000');
     // 2,5 × $9.900 = $24.750; + $30.000 + $5.000 de instalación (fase 18)
@@ -239,8 +242,8 @@ describe('editor de cotización', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Emitir cotización' }));
     await waitFor(() => expect(cotizaciones.emitir).toHaveBeenCalledWith(123, {
-      materiales: [{ idMaterial: 1, medidaAplicada: null, cantidad: 2.5, costoUnitario: 10500 }], costoManoObra: 30000, otrosCostos: 0,
-      costoInstalacion: 5000, costoTraslado: 0, observaciones: null,
+      materiales: [{ idMaterial: 1, cantidad: 2.5, costoUnitario: 10500, ancho: 250, alto: 100, unidadMedidas: 'cm', piezas: 1 }],
+      descuento: 0, costoManoObra: 30000, otrosCostos: 0, costoInstalacion: 5000, costoTraslado: 0, observaciones: null,
     }, { clave: expect.stringMatching(/^[0-9a-f-]{36}$/) }));
     await waitFor(() => expect(screen.getByTestId('ruta')).toHaveTextContent('/panel/cotizaciones/90'));
   }, 60_000);

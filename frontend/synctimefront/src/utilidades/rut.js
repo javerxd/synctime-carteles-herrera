@@ -20,7 +20,13 @@ export function validarRut(rut) {
   return digitoVerificador(limpio.slice(0, -1)) === limpio.slice(-1);
 }
 
-/** 123456785 -> 12.345.678-5. Si no tiene forma de RUT, se devuelve tal cual. */
+/** 12345678-5 -> 12345678-5: la forma que cabe en los 10 caracteres del campo (fase 19). */
+export function rutCorto(rut) {
+  const limpio = limpiar(rut);
+  return limpio.length > 1 ? `${limpio.slice(0, -1)}-${limpio.slice(-1)}` : limpio;
+}
+
+/** 123456785 -> 12345678-5. Si no tiene forma de RUT, se devuelve tal cual. */
 export function formatearRut(rut) {
   const limpio = limpiar(rut);
   if (!/^\d{1,8}[\dK]$/.test(limpio)) return String(rut ?? '');

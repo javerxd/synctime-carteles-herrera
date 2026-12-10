@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
@@ -425,9 +425,9 @@ public sealed class MigracionTests(ApiFixture api)
     {
         var restricciones = await Valores("SELECT name AS Value FROM sys.check_constraints");
 
-        Assert.Equal(77, restricciones.Count);   // 69 + las 6 de trabajos_exportacion (fase 13A) + la del proveedor de identidades_externas (fase 14A) + la del destino (fase 14C)
+        Assert.Equal(78, restricciones.Count);   // 69 + las 6 de trabajos_exportacion (fase 13A) + la del proveedor de identidades_externas (fase 14A) + la del destino (fase 14C) + ck_cot_mat_medidas (fase 19)
         foreach (var nombre in new[] { "ck_trabajos_exportacion_reporte", "ck_trabajos_exportacion_formato", "ck_trabajos_exportacion_estado",
-            "ck_trabajos_exportacion_intentos", "ck_trabajos_exportacion_listo", "ck_trabajos_exportacion_fallido", "ck_identidades_externas_proveedor", "ck_identidades_externas_destino" })
+            "ck_trabajos_exportacion_intentos", "ck_trabajos_exportacion_listo", "ck_trabajos_exportacion_fallido", "ck_identidades_externas_proveedor", "ck_identidades_externas_destino", "ck_cot_mat_medidas" })
             Assert.Contains(nombre, restricciones);
         // Fase 12B: limites de medidas del producto y medidas fijas.
         foreach (var nombre in new[] { "ck_productos_medidas", "ck_producto_medidas_fijas" })

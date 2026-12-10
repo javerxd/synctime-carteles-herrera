@@ -1,19 +1,25 @@
 .mapa {
   margin: 0;
   display: grid;
+  grid-template-rows: 1fr auto;
   gap: var(--espacio-2);
+  block-size: 100%;
 }
 
 .marco {
   position: relative;
-  aspect-ratio: 2 / 1;
+  /* Fase 19: el mapa acompaña la altura de la tarjeta de datos, con un mínimo cómodo. */
+  min-block-size: 26rem;
   overflow: hidden;
   border: 1px solid var(--color-borde);
-  border-radius: var(--radio-lg);
+  border-radius: var(--radio-xl, var(--radio-lg));
+  box-shadow: 0 0 0 6px var(--color-superficie, #fff);
   background: var(--color-fondo-hundido);
 }
 
 .interactivo {
+  position: absolute;
+  inset: 0;
   display: block;
   border: 0;
   inline-size: 100%;
@@ -45,7 +51,7 @@
 
 @media (max-width: 30rem) {
   .marco {
-    aspect-ratio: 4 / 3;
+    min-block-size: 20rem;
   }
 }
 
@@ -74,17 +80,64 @@
   color: var(--color-texto);
 }
 
-/* Con el recuadro (al inicio, mientras carga el mapa o si falla) el marco crece con su contenido: sin proporción fija,
-   nada queda tapado ni cortado. La proporción vuelve con el mapa o la fachada. */
-.marco:has(> .recuadro) {
-  aspect-ratio: auto;
-  min-block-size: 12rem;
-}
-
 .acciones {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
   gap: var(--espacio-2);
   margin-block-start: var(--espacio-3);
+}
+
+.recuadro {
+  position: absolute;
+  inset: 0;
+}
+
+/* Fase 19: pin del taller dibujado con CSS, en el color de acento, con borde blanco. */
+:global(.leaflet-div-icon).pinMapa {
+  background: none;
+  border: 0;
+}
+
+.pinMapa > span {
+  position: relative;
+  display: block;
+  inline-size: 2.25rem;
+  block-size: 2.25rem;
+  border: 3px solid #fff;
+  border-radius: 50% 50% 50% 0;
+  background: var(--color-acento);
+  box-shadow: 0 2px 6px rgb(15 23 42 / 0.35);
+  transform: rotate(-45deg);
+}
+
+.pinMapa > span::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  inline-size: 0.7rem;
+  block-size: 0.7rem;
+  border-radius: 50%;
+  background: #fff;
+}
+
+.ventanaMapa {
+  display: grid;
+  gap: 2px;
+  font-family: var(--fuente-base, inherit);
+  font-size: var(--tamano-sm);
+  line-height: 1.35;
+  color: var(--color-texto);
+}
+
+.ventanaMapa strong {
+  font-size: var(--tamano-base, 1rem);
+}
+
+@media (forced-colors: active) {
+  .pinMapa > span {
+    border-color: CanvasText;
+    background: Highlight;
+  }
 }

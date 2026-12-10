@@ -72,7 +72,7 @@ export default function Verificar() {
   const valor = token ? listo : SIN_TOKEN;
   const accion = esCliente
     ? <Boton como={Link} to="/cuenta">Ir a mi cuenta</Boton>
-    : <Boton como={Link} to="/ingresar">Ingresar</Boton>;
+    : <Boton como={Link} to="/ingresar">Iniciar sesión</Boton>;
 
   return (
     <div className={estilos.pagina}>

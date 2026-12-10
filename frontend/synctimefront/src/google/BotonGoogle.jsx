@@ -32,7 +32,7 @@ export function SeparadorGoogle({ texto = 'o con tu correo' }) {
  * avisos, que contiene el mensaje; si no se pudo renovar el nonce, de vuelta al botón del sistema.
  * Sin ID de cliente configurado no dibuja nada.
  */
-export function BotonGoogle({ alCredencial, alFallo, antesDeActivar, etiqueta = 'Continuar con Google', variante = 'secundario', textoAyuda }) {
+export function BotonGoogle({ alCredencial, alFallo, antesDeActivar, etiqueta = 'Continuar con Google', variante = 'secundario', textoAyuda, automatico = false, textoGoogle = 'continue_with' }) {
   const idAyuda = useId();
   const [fase, setFase] = useState('reposo');
   const [aviso, setAviso] = useState(null);
@@ -61,6 +61,17 @@ export function BotonGoogle({ alCredencial, alFallo, antesDeActivar, etiqueta = 
     return () => { vivo.current = false; };
   }, []);
 
+  // Fase 19 (decisión del usuario, 10-12-2026): en Iniciar sesión y Crear cuenta el botón oficial de Google se carga
+  // al abrir la página, en un solo clic. Si no carga, queda el botón del sistema para reintentar.
+  const arrancado = useRef(false);
+  useEffect(() => {
+    // Una sola vez, aunque StrictMode monte el botón dos veces.
+    if (arrancado.current || !automatico || !googleDisponible()) return;
+    arrancado.current = true;
+    activar({ sinFoco: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // Mientras se verifica no hay nada enfocable: el foco va a la zona de avisos. Si no se pudo seguir, vuelve al botón.
   useEffect(() => {
     if (fase === 'procesando') refAvisos.current?.focus({ preventScroll: true });
@@ -82,10 +93,10 @@ export function BotonGoogle({ alCredencial, alFallo, antesDeActivar, etiqueta = 
     nonce.current = respuesta.nonce;
   }
 
-  async function activar() {
+  async function activar({ sinFoco = false } = {}) {
     if (fase !== 'reposo' || ocupado.current) return;
-    if (antesDeActivar && !antesDeActivar()) return;
-    focoAlListo.current = 'region';
+    if (!sinFoco && antesDeActivar && !antesDeActivar()) return;
+    focoAlListo.current = sinFoco ? 'ninguno' : 'region';
     setAviso(null);
     setFase('preparando');
     try {
@@ -146,7 +157,7 @@ export function BotonGoogle({ alCredencial, alFallo, antesDeActivar, etiqueta = 
       const alRecibir = (respuesta) => (nonce.current === delDibujo ? recibir(respuesta) : undefined);
       identidad.initialize({ client_id: idClienteGoogle(), nonce: delDibujo, callback: alRecibir, auto_select: false });
       identidad.renderButton(contenedor, {
-        type: 'standard', theme: 'outline', size: 'large', text: 'continue_with', shape: 'rectangular', logo_alignment: 'left', locale: 'es',
+        type: 'standard', theme: 'outline', size: 'large', text: textoGoogle, shape: 'rectangular', logo_alignment: 'left', locale: 'es',
         width: Math.min(Math.max(Math.floor(contenedor.clientWidth) || ANCHO_MAXIMO, ANCHO_MINIMO), ANCHO_MAXIMO),
       });
     } catch (error) {
@@ -168,7 +179,7 @@ export function BotonGoogle({ alCredencial, alFallo, antesDeActivar, etiqueta = 
   if (!googleDisponible()) return null;
 
   const esPeligro = aviso?.tono === 'peligro';
-  const paso = fase === 'reposo' || fase === 'preparando';
+  const paso = automatico ? fase === 'reposo' && Boolean(aviso) : fase === 'reposo' || fase === 'preparando';
   const hayAvisos = Boolean(aviso) || fase === 'procesando';
 
   return (
@@ -184,6 +195,8 @@ export function BotonGoogle({ alCredencial, alFallo, antesDeActivar, etiqueta = 
         {esPeligro && <Aviso tono="peligro" titulo={aviso.titulo}>{aviso.texto}</Aviso>}
       </div>
 
+      {automatico && fase === 'preparando' && <div className={estilos.contenedor} aria-hidden="true" />}
+
       {paso && (
         <Boton ref={refBoton} variante={variante} anchoCompleto cargando={fase === 'preparando'} textoCargando="Cargando Google…" onClick={activar}>
           {etiqueta}
@@ -192,8 +205,8 @@ export function BotonGoogle({ alCredencial, alFallo, antesDeActivar, etiqueta = 
 
       {fase === 'listo' && (
         <div ref={refRegion} tabIndex={-1} role="group" aria-labelledby={idAyuda} className={estilos.region}>
-          <p id={idAyuda} className={estilos.ayuda}>
-            {textoAyuda ?? 'Pulsa el botón «Continuar con Google» de abajo para elegir tu cuenta. Google sabrá que estás en esta página; nosotros solo recibimos tu nombre y tu correo.'}
+          <p id={idAyuda} className={automatico ? 'solo-lectores' : estilos.ayuda}>
+            {automatico ? 'Iniciar sesión con Google' : textoAyuda ?? 'Pulsa el botón «Continuar con Google» de abajo para elegir tu cuenta. Google sabrá que estás en esta página; nosotros solo recibimos tu nombre y tu correo.'}
           </p>
           <div ref={refContenedor} className={estilos.contenedor} />
         </div>

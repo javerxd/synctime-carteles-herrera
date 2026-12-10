@@ -1,12 +1,12 @@
 {
-  "descripcion": "Casos fijos de la regla de nombres y apellidos (fase 12D). Los usan ReglaNombre.cs (servidor) y src/utilidades/reglaNombre.js (navegador): deben dar el mismo codigo y el mismo mensaje. Regla: solo letras (con tildes, dieresis y enie), hasta 20 caracteres en total, sin espacios al inicio ni al final y un solo espacio entre dos palabras, con 5 espacios como maximo. Orden de las comprobaciones: vacio, bordes, caracteres, espacios, largo. 'codigo' es null cuando el valor es valido. 'vacio' no lleva mensaje propio: cada formulario dice «Escribe tu nombre.» o «Escribe tu apellido.».",
+  "descripcion": "Casos fijos de la regla de nombres y apellidos (fase 12D). Los usan ReglaNombre.cs (servidor) y src/utilidades/reglaNombre.js (navegador): deben dar el mismo codigo y el mismo mensaje. Regla: solo letras (con tildes, dieresis y enie; desde la fase 19 tambien apostrofo o guion entre dos letras), hasta 20 caracteres en total, sin espacios al inicio ni al final y un solo espacio entre dos palabras, con 5 espacios como maximo. Orden de las comprobaciones: vacio, bordes, caracteres, espacios, largo. 'codigo' es null cuando el valor es valido. 'vacio' no lleva mensaje propio: cada formulario dice «Escribe tu nombre.» o «Escribe tu apellido.».",
   "maximoCaracteres": 20,
   "maximoEspacios": 5,
   "mensajes": {
     "bordes": "Quita los espacios al inicio y al final.",
-    "caracteres": "Usa solo letras, hasta 20 caracteres.",
+    "caracteres": "Usa solo letras (y ' o - dentro de una palabra), hasta 20 caracteres.",
     "espacios": "Deja un solo espacio entre palabras, hasta 6 palabras.",
-    "largo": "Usa solo letras, hasta 20 caracteres."
+    "largo": "Usa solo letras (y ' o - dentro de una palabra), hasta 20 caracteres."
   },
   "casos": [
     { "nombre": "una palabra", "valor": "Ana", "codigo": null },
@@ -26,8 +26,13 @@
     { "nombre": "espacio al final", "valor": "Ana ", "codigo": "bordes" },
     { "nombre": "espacios en los dos bordes", "valor": " Ana ", "codigo": "bordes" },
     { "nombre": "dos espacios seguidos", "valor": "Ana  Perez", "codigo": "espacios" },
-    { "nombre": "guion", "valor": "Pérez-Gil", "codigo": "caracteres" },
-    { "nombre": "apostrofo", "valor": "O'Higgins", "codigo": "caracteres" },
+    { "nombre": "guion", "valor": "Pérez-Gil", "codigo": null },
+    { "nombre": "apostrofo", "valor": "O'Higgins", "codigo": null },
+    { "nombre": "apostrofo agudo", "valor": "D´Angelo", "codigo": null },
+    { "nombre": "apostrofo tipografico", "valor": "D’Angelo", "codigo": null },
+    { "nombre": "guion al final", "valor": "Pérez-", "codigo": "caracteres" },
+    { "nombre": "apostrofo al inicio", "valor": "'Ana", "codigo": "caracteres" },
+    { "nombre": "dos guiones seguidos", "valor": "Ana--Luz", "codigo": "caracteres" },
     { "nombre": "punto", "valor": "J. Perez", "codigo": "caracteres" },
     { "nombre": "digito al final", "valor": "Ana2", "codigo": "caracteres" },
     { "nombre": "solo digitos", "valor": "12345", "codigo": "caracteres" },
