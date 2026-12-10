@@ -55,7 +55,7 @@ public sealed class ServicioIndicadores(ConsultasIndicadores consultas, TimeProv
             !hayComparacion ? null : tipo == "puntos" ? ReglasIndicadores.VariacionPuntos(valor, anterior) : ReglasIndicadores.VariacionPorcentual(valor, anterior),
             tipo, detalle);
 
-    // ── Resumen: las siete tarjetas y el saldo ──
+    // ── Resumen: las ocho tarjetas y el saldo ──
 
     public async Task<RespuestaResumen> ResumenAsync(FiltroIndicadores f, CancellationToken ct)
     {
@@ -63,6 +63,8 @@ public sealed class ServicioIndicadores(ConsultasIndicadores consultas, TimeProv
         var actual = await consultas.MedirAsync(f, periodo, ct);
         var previo = comparacion is null ? null : await consultas.MedirAsync(f, comparacion, ct);
         var hay = previo is not null;
+        var rechazoActual = await consultas.RespuestasCotizacionAsync(f, periodo, ct);
+        (int Rechazadas, int Respondidas)? rechazoPrevio = comparacion is null ? null : await consultas.RespuestasCotizacionAsync(f, comparacion, ct);
 
         decimal? Conversion(MedicionPeriodo m) => ReglasIndicadores.Porcentaje(m.Concretadas, m.SolicitudesEnLinea);
         decimal? Ticket(MedicionPeriodo m) => ReglasIndicadores.TicketPromedio(m.Ingresos, m.Entregados);
@@ -81,7 +83,11 @@ public sealed class ServicioIndicadores(ConsultasIndicadores consultas, TimeProv
             Tarjeta("concretadas", "cantidad", "porcentaje", actual.Concretadas, previo?.Concretadas, hay, new { solicitudesEnLinea = actual.SolicitudesEnLinea }),
             Tarjeta("conversion", "porcentaje", "puntos", Conversion(actual), previo is null ? null : Conversion(previo), hay),
             Tarjeta("ticketPromedio", "pesos", "porcentaje", Ticket(actual), previo is null ? null : Ticket(previo), hay),
-            Tarjeta("entregasATiempo", "porcentaje", "puntos", ATiempo(actual), previo is null ? null : ATiempo(previo), hay)
+            Tarjeta("entregasATiempo", "porcentaje", "puntos", ATiempo(actual), previo is null ? null : ATiempo(previo), hay),
+            // Fase 18 (H1): el % de rechazo de las cotizaciones respondidas, con el «3 de 8» para que un porcentaje de pocas no engañe.
+            Tarjeta("rechazo", "porcentaje", "puntos", ReglasIndicadores.Porcentaje(rechazoActual.Rechazadas, rechazoActual.Respondidas),
+                rechazoPrevio is { } p ? ReglasIndicadores.Porcentaje(p.Rechazadas, p.Respondidas) : null, hay,
+                new { rechazadas = rechazoActual.Rechazadas, respondidas = rechazoActual.Respondidas })
         };
 
         SaldoPorCobrar saldo;

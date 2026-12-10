@@ -376,11 +376,13 @@ public class LetrerosHerreradbContext : DbContext
         {
             entity.ToTable("cotizaciones", t =>
             {
-                t.HasCheckConstraint("ck_cotizaciones_costos", "costo_materiales_total >= 0 AND costo_mano_obra >= 0 AND otros_costos >= 0");
+                t.HasCheckConstraint("ck_cotizaciones_costos",
+                    "costo_materiales_total >= 0 AND costo_mano_obra >= 0 AND otros_costos >= 0 AND costo_instalacion >= 0 AND costo_traslado >= 0");
                 t.HasCheckConstraint("ck_cotizaciones_estado", "estado IN (N'pendiente', N'aprobada', N'rechazada')");
                 // Fase 8: pesos enteros, IVA incluido (decision 1 del 14-11-2026).
                 t.HasCheckConstraint("ck_cotizaciones_montos_enteros",
-                    "costo_mano_obra = FLOOR(costo_mano_obra) AND otros_costos = FLOOR(otros_costos)");
+                    "costo_mano_obra = FLOOR(costo_mano_obra) AND otros_costos = FLOOR(otros_costos) " +
+                    "AND costo_instalacion = FLOOR(costo_instalacion) AND costo_traslado = FLOOR(costo_traslado)");
                 // Solo una «pendiente» no tiene respuesta, y toda respuesta dice por que via llego.
                 t.HasCheckConstraint("ck_cotizaciones_respuesta",
                     "(CASE WHEN estado = N'pendiente' THEN 1 ELSE 0 END) = (CASE WHEN fecha_respuesta IS NULL THEN 1 ELSE 0 END) " +
@@ -402,8 +404,13 @@ public class LetrerosHerreradbContext : DbContext
                 .HasDefaultValue(0m);
             entity.Property(e => e.OtrosCostos).HasColumnName("otros_costos").HasColumnType("decimal(12,2)")
                 .HasDefaultValue(0m);
+            // Fase 18 (G): instalacion y traslado, en pesos enteros; las cotizaciones antiguas quedan en 0.
+            entity.Property(e => e.CostoInstalacion).HasColumnName("costo_instalacion").HasColumnType("decimal(12,2)")
+                .HasDefaultValue(0m);
+            entity.Property(e => e.CostoTraslado).HasColumnName("costo_traslado").HasColumnType("decimal(12,2)")
+                .HasDefaultValue(0m);
             entity.Property(e => e.TotalCotizacion).HasColumnName("total_cotizacion").HasColumnType("decimal(14,2)")
-                .HasComputedColumnSql("CONVERT(DECIMAL(14,2), costo_materiales_total + costo_mano_obra + otros_costos)", stored: true);
+                .HasComputedColumnSql("CONVERT(DECIMAL(14,2), costo_materiales_total + costo_mano_obra + otros_costos + costo_instalacion + costo_traslado)", stored: true);
             entity.Property(e => e.Estado).HasColumnName("estado").HasMaxLength(15).HasDefaultValue("pendiente");
             entity.Property(e => e.RowVersion).HasColumnName("row_version").IsRowVersion();
             entity.Property(e => e.FechaRespuesta).HasColumnName("fecha_respuesta").HasColumnType("datetimeoffset(0)");

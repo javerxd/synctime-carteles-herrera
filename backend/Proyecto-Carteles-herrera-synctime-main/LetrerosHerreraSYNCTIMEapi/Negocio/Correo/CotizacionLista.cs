@@ -13,11 +13,17 @@ public static class CotizacionLista
     {
         var nombre = AvisoSolicitudNueva.Linea(cotizacion.Cliente.Nombre);
         var total = FormatoChile.Pesos(cotizacion.TotalRedondeado);
+        // Fase 18 (G, decidido el 9-12): el correo lleva siempre el detalle de cada partida y el total; una partida en 0 dice «Sin costo».
         var cuerpo = new CuerpoCorreo()
             .Parrafo($"Hola, {nombre}. Tu cotización {cotizacion.Numero} para la solicitud {cotizacion.NumeroSolicitud} está lista.")
             .Datos(
                 new DatoCorreo("Cotización", cotizacion.Numero),
                 new DatoCorreo("Solicitud", cotizacion.NumeroSolicitud),
+                new DatoCorreo("Materiales", Partida(ValidacionCotizacion.Redondear(cotizacion.CostoMaterialesTotal))),
+                new DatoCorreo("Mano de obra", Partida(cotizacion.CostoManoObra)),
+                new DatoCorreo("Otros costos", Partida(cotizacion.OtrosCostos)),
+                new DatoCorreo("Instalación", Partida(cotizacion.CostoInstalacion)),
+                new DatoCorreo("Traslado", Partida(cotizacion.CostoTraslado)),
                 new DatoCorreo("Total", $"{total} (IVA incluido)"));
 
         if (cotizacion.Items.Count > 0)
@@ -39,6 +45,10 @@ public static class CotizacionLista
             referencia: $"cotizacion:{cotizacion.IdCotizacion}",
             baja: EnlaceBaja.Enlaces(urlPublica, tokenBaja));
     }
+
+    public const string SinCosto = "Sin costo";
+
+    private static string Partida(int monto) => monto > 0 ? FormatoChile.Pesos(monto) : SinCosto;
 
     // «2 × Letrero luminoso, con logo, 100 × 200 cm, 4 m²», igual que en la confirmacion de la solicitud.
     private static string Item(ItemCotizacion item) =>

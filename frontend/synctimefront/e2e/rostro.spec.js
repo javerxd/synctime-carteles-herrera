@@ -71,7 +71,7 @@ for (const ancho of ANCHOS) {
         return ruta.fulfill({ json: { desafio: 'desafio-e2e', orden: ['derecha', 'izquierda'], venceEnSegundos: 30 } });
       },
     });
-    await page.goto('/personal/ingresar');
+    await page.goto('/ingresar');
     await page.getByLabel('Correo electrónico').fill('dueno@letreria.test');
     await page.getByRole('button', { name: 'Entrar con rostro' }).click();
 
@@ -101,7 +101,7 @@ test('sin cámara permitida, el ingreso con rostro lo explica y deja la contrase
     navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException('denegado', 'NotAllowedError'));
   });
   await simularApi(page, {});
-  await page.goto('/personal/ingresar');
+  await page.goto('/ingresar');
   await page.getByLabel('Correo electrónico').fill('dueno@letreria.test');
   await page.getByRole('button', { name: 'Entrar con rostro' }).click();
   await expect(page.getByRole('alert')).toContainText('no tiene permiso para usar la cámara');

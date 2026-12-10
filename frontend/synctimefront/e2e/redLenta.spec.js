@@ -78,7 +78,7 @@ const RUTAS = {
     },
   },
   ingreso: {
-    ruta: '/ingresar/cliente', titulo: 'Ingresar a tu cuenta', contexto: 'publico',
+    ruta: '/ingresar', titulo: 'Ingresar', contexto: 'publico',
     async usar(page) {
       await page.getByRole('textbox', { name: 'Correo electrónico' }).fill('rosa@correo.test');
       await page.getByLabel(/^Contraseña/).fill('clave-de-prueba');
@@ -138,7 +138,7 @@ for (const [telefono, perfil] of Object.entries(TELEFONOS)) {
           else {
             await page.route('**/api/v1/**', (r) => {
               const destino = destinoDe(r);
-              if (destino === '/api/v1/auth/login-cliente') return r.fulfill({ json: { token: tokenDePrueba(), tipo: 'cliente', usuario: { ...CLIENTE, correoVerificado: true } } });
+              if (destino === '/api/v1/auth/ingresar') return r.fulfill({ json: { token: tokenDePrueba(), tipo: 'cliente', usuario: { ...CLIENTE, correoVerificado: true } } });
               if (destino === '/api/v1/mi-cuenta') return r.fulfill({ json: { ...MI_CUENTA, correoVerificado: true } });
               return r.fulfill({ json: RESPUESTAS[destino] ?? [] });
             });

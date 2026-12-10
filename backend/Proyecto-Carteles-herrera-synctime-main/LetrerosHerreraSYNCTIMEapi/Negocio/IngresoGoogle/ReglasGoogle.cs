@@ -37,7 +37,7 @@ public enum MotivoRechazoGoogle { Emisor, Audiencia, Vencido, CorreoSinVerificar
 
 public sealed record ValidacionGoogle(IdentidadGoogle? Identidad, MotivoRechazoGoogle? Motivo);
 
-// Fase 14C: CuentaPersonalExistente = el correo es de un empleado que aun no vinculo su Google (se le manda a Mi perfil).
+// Fase 14C: CuentaPersonalExistente = el correo es de un empleado que aun no vinculo su Google. Fase 18 (I): se vincula al entrar (ServicioGoogle).
 public enum CaminoGoogle { IniciarSesion, CuentaExistente, CuentaPersonalExistente, RegistroPendiente, Rechazar }
 
 public static class ReglasGoogle

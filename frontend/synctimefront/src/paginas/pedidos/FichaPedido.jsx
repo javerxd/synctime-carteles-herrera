@@ -22,6 +22,7 @@ import { errorTrasCorte, sinRespuesta } from '../compartidos/trasCorte';
 import { useConflictoDeVersion } from '../compartidos/useConflictoDeVersion';
 import { numeroCotizacion } from '../cotizaciones/reglasCotizacion';
 import { numeroSolicitud, telefonoVisible } from '../solicitudes/reglasSolicitud';
+import { Seguimiento } from '../solicitudes/Seguimiento';
 import { CamposPedido } from './CamposPedido';
 import {
   DialogoAbono, DialogoAnularAbono, DialogoAnularPedido, DialogoEntrega,
@@ -384,6 +385,8 @@ function Ficha({ id }) {
   const saldo = Number(pedido.saldoPendiente ?? 0);
   const puedeAbonar = !anulado && saldo > 0;
   const abonado = Number(pedido.montoAbonado ?? 0);
+  // Fase 18 (H3): sin un abono vigente el pedido no pasa a «en proceso» (la API responde 409 sin_abono).
+  const faltaAbono = pedido.estadoPedido === 'aceptado' && abonado <= 0;
   const aFavor = Number(pedido.aFavorDelCliente ?? (anulado ? abonado : 0));
   // Anular un pedido que tiene o tuvo abonos (aunque se hayan anulado) es solo de gestión.
   const tuvoAbonos = abonado > 0 || (pedido.pagos ?? []).length > 0;
@@ -416,25 +419,31 @@ function Ficha({ id }) {
 
       <div className={estilosSolicitud.fichaRejilla}>
         <div className={estilosSolicitud.fichaPrincipal}>
+          {/* Fase 18 (H2): la misma línea numerada que ve el cliente, para que el taller vea lo mismo. */}
+          <Seguimiento solicitud={{ estado: 'aceptado', cotizacion: { estado: 'aprobada' }, pedido }} />
           <Tarjeta como="section" aria-labelledby="titulo-avance" className={estilosSolicitud.seccion}>
             <h2 id="titulo-avance" className={estilosSolicitud.subtitulo}>Avance</h2>
             <AvisoFalla falla={avance.falla} alVerActual={() => setAvance({ destino: null, falla: null })} entidad="este pedido" />
             {transiciones.length > 0 ? (
               <div className={estilos.transiciones}>
-                {transiciones.filter((t) => !(t.tipo === 'anular' && anularBloqueado)).map((t) => (
+                {transiciones.filter((t) => !(t.tipo === 'anular' && anularBloqueado)).map((t) => {
+                  const sinAbono = faltaAbono && t.destino === 'en_proceso';
+                  return (
                   <Boton key={t.destino} iconoInicio={ICONOS_TRANSICION[t.tipo]}
-                    variante={t === principal && !editando ? 'primario' : t.tipo === 'anular' ? 'fantasma' : 'secundario'}
+                    variante={t === principal && !editando && !sinAbono ? 'primario' : t.tipo === 'anular' ? 'fantasma' : 'secundario'}
                     cargando={avance.destino === t.destino}
-                    aria-disabled={actualizando || (avance.destino && avance.destino !== t.destino) ? 'true' : undefined}
+                    aria-disabled={sinAbono || actualizando || (avance.destino && avance.destino !== t.destino) ? 'true' : undefined}
+                    aria-describedby={sinAbono ? 'nota-sin-abono' : undefined}
                     onClick={() => {
-                      if (actualizando || avance.destino) return;
+                      if (sinAbono || actualizando || avance.destino) return;
                       if (t.tipo === 'entregar') setDialogo('entrega');
                       else if (t.tipo === 'anular') setDialogo('anular');
                       else avanzar(t.destino);
                     }}>
                     {t.etiqueta}
                   </Boton>
-                ))}
+                  );
+                })}
               </div>
             ) : (
               <p className={estilosSolicitud.explicacion}>
@@ -442,6 +451,12 @@ function Ficha({ id }) {
                   ? (pedido.cicloCerrado ? 'Entregado y pagado: el ciclo está cerrado.' : 'Entregado. El ciclo se cierra al completar el pago.')
                   : 'No hay cambios de estado disponibles.'}
               </p>
+            )}
+            {faltaAbono && (
+              <div className={estilos.sinAbono}>
+                <p id="nota-sin-abono" className={estilosSolicitud.nota}>Registra el abono antes de empezar la fabricación.</p>
+                <Boton variante="primario" tamano="compacto" iconoInicio={HandCoins} onClick={() => setDialogo('abono')}>Registrar el abono ahora</Boton>
+              </div>
             )}
             {actualizando && <p className={estilosSolicitud.nota} role="status">Actualizando la ficha…</p>}
             {anularBloqueado && (

@@ -15,6 +15,9 @@ public static class AuthApi
 {
     // Un inicio de sesion son dos textos cortos: no hay motivo para aceptar cuerpos grandes sin autenticar.
     private const int TamanoMaximoLogin = 8 * 1024;
+    private const string TipoPersonal = "personal";
+    private const string TipoCliente = "cliente";
+    public const string MensajeElegirCuenta = "Este correo tiene una cuenta del personal y una de cliente. Elige con cuál quieres entrar.";
 
     private static readonly TimeSpan TiempoMinimoRecuperacion = TimeSpan.FromMilliseconds(400);
 
@@ -68,6 +71,46 @@ public static class AuthApi
 
             limite.Olvidar(cuenta);
             return await SesionClienteAsync(contexto, cliente, auth, sesiones, StatusCodes.Status200OK, ct);
+        })
+        .AllowAnonymous()
+        .RequireRateLimiting("Login")
+        .WithMetadata(new RequestSizeLimitAttribute(TamanoMaximoLogin));
+
+        // ── Fase 18 (I): un solo ingreso para el personal y los clientes ──
+        // Busca el correo en las dos cuentas con la misma contraseña. Si coincide en una sola, entra con ella; si coincide en las dos
+        // (el mismo correo y la misma contraseña), pregunta con cual (409 elegir_cuenta) y se repite con `tipo`. Los fallos cuentan
+        // para el limite de las dos cuentas (asi las rutas antiguas no suman intentos) y el 401 es el mismo exista o no el correo.
+        group.MapPost("/ingresar", async (IngresoUnicoRequest req, HttpContext contexto, ServicioIngreso ingreso, AuthService auth,
+            ServicioSesiones sesiones, LimitadorPorCuenta limite, ServicioRostros rostros, CancellationToken ct) =>
+        {
+            if (ReglasIngreso.RevisarCredenciales(req.Correo, req.Password) is { } mensaje)
+                return ErrorApi.Invalido(mensaje);
+            if (req.Tipo is not (null or TipoPersonal or TipoCliente))
+                return ErrorApi.Invalido("El tipo de cuenta debe ser «personal» o «cliente».");
+            var clavePersonal = ReglasIngreso.ClavePersonal(req.Correo);
+            var claveCliente = ReglasIngreso.ClaveCliente(req.Correo);
+            if (limite.EstaBloqueada(clavePersonal) || limite.EstaBloqueada(claveCliente))
+                return ErrorApi.DemasiadosIntentos();
+
+            var empleado = req.Tipo == TipoCliente ? null : await ingreso.EmpleadoConCredencialesAsync(req.Correo, req.Password, ct);
+            var cliente = req.Tipo == TipoPersonal ? null : await ingreso.ClienteConCredencialesAsync(req.Correo, req.Password, ct);
+            if (empleado is null && cliente is null)
+            {
+                limite.RegistrarFallo(clavePersonal);
+                limite.RegistrarFallo(claveCliente);
+                return Results.Unauthorized();
+            }
+            if (empleado is not null && cliente is not null)
+                return ErrorApi.Crear(StatusCodes.Status409Conflict, "elegir_cuenta", MensajeElegirCuenta);
+
+            limite.Olvidar(clavePersonal);
+            limite.Olvidar(claveCliente);
+            if (empleado is not null)
+            {
+                var tokenEquipo = await rostros.TokenEquipoAlIngresarAsync(empleado, ct);
+                return await SesionEmpleadoAsync(contexto, empleado, auth, sesiones, ct, tokenEquipo: tokenEquipo);
+            }
+            return await SesionClienteAsync(contexto, cliente!, auth, sesiones, StatusCodes.Status200OK, ct);
         })
         .AllowAnonymous()
         .RequireRateLimiting("Login")
@@ -263,6 +306,8 @@ public static class AuthApi
 
 public record LoginRequest(string Email, string Password);
 public record ClienteLoginRequest(string Correo, string Password);
+// Fase 18 (I): el ingreso unico. `tipo` («personal» o «cliente») solo hace falta si el correo tiene las dos cuentas.
+public record IngresoUnicoRequest(string Correo, string Password, string? Tipo = null);
 public record RegistroClienteRequest(
     string? Rut, string? Nombre, string? Apellido, string? Telefono, string? Correo, string? Direccion, string? Password,
     bool AceptaTerminosYPrivacidad, bool AceptaMarketing, string? VersionTerminos, string? VersionPrivacidad, string? VersionMarketing);

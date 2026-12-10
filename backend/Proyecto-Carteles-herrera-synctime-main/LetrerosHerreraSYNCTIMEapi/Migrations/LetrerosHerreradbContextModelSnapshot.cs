@@ -934,6 +934,12 @@ namespace LetrerosHerreraSYNCTIMEapi.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("IdCotizacion"));
 
+                    b.Property<decimal>("CostoInstalacion")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("decimal(12,2)")
+                        .HasDefaultValue(0m)
+                        .HasColumnName("costo_instalacion");
+
                     b.Property<decimal>("CostoManoObra")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("decimal(12,2)")
@@ -945,6 +951,12 @@ namespace LetrerosHerreraSYNCTIMEapi.Migrations
                         .HasColumnType("decimal(12,2)")
                         .HasDefaultValue(0m)
                         .HasColumnName("costo_materiales_total");
+
+                    b.Property<decimal>("CostoTraslado")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("decimal(12,2)")
+                        .HasDefaultValue(0m)
+                        .HasColumnName("costo_traslado");
 
                     b.Property<bool>("EliminadoLogico")
                         .ValueGeneratedOnAdd()
@@ -1013,7 +1025,7 @@ namespace LetrerosHerreraSYNCTIMEapi.Migrations
                         .ValueGeneratedOnAddOrUpdate()
                         .HasColumnType("decimal(14,2)")
                         .HasColumnName("total_cotizacion")
-                        .HasComputedColumnSql("CONVERT(DECIMAL(14,2), costo_materiales_total + costo_mano_obra + otros_costos)", true);
+                        .HasComputedColumnSql("CONVERT(DECIMAL(14,2), costo_materiales_total + costo_mano_obra + otros_costos + costo_instalacion + costo_traslado)", true);
 
                     b.Property<string>("ViaRespuesta")
                         .HasMaxLength(15)
@@ -1038,11 +1050,11 @@ namespace LetrerosHerreraSYNCTIMEapi.Migrations
 
                     b.ToTable("cotizaciones", null, t =>
                         {
-                            t.HasCheckConstraint("ck_cotizaciones_costos", "costo_materiales_total >= 0 AND costo_mano_obra >= 0 AND otros_costos >= 0");
+                            t.HasCheckConstraint("ck_cotizaciones_costos", "costo_materiales_total >= 0 AND costo_mano_obra >= 0 AND otros_costos >= 0 AND costo_instalacion >= 0 AND costo_traslado >= 0");
 
                             t.HasCheckConstraint("ck_cotizaciones_estado", "estado IN (N'pendiente', N'aprobada', N'rechazada')");
 
-                            t.HasCheckConstraint("ck_cotizaciones_montos_enteros", "costo_mano_obra = FLOOR(costo_mano_obra) AND otros_costos = FLOOR(otros_costos)");
+                            t.HasCheckConstraint("ck_cotizaciones_montos_enteros", "costo_mano_obra = FLOOR(costo_mano_obra) AND otros_costos = FLOOR(otros_costos) AND costo_instalacion = FLOOR(costo_instalacion) AND costo_traslado = FLOOR(costo_traslado)");
 
                             t.HasCheckConstraint("ck_cotizaciones_respuesta", "(CASE WHEN estado = N'pendiente' THEN 1 ELSE 0 END) = (CASE WHEN fecha_respuesta IS NULL THEN 1 ELSE 0 END) AND (CASE WHEN via_respuesta IS NULL THEN 0 ELSE 1 END) = (CASE WHEN fecha_respuesta IS NULL THEN 0 ELSE 1 END)");
 

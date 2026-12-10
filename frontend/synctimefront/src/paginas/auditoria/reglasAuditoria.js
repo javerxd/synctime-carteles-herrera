@@ -59,6 +59,8 @@ const ETIQUETAS = {
   costoInstalacionAdicional: 'Costo de instalación',
   costoManoObra: 'Mano de obra',
   otrosCostos: 'Otros costos',
+  costoInstalacion: 'Instalación',
+  costoTraslado: 'Traslado',
   numeroFactura: 'Número de factura',
   medioPago: 'Medio de pago',
   fechaPago: 'Fecha de pago',

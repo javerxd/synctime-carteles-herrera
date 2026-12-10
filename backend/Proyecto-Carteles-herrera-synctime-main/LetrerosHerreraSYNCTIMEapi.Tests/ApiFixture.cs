@@ -442,10 +442,13 @@ public sealed class ApiFixture : IAsyncLifetime
             .PostAsJsonAsync($"/api/v1/solicitudes/{idSolicitud}/cotizaciones", CuerpoCotizacion())
             .EsperarAsync(HttpStatusCode.Created);
 
-    public static object CuerpoCotizacion(decimal manoObra = 1000m, decimal otros = 0m, string? observaciones = null) => new
+    public static object CuerpoCotizacion(decimal manoObra = 1000m, decimal otros = 0m, string? observaciones = null,
+        decimal instalacion = 0m, decimal traslado = 0m) => new
     {
         costoManoObra = manoObra,
         otrosCostos = otros,
+        costoInstalacion = instalacion,
+        costoTraslado = traslado,
         observaciones,
         materiales = new[] { new { idMaterial = 1, medidaAplicada = "2 x 1", cantidad = 2m, costoUnitario = 500m } }
     };
@@ -483,7 +486,7 @@ public sealed class ApiFixture : IAsyncLifetime
         var admin = Cliente(await TokenAdminAsync());
         var solicitud = idSolicitud ?? await CrearSolicitudAsync();
         var cotizacion = await admin.PostAsJsonAsync($"/api/v1/solicitudes/{solicitud}/cotizaciones",
-            new { costoManoObra = monto, otrosCostos = 0, materiales = Array.Empty<object>() }).EsperarAsync(HttpStatusCode.Created);
+            new { costoManoObra = monto, otrosCostos = 0, costoInstalacion = 0, costoTraslado = 0, materiales = Array.Empty<object>() }).EsperarAsync(HttpStatusCode.Created);
         var idCotizacion = cotizacion.GetProperty("idCotizacion").GetInt32();
         await ResponderCotizacionAsync(idCotizacion);
         return await admin.PostAsJsonAsync($"/api/v1/cotizaciones/{idCotizacion}/pedido", DatosPedido(await IdAdminAsync(), abonoInicial))

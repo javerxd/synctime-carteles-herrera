@@ -22,6 +22,12 @@ vi.mock('../api/authService', () => ({
 }));
 vi.mock('../api/cuenta', () => ({ cuenta: { obtener: vi.fn() } }));
 vi.mock('../api/publico', () => ({ publico: { productos: vi.fn(), estadoLocal: vi.fn() } }));
+// Fase 18: las confirmaciones de la ficha de la solicitud son de SweetAlert2 (alertas.js); aquí se controlan sus respuestas.
+const alertas = vi.hoisted(() => ({
+  confirmarEliminar: vi.fn(async () => true), confirmarGuardar: vi.fn(async () => true),
+  mostrarError: vi.fn(async () => {}), avisoExito: vi.fn(async () => {}),
+}));
+vi.mock('../paginas/compartidos/alertas', async (original) => ({ ...(await original()), ...alertas }));
 vi.mock('../api/solicitudes', () => ({
   misSolicitudes: { subirAdjunto: vi.fn(), quitarAdjunto: vi.fn(), enviar: vi.fn(), borradores: vi.fn() },
   adjuntos: { miniatura: vi.fn(), archivo: vi.fn() },
@@ -417,14 +423,48 @@ describe('ficha de la solicitud', () => {
     expect(screen.getAllByRole('rowheader', { name: 'Letras corpóreas' })).toHaveLength(2);
   });
 
-  it('eliminar envía la versión vista', async () => {
+  it('eliminar pide la confirmación de SweetAlert2 y envía la versión vista', async () => {
     entrarComo('operario');
     solicitudes.eliminar.mockResolvedValue();
     abrir();
     fireEvent.click(await screen.findByRole('button', { name: 'Eliminar solicitud' }));
-    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Eliminar solicitud' }));
+    await waitFor(() => expect(alertas.confirmarEliminar).toHaveBeenCalledWith('Solicitud #123'));
     await waitFor(() => expect(solicitudes.eliminar).toHaveBeenCalledWith('123', 'AAAAAAAAB9E='));
     await waitFor(() => expect(screen.getByTestId('ruta')).toHaveTextContent(/^\/panel\/solicitudes$/));
+    expect(alertas.avisoExito).toHaveBeenCalledWith('Solicitud #123 eliminada');
+  });
+
+  it('volver a «Solicitada» pide la confirmación y, si se cancela, no cambia nada (fase 18)', async () => {
+    entrarComo('administrador');
+    solicitudes.obtener.mockResolvedValue({ ...FICHA, estado: 'cotizado' });
+    solicitudes.cambiarEstado.mockResolvedValue({});
+    alertas.confirmarGuardar.mockResolvedValueOnce(false);
+    abrir();
+    const boton = await screen.findByRole('button', { name: 'Volver a «Solicitada»' });
+    fireEvent.click(boton);
+    await waitFor(() => expect(alertas.confirmarGuardar).toHaveBeenCalledWith(expect.objectContaining({ titulo: '¿Volver la solicitud #123 a «Solicitada»?' })));
+    expect(solicitudes.cambiarEstado).not.toHaveBeenCalled();
+    fireEvent.click(boton);
+    await waitFor(() => expect(solicitudes.cambiarEstado).toHaveBeenCalledWith('123', { estado: 'solicitado' }, 'AAAAAAAAB9E='));
+    expect(alertas.avisoExito).toHaveBeenCalledWith('La solicitud volvió a «Solicitada»');
+  });
+
+  it('si se cancela la confirmación, no elimina (fase 18)', async () => {
+    entrarComo('operario');
+    alertas.confirmarEliminar.mockResolvedValueOnce(false);
+    abrir();
+    fireEvent.click(await screen.findByRole('button', { name: 'Eliminar solicitud' }));
+    await waitFor(() => expect(alertas.confirmarEliminar).toHaveBeenCalled());
+    expect(solicitudes.eliminar).not.toHaveBeenCalled();
+  });
+
+  it('un 409 al eliminar se explica con SweetAlert2 y recarga la ficha (fase 18)', async () => {
+    entrarComo('operario');
+    solicitudes.eliminar.mockRejectedValueOnce(new ErrorApi({ estado: 409, codigo: 'version_obsoleta', mensaje: 'Otra persona modificó esta solicitud.' }));
+    abrir();
+    fireEvent.click(await screen.findByRole('button', { name: 'Eliminar solicitud' }));
+    await waitFor(() => expect(alertas.mostrarError).toHaveBeenCalledWith('No pudimos eliminar la solicitud', 'Otra persona modificó esta solicitud.'));
+    await waitFor(() => expect(solicitudes.obtener).toHaveBeenCalledTimes(2));
   });
 
   it('un 409 al rechazar se explica dentro del diálogo', async () => {

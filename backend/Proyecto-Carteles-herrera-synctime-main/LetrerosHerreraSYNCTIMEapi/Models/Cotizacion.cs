@@ -13,6 +13,9 @@ public class Cotizacion
     public decimal CostoMaterialesTotal { get; set; }
     public decimal CostoManoObra { get; set; }
     public decimal OtrosCostos { get; set; }
+    // Fase 18 (G): dos partidas que se ven siempre (en 0, «Sin costo»). Suman al total.
+    public decimal CostoInstalacion { get; set; }
+    public decimal CostoTraslado { get; set; }
     public decimal TotalCotizacion { get; set; }
     public string Estado { get; set; } = "pendiente";
     public byte[] RowVersion { get; set; } = null!;

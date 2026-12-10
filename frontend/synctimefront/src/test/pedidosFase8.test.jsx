@@ -202,17 +202,39 @@ describe('ficha del pedido', () => {
 
   const abrir = () => dibujar('/panel/pedidos/1', '/panel/pedidos/:id', <FichaPedido />);
 
+  it('sin abono no deja pasar a «En proceso»: lo explica y ofrece registrarlo (fase 18, H3)', async () => {
+    entrarComo('operario');
+    pedidos.obtener.mockResolvedValue({ ...FICHA, montoAbonado: 0, saldoPendiente: 99065, estadoPago: 'no_pagado', pagos: [] });
+    abrir();
+    const avanzar = await screen.findByRole('button', { name: 'Pasar a «En proceso»' });
+    expect(avanzar).toHaveAttribute('aria-disabled', 'true');
+    expect(avanzar).toHaveAccessibleDescription('Registra el abono antes de empezar la fabricación.');
+    expect(screen.getByRole('button', { name: 'Anular pedido' })).toBeInTheDocument();
+    fireEvent.click(avanzar);
+    expect(pedidos.cambiarEstado).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Registrar el abono ahora' }));
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+  });
+
   it('muestra solo las transiciones que permite la API y avanza con la versión vista', async () => {
     entrarComo('operario');
-    pedidos.obtener.mockResolvedValue({ ...FICHA, montoAbonado: 0, saldoPendiente: 99065, pagos: [] });
     pedidos.cambiarEstado.mockResolvedValue({});
     abrir();
     const avanzar = await screen.findByRole('button', { name: 'Pasar a «En proceso»' });
-    expect(screen.getByRole('button', { name: 'Anular pedido' })).toBeInTheDocument();
+    expect(avanzar).not.toHaveAttribute('aria-disabled');
     expect(screen.queryByRole('button', { name: /Terminado/ })).not.toBeInTheDocument();
     fireEvent.click(avanzar);
     await waitFor(() => expect(pedidos.cambiarEstado).toHaveBeenCalledWith(1, { estado: 'en_proceso' }, 'AAAAAAAAPED='));
     await waitFor(() => expect(pedidos.obtener).toHaveBeenCalledTimes(2));
+  });
+
+  it('muestra la línea de seguimiento numerada, con el abono y el saldo (fase 18, H2)', async () => {
+    entrarComo('operario');
+    abrir();
+    const seguimiento = await screen.findByRole('region', { name: 'Seguimiento' });
+    const pasos = within(seguimiento).getAllByRole('listitem');
+    expect(pasos.map((p) => p.textContent.match(/Paso (\d) de 5/)?.[1])).toEqual(['1', '2', '3', '4', '5']);
+    expect(pasos[2]).toHaveTextContent(/Pago.*Abono recibido · saldo/);
   });
 
   it('un 409 al avanzar se explica y recarga la ficha', async () => {
@@ -577,6 +599,16 @@ describe('crear el pedido desde la cotización', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Crear pedido' }));
     expect(await screen.findByRole('link', { name: 'Ver el pedido' })).toHaveAttribute('href', '/panel/pedidos/9');
     await waitFor(() => expect(screen.getByRole('heading', { level: 1 })).toHaveFocus());
+  });
+
+  it('fase 18 (G): si la cotización ya cobra instalación, el costo de instalación del pedido avisa que es solo lo que se agregue', async () => {
+    cotizaciones.obtener.mockResolvedValue({ ...COTIZACION, costoInstalacion: 15000 });
+    dibujar('/panel/cotizaciones/46/pedido', '/panel/cotizaciones/:id/pedido', <CrearPedido />);
+    // Sin marcar la instalación, ya avisa que el total la incluye.
+    expect(await screen.findByText(/ya cobra \$15\.000 de instalación y ese monto está en el total/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('checkbox', { name: /Requiere instalación/ }));
+    const costo = screen.getByRole('textbox', { name: /^Costo de instalación/ });
+    expect(costo).toHaveAccessibleDescription(expect.stringMatching(/ya cobra \$15\.000 de instalación/));
   });
 
   it('con el pedido eliminado no ofrece crear otro', async () => {

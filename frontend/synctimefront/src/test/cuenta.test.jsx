@@ -6,7 +6,7 @@ import { cuenta } from '../api/cuenta';
 import { ErrorApi } from '../api/cliente';
 import { publico } from '../api/publico';
 import { ProveedorAvisos } from '../avisos/Avisos';
-import IngresoCliente from '../paginas/cuenta/IngresoCliente';
+import Ingreso from '../paginas/publicas/Ingreso';
 import MiCuenta from '../paginas/cuenta/MiCuenta';
 import Recuperar from '../paginas/cuenta/Recuperar';
 import Registro from '../paginas/cuenta/Registro';
@@ -18,7 +18,7 @@ import { rutaInterna } from '../sesion/rutas';
 vi.mock('../api/authService', () => ({
   COOKIE_CSRF: 'synctime_csrf',
   default: {
-    loginCliente: vi.fn(),
+    ingresar: vi.fn(),
     registrarCliente: vi.fn(),
     recuperar: vi.fn(),
     restablecer: vi.fn(),
@@ -64,9 +64,7 @@ function dibujar(entrada, elemento, ruta) {
         <Routes>
           <Route path={ruta} element={elemento} />
           <Route path="/cuenta" element={<Destino nombre="Mi cuenta" />} />
-          <Route path="/ingresar" element={<Destino nombre="Selector de ingreso" />} />
-          <Route path="/ingresar/cliente" element={<Destino nombre="Ingreso de clientes" />} />
-          <Route path="/personal/ingresar" element={<Destino nombre="Acceso del personal" />} />
+          <Route path="/ingresar" element={<Destino nombre="Ingreso" />} />
         </Routes>
       </MemoryRouter>
     </ProveedorAvisos>,
@@ -99,26 +97,24 @@ describe('reglas de la cuenta', () => {
 });
 
 describe('Ingreso del cliente', () => {
-  it('ingresa con correo y contraseña y no ofrece entrar con rostro', async () => {
-    authService.loginCliente.mockResolvedValue(sesionCliente());
-    dibujar('/ingresar', <IngresoCliente />, '/ingresar');
+  it('ingresa con correo y contraseña en el ingreso único y llega a Mi cuenta', async () => {
+    authService.ingresar.mockResolvedValue(sesionCliente());
+    dibujar('/ingresar', <Ingreso />, '/ingresar');
 
-    expect(screen.queryByRole('button', { name: /rostro/i })).toBeNull();
     expect(screen.getByRole('link', { name: '¿Olvidaste tu contraseña?' })).toHaveAttribute('href', '/cuenta/recuperar');
     expect(screen.getByRole('link', { name: /crear cuenta/i })).toHaveAttribute('href', '/cuenta/registro');
-    expect(screen.getByRole('link', { name: /acceso del personal/i })).toHaveAttribute('href', '/personal/ingresar');
 
     escribir(/correo electrónico/i, 'rosa@correo.test');
     escribir(/^contraseña/i, 'clave-de-prueba');
     fireEvent.click(screen.getByRole('button', { name: 'Ingresar' }));
 
     expect(await screen.findByText('Mi cuenta')).toBeInTheDocument();
-    expect(authService.loginCliente).toHaveBeenCalledWith('rosa@correo.test', 'clave-de-prueba');
+    expect(authService.ingresar).toHaveBeenCalledWith('rosa@correo.test', 'clave-de-prueba', undefined);
   });
 
   it('muestra el mensaje de la API cuando hay demasiados intentos', async () => {
-    authService.loginCliente.mockRejectedValue(new ErrorApi({ estado: 429, mensaje: 'Demasiados intentos. Espera 5 minutos.' }));
-    dibujar('/ingresar', <IngresoCliente />, '/ingresar');
+    authService.ingresar.mockRejectedValue(new ErrorApi({ estado: 429, mensaje: 'Demasiados intentos. Espera 5 minutos.' }));
+    dibujar('/ingresar', <Ingreso />, '/ingresar');
     escribir(/correo electrónico/i, 'rosa@correo.test');
     escribir(/^contraseña/i, 'clave-de-prueba');
     fireEvent.click(screen.getByRole('button', { name: 'Ingresar' }));
@@ -171,6 +167,32 @@ describe('Registro', () => {
     expect(screen.getByLabelText(/^nombre/i)).toHaveFocus();
   });
 
+  it('fase 18 (J): al salir de un campo quita los espacios de los extremos, junta los dobles del nombre y no toca la contraseña', async () => {
+    dibujar('/cuenta/registro', <Registro />, '/cuenta/registro');
+    const nombre = screen.getByLabelText(/^nombre/i);
+    fireEvent.change(nombre, { target: { value: '  Ana   María ' } });
+    fireEvent.blur(nombre);
+    expect(nombre).toHaveValue('Ana María');
+    expect(nombre).not.toHaveAttribute('aria-invalid', 'true');
+
+    const correo = screen.getByLabelText(/^correo/i);
+    fireEvent.change(correo, { target: { value: '  rosa@correo.test  ' } });
+    fireEvent.blur(correo);
+    expect(correo).toHaveValue('rosa@correo.test');
+
+    // Solo espacios queda vacío: es el error de «obligatorio».
+    const apellido = screen.getByLabelText(/^apellido/i);
+    fireEvent.change(apellido, { target: { value: '   ' } });
+    fireEvent.blur(apellido);
+    expect(apellido).toHaveValue('');
+    expect(apellido).toHaveAttribute('aria-invalid', 'true');
+
+    const clave = screen.getAllByLabelText(/contraseña/i)[0];
+    fireEvent.change(clave, { target: { value: ' clave con espacios ' } });
+    fireEvent.blur(clave);
+    expect(clave).toHaveValue(' clave con espacios ');
+  });
+
   it('envía los datos con las versiones vigentes y lleva a Mi cuenta con la bienvenida', async () => {
     authService.registrarCliente.mockResolvedValue(sesionCliente());
     dibujar('/cuenta/registro', <Registro />, '/cuenta/registro');
@@ -219,7 +241,7 @@ describe('Registro', () => {
 });
 
 describe('Recuperar la contraseña', () => {
-  it('en dos pasos: pide el código y luego cambia la contraseña; termina en el ingreso del cliente', async () => {
+  it('en dos pasos: pide el código y luego cambia la contraseña; termina en el ingreso único', async () => {
     authService.recuperar.mockResolvedValue({ mensaje: 'Si el correo tiene una cuenta, te enviamos un código.' });
     authService.restablecer.mockResolvedValue(undefined);
     dibujar('/cuenta/recuperar', <Recuperar />, '/cuenta/recuperar');
@@ -246,7 +268,7 @@ describe('Recuperar la contraseña', () => {
     escribir(/repite la contraseña/i, 'nueva-clave-1');
     fireEvent.click(screen.getByRole('button', { name: 'Cambiar contraseña' }));
 
-    expect(await screen.findByText(/Ingreso de clientes: Tu contraseña se cambió/)).toBeInTheDocument();
+    expect(await screen.findByText(/Ingreso: Tu contraseña se cambió/)).toBeInTheDocument();
     expect(authService.restablecer).toHaveBeenCalledWith({ tipo: 'cliente', correo: 'rosa@correo.test', codigo: '123456', password: 'nueva-clave-1' });
   });
 
@@ -271,7 +293,7 @@ describe('Recuperar la contraseña', () => {
     await waitFor(() => expect(codigo).toHaveFocus());
   });
 
-  it('con ?tipo=personal pide el código del personal y vuelve a su acceso', async () => {
+  it('con ?tipo=personal pide el código del personal y vuelve al ingreso único', async () => {
     authService.recuperar.mockResolvedValue({ mensaje: 'Revisa tu correo.' });
     authService.restablecer.mockResolvedValue(undefined);
     dibujar('/cuenta/recuperar?tipo=personal', <Recuperar />, '/cuenta/recuperar');
@@ -284,7 +306,7 @@ describe('Recuperar la contraseña', () => {
     escribir(/^contraseña nueva/i, 'nueva-clave-1');
     escribir(/repite la contraseña/i, 'nueva-clave-1');
     fireEvent.click(screen.getByRole('button', { name: 'Cambiar contraseña' }));
-    expect(await screen.findByText(/Acceso del personal: Tu contraseña se cambió/)).toBeInTheDocument();
+    expect(await screen.findByText(/Ingreso: Tu contraseña se cambió/)).toBeInTheDocument();
   });
 
   it('un 429 muestra el mensaje de la API', async () => {
@@ -320,7 +342,7 @@ describe('Verificar el correo', () => {
     dibujar('/cuenta/verificar?token=vencido', <Verificar />, '/cuenta/verificar');
     expect(await screen.findByRole('heading', { name: 'No pudimos confirmar tu correo' })).toBeInTheDocument();
     expect(screen.getByRole('alert')).toHaveTextContent('El enlace no es válido o ya venció.');
-    expect(screen.getByRole('link', { name: 'Ingresar' })).toHaveAttribute('href', '/ingresar/cliente');
+    expect(screen.getByRole('link', { name: 'Ingresar' })).toHaveAttribute('href', '/ingresar');
   });
 
   it('sin token no llama a la API', () => {
@@ -403,15 +425,17 @@ describe('correcciones de la revisión', () => {
   });
 
   it('el ingreso del cliente no vuelve a una ruta externa recibida en el estado', async () => {
-    authService.loginCliente.mockResolvedValue(sesionCliente());
+    authService.ingresar.mockResolvedValue(sesionCliente());
     render(
-      <MemoryRouter initialEntries={[{ pathname: '/ingresar', state: { desde: { pathname: '//malicioso.test' } } }]}>
-        <Routes>
-          <Route path="/ingresar" element={<IngresoCliente />} />
-          <Route path="/cuenta" element={<p>Mi cuenta</p>} />
-          <Route path="*" element={<p>Otra ruta</p>} />
-        </Routes>
-      </MemoryRouter>,
+      <ProveedorAvisos>
+        <MemoryRouter initialEntries={[{ pathname: '/ingresar', state: { desde: { pathname: '//malicioso.test' } } }]}>
+          <Routes>
+            <Route path="/ingresar" element={<Ingreso />} />
+            <Route path="/cuenta" element={<p>Mi cuenta</p>} />
+            <Route path="*" element={<p>Otra ruta</p>} />
+          </Routes>
+        </MemoryRouter>
+      </ProveedorAvisos>,
     );
     escribir(/correo electrónico/i, 'rosa@correo.test');
     escribir(/^contraseña/i, 'clave-de-prueba');
@@ -420,8 +444,8 @@ describe('correcciones de la revisión', () => {
   });
 
   it('tras un ingreso rechazado, el foco vuelve a la contraseña (no cae al cuerpo)', async () => {
-    authService.loginCliente.mockRejectedValue(new ErrorApi({ estado: 401, mensaje: 'No' }));
-    dibujar('/ingresar', <IngresoCliente />, '/ingresar');
+    authService.ingresar.mockRejectedValue(new ErrorApi({ estado: 401, mensaje: 'No' }));
+    dibujar('/ingresar', <Ingreso />, '/ingresar');
     escribir(/correo electrónico/i, 'rosa@correo.test');
     escribir(/^contraseña/i, 'equivocada');
     fireEvent.click(screen.getByRole('button', { name: 'Ingresar' }));

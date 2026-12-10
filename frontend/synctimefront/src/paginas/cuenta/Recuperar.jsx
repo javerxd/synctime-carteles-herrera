@@ -29,7 +29,7 @@ export default function Recuperar() {
 }
 
 function RecuperarCuenta({ tipo }) {
-  const ingreso = tipo === 'personal' ? '/personal/ingresar' : '/ingresar/cliente';
+  const ingreso = '/ingresar';
   const navegar = useNavigate();
 
   const [paso, setPaso] = useState('correo');

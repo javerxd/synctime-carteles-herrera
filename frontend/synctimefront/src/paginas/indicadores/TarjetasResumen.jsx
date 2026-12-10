@@ -1,7 +1,7 @@
 import { CalendarRange, History, Minus, TrendingDown, TrendingUp, TriangleAlert } from 'lucide-react';
 import { Boton, TEXTOS_ESTADO_PEDIDO } from '../../componentes/ui';
 import { textoComparacion } from './reglasIndicadores';
-import { formatearNumero, formatearPorcentaje, formatearValor, formatearVariacion, sentidoDe, TARJETAS } from './formatoIndicadores';
+import { formatearNumero, formatearPorcentaje, formatearValor, formatearVariacion, sentidoDe, TARJETAS, textoRespondidas } from './formatoIndicadores';
 import estilos from './Indicadores.module.css';
 
 const META_A_TIEMPO = 90;
@@ -21,7 +21,8 @@ export function Variacion({ variacion, tipo, comparacion, subirEsBueno = true })
   );
 }
 
-function detalleDe(t) {
+function detalleDe(t, periodo) {
+  if (t.clave === 'rechazo') return textoRespondidas(t.detalle, periodo);
   if (t.clave === 'origen' && t.detalle) {
     return `${formatearNumero(t.valor ?? 0)} en línea · ${formatearNumero(t.detalle.presenciales)} presenciales`
       + (t.detalle.porcentajeEnLinea == null ? '' : ` (${formatearPorcentaje(t.detalle.porcentajeEnLinea)} en línea)`);
@@ -30,9 +31,9 @@ function detalleDe(t) {
   return null;
 }
 
-function Tarjeta({ t, comparacion }) {
+function Tarjeta({ t, periodo, comparacion }) {
   const { nombre, formula } = TARJETAS[t.clave];
-  const detalle = detalleDe(t);
+  const detalle = detalleDe(t, periodo);
   return (
     <li className={estilos.tarjeta}>
       <span className={estilos.nombreTarjeta}>{nombre}</span>
@@ -53,7 +54,7 @@ function Tarjeta({ t, comparacion }) {
           <span className={estilos.textoMeta}>Meta: {META_A_TIEMPO} % {t.valor >= META_A_TIEMPO ? '(cumplida)' : '(no cumplida)'}</span>
         </span>
       )}
-      <Variacion variacion={t.variacion} tipo={t.tipoVariacion} comparacion={comparacion} />
+      <Variacion variacion={t.variacion} tipo={t.tipoVariacion} comparacion={comparacion} subirEsBueno={t.clave !== 'rechazo'} />
       <span className={estilos.formula}>{formula}</span>
     </li>
   );
@@ -92,7 +93,7 @@ export function TarjetasResumen({ datos, alCambiarAlcance }) {
     <div className={estilos.resumen}>
       <TarjetaSaldo saldo={datos.saldo} periodo={datos.periodo} comparacion={datos.comparacion} alCambiarAlcance={alCambiarAlcance} />
       <ul className={estilos.tarjetas}>
-        {datos.tarjetas.map((t) => <Tarjeta key={t.clave} t={t} comparacion={datos.comparacion} />)}
+        {datos.tarjetas.map((t) => <Tarjeta key={t.clave} t={t} periodo={datos.periodo} comparacion={datos.comparacion} />)}
       </ul>
     </div>
   );

@@ -15,7 +15,7 @@ const PERMITIDAS = [
 
 // Las pantallas principales de cada contexto (las demás las cubre el recorrido de accesibilidad, que las abre todas).
 const PRINCIPALES = [
-  '/', '/ingresar', '/ingresar/cliente', '/consultas', '/personal/ingresar', '/cuenta/registro', '/cuenta/recuperar',
+  '/', '/ingresar', '/consultas', '/cuenta/registro', '/cuenta/recuperar',
   '/cuenta', '/cuenta/solicitud', '/cuenta/solicitudes', '/cuenta/solicitudes/123',
   '/panel', '/panel/pedidos', '/panel/pedidos/1', '/panel/solicitudes', '/panel/solicitudes/123', '/panel/clientes', '/panel/clientes/9',
   '/panel/cotizaciones', '/panel/cotizaciones/45', '/panel/calendario', '/panel/local', '/panel/indicadores', '/panel/reportes',
@@ -69,18 +69,18 @@ test.describe('formularios: cada envío sale una sola vez', () => {
     const llamadas = registrarLlamadas(page);
     await page.route('**/api/v1/**', (ruta) => {
       const destino = destinoDe(ruta);
-      if (destino === '/api/v1/auth/login-cliente') return ruta.fulfill({ json: { token: tokenDePrueba(), tipo: 'cliente', usuario: { ...CLIENTE, correoVerificado: true } } });
+      if (destino === '/api/v1/auth/ingresar') return ruta.fulfill({ json: { token: tokenDePrueba(), tipo: 'cliente', usuario: { ...CLIENTE, correoVerificado: true } } });
       if (destino === '/api/v1/mi-cuenta') return ruta.fulfill({ json: { ...MI_CUENTA, correoVerificado: true } });
       return ruta.fulfill({ json: RESPUESTAS[destino] ?? [] });
     });
     await page.addInitScript(() => localStorage.setItem('synctime_cookies', JSON.stringify({ analitica: false })));
-    await page.goto('/ingresar/cliente');
+    await page.goto('/ingresar');
     await page.getByRole('textbox', { name: 'Correo electrónico' }).fill('rosa@correo.test');
     await page.getByLabel(/^Contraseña/).fill('clave-de-prueba');
     await page.getByRole('button', { name: 'Ingresar' }).click();
     await expect(page.getByRole('heading', { level: 1, name: 'Mi cuenta' })).toBeVisible();
     await asentar(page);
-    expect(llamadas.filter((l) => l.metodo === 'POST' && l.url.endsWith('/auth/login-cliente'))).toHaveLength(1);
+    expect(llamadas.filter((l) => l.metodo === 'POST' && l.url.endsWith('/auth/ingresar'))).toHaveLength(1);
     const duplicadas = llamadasDuplicadas(llamadas, { permitidas: PERMITIDAS });
     evidencia.push({ nombre: 'Enviar el ingreso del cliente', ...resumirLlamadas(llamadas), duplicadas });
     expect(comoTexto(duplicadas)).toEqual([]);

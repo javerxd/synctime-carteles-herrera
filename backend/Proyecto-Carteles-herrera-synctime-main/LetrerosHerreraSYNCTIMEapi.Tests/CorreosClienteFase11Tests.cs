@@ -63,7 +63,7 @@ public sealed class CorreosClienteFase11Tests(ApiFixture api)
     {
         var admin = api.Cliente(await api.TokenAdminAsync());
         var (idSolicitud, _, correo, _) = await api.SolicitudEnLineaAsync();
-        var pedido = await api.CrearPedidoAsync(idSolicitud: idSolicitud);
+        var pedido = await api.CrearPedidoAsync(idSolicitud: idSolicitud, abonoInicial: new { monto = 1_000, medioPago = "efectivo" });
         var id = pedido.GetProperty("idPedido").GetInt32();
         var version = pedido.GetProperty("rowVersion").GetString()!;
 
@@ -103,7 +103,7 @@ public sealed class CorreosClienteFase11Tests(ApiFixture api)
 
         var idCotizacion = (await api.CrearCotizacionAsync(idSolicitud)).GetProperty("idCotizacion").GetInt32();
         await api.AprobarCotizacionAsync(idCotizacion);
-        var pedido = await admin.PostAsJsonAsync($"/api/v1/cotizaciones/{idCotizacion}/pedido", ApiFixture.DatosPedido(await api.IdAdminAsync()))
+        var pedido = await admin.PostAsJsonAsync($"/api/v1/cotizaciones/{idCotizacion}/pedido", ApiFixture.DatosPedido(await api.IdAdminAsync(), new { monto = 1_000, medioPago = "efectivo" }))
             .EsperarAsync(HttpStatusCode.Created);
         await admin.SendAsync(ApiFixture.ConVersion(HttpMethod.Patch, $"/api/v1/pedidos/{pedido.GetProperty("idPedido").GetInt32()}/estado",
             pedido.GetProperty("rowVersion").GetString()!, new { estado = "en_proceso" })).EsperarAsync(HttpStatusCode.OK);

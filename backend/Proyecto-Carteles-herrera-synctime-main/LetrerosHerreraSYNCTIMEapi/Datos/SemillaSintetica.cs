@@ -161,7 +161,7 @@ public static class SemillaSintetica
 
         int solicitudes = 0, pedidos = 0, pagos = 0;
         // Con pocos datos el azar puede dejar fuera algun caso: los dos primeros pedidos de hace mas de un mes se fuerzan a
-        // uno anulado y uno entregado con atraso y sin pagar, para que los paneles los muestren siempre.
+        // uno anulado y uno entregado con atraso y con saldo por cobrar (solo con su abono), para que los paneles los muestren siempre.
         var forzadosAntiguos = 0;
         // Seis meses (el actual y los cinco anteriores), de 5 a 8 solicitudes cada uno: el volumen de un taller chico.
         for (var mes = Meses - 1; mes >= 0; mes--)
@@ -306,12 +306,15 @@ public static class SemillaSintetica
                 db.Pedidos.Add(pedido);
                 pedidos++;
 
-                // Pagos: los entregados casi siempre pagados; los en curso con abono o sin pagar.
+                // Pagos: los entregados casi siempre pagados; los en curso con abono. Fase 18 (H3): sin abono no se fabrica,
+                // asi que solo un pedido «aceptado» (o anulado) puede quedar sin ningun pago.
                 var montoFinal = total + instalacion;
                 var q = azar.NextDouble();
-                var plan = estado == "anulado" || forzado == 2 ? 0
-                    : estado == "entregado" ? (q < 0.72 ? 2 : q < 0.9 ? 1 : 0)
-                    : (q < 0.2 ? 2 : q < 0.7 ? 1 : 0);
+                var plan = estado == "anulado" ? 0
+                    : estado == "aceptado" ? (q < 0.5 ? 1 : 0)
+                    : forzado == 2 ? 1
+                    : estado == "entregado" ? (q < 0.72 ? 2 : 1)
+                    : (q < 0.25 ? 2 : 1);
                 if (plan == 0)
                     continue;
                 var abono = plan == 2 ? montoFinal : Math.Max(1000, (int)Math.Round(montoFinal * (0.3 + azar.NextDouble() * 0.3) / 1000) * 1000);

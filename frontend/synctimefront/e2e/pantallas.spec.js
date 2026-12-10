@@ -93,7 +93,7 @@ test('dashboard: el anillo filtra la tabla, cada gráfico tiene su tabla y el sa
 
 test('sin sesión, el panel lleva al acceso del personal', async ({ page }) => {
   await page.goto('/panel/pedidos');
-  await expect(page.getByRole('heading', { name: 'Acceso del personal' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Ingresar' })).toBeVisible();
 });
 
 test('el código QR del portal se dibuja y se puede descargar', async ({ page }) => {
@@ -296,19 +296,16 @@ test('salir del panel avisa a la API y vuelve al acceso del personal', async ({ 
   const salida = page.waitForRequest((r) => r.url().endsWith('/api/v1/auth/salir') && r.method() === 'POST');
   await page.getByRole('button', { name: 'Cerrar sesión' }).click();
   await salida;
-  await expect(page.getByRole('heading', { name: 'Acceso del personal' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Ingresar' })).toBeVisible();
 });
 
-test('sin sesión, Mi cuenta lleva al ingreso de clientes; el acceso del personal enlaza a su recuperación', async ({ page }) => {
+test('sin sesión, Mi cuenta lleva al ingreso único; su «¿Olvidaste tu contraseña?» va a la recuperación', async ({ page }) => {
   await simularApiPublica(page);
   await page.goto('/cuenta');
-  // Fase 12C: la guarda lleva al selector «¿Quién está iniciando sesión?»; el cliente elige su tarjeta.
-  await expect(page.getByRole('heading', { level: 1, name: '¿Quién está iniciando sesión?' })).toBeVisible();
-  await page.getByRole('main').getByRole('link', { name: /Cliente/ }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Ingresar a tu cuenta' })).toBeVisible();
-  await expect(page.getByRole('button', { name: /rostro/i })).toHaveCount(0);
-  await page.goto('/personal/ingresar');
-  await expect(page.getByRole('link', { name: '¿Olvidaste tu contraseña?' })).toHaveAttribute('href', '/cuenta/recuperar?tipo=personal');
+  // Fase 18 (I): la guarda lleva al ingreso único (ya no hay selector ni formularios separados).
+  await expect(page).toHaveURL(/\/ingresar$/);
+  await expect(page.getByRole('heading', { level: 1, name: 'Ingresar' })).toBeVisible();
+  await expect(page.getByRole('link', { name: '¿Olvidaste tu contraseña?' })).toHaveAttribute('href', '/cuenta/recuperar');
 });
 
 test('registro: casillas desmarcadas, la obligatoria bloquea el envío y al crear la cuenta se llega a Mi cuenta @esencial', async ({ page }) => {
@@ -323,7 +320,7 @@ test('registro: casillas desmarcadas, la obligatoria bloquea el envío y al crea
     return ruta.fulfill({ json: RESPUESTAS[destino] ?? [] });
   });
   await page.addInitScript(() => localStorage.setItem('synctime_cookies', JSON.stringify({ analitica: false })));
-  await page.goto('/ingresar/cliente');
+  await page.goto('/ingresar');
   await page.getByRole('link', { name: 'Crear cuenta' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Crear cuenta' })).toBeVisible();
 
@@ -374,7 +371,7 @@ test('recuperación en dos pasos: pide el código, cambia la contraseña y vuelv
     }
     return ruta.fulfill({ json: RESPUESTAS[destino] ?? [] });
   });
-  await page.goto('/ingresar/cliente');
+  await page.goto('/ingresar');
   await page.getByRole('link', { name: '¿Olvidaste tu contraseña?' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Recuperar tu contraseña' })).toBeVisible();
   await page.getByRole('textbox', { name: 'Correo electrónico' }).fill('rosa@correo.test');
@@ -392,7 +389,7 @@ test('recuperación en dos pasos: pide el código, cambia la contraseña y vuelv
 
   await codigo.fill('123456');
   await page.getByRole('button', { name: 'Cambiar contraseña' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Ingresar a tu cuenta' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Ingresar' })).toBeVisible();
   await expect(page.getByText('Tu contraseña se cambió. Ingresa con la nueva.')).toBeVisible();
   expect(pedidos[0]).toEqual({ tipo: 'cliente', correo: 'rosa@correo.test' });
   expect(pedidos[2]).toEqual({ tipo: 'cliente', correo: 'rosa@correo.test', codigo: '123456', password: 'nueva-clave-1' });
@@ -439,7 +436,7 @@ async function llenarSolicitud(page) {
 test('sin sesión, «Solicitar cotización» pasa por el ingreso y vuelve al formulario @esencial', async ({ page }) => {
   await page.route('**/api/v1/**', (ruta) => {
     const destino = destinoDe(ruta);
-    if (destino === '/api/v1/auth/login-cliente') {
+    if (destino === '/api/v1/auth/ingresar') {
       return ruta.fulfill({ json: { token: tokenDePrueba(), tipo: 'cliente', usuario: { ...CLIENTE, correoVerificado: true } } });
     }
     if (destino === '/api/v1/mi-cuenta') return ruta.fulfill({ json: { ...MI_CUENTA, correoVerificado: true } });
@@ -450,7 +447,7 @@ test('sin sesión, «Solicitar cotización» pasa por el ingreso y vuelve al for
   await page.getByRole('main').getByRole('link', { name: 'Solicitar cotización' }).first().click();
   // El selector conserva adónde volver: al elegir «Cliente» y entrar, termina en el formulario.
   await page.getByRole('main').getByRole('link', { name: /Cliente/ }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Ingresar a tu cuenta' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Ingresar' })).toBeVisible();
   await page.getByRole('textbox', { name: 'Correo electrónico' }).fill('rosa@correo.test');
   await page.getByLabel(/^Contraseña/).fill('clave-de-prueba');
   await page.getByRole('button', { name: 'Ingresar' }).click();
@@ -638,7 +635,7 @@ test('el enlace «Ver solicitud» del correo pide ingresar y vuelve a la ficha',
   const sesion = () => ({ token: tokenDePrueba(), tipo: 'empleado', usuario: { idEmpleado: 2, nombre: 'Hugo', apellido: 'Vera', email: 'operario@letreria.test', rol: 'operario' } });
   await page.route('**/api/v1/**', (ruta) => {
     const destino = destinoDe(ruta);
-    if (destino === '/api/v1/auth/login') {
+    if (destino === '/api/v1/auth/ingresar') {
       conectado = true;
       return ruta.fulfill({ json: sesion() });
     }
@@ -647,10 +644,10 @@ test('el enlace «Ver solicitud» del correo pide ingresar y vuelve a la ficha',
     return ruta.fulfill({ json: RESPUESTAS[destino] ?? [] });
   });
   await page.goto('/panel/solicitudes/123');
-  await expect(page.getByRole('heading', { name: 'Acceso del personal' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Ingresar' })).toBeVisible();
   await page.getByRole('textbox', { name: 'Correo electrónico' }).fill('operario@letreria.test');
   await page.getByLabel(/^Contraseña/).fill('clave-de-prueba');
-  await page.getByRole('button', { name: 'Iniciar sesión' }).click();
+  await page.getByRole('button', { name: 'Ingresar', exact: true }).click();
   await expect(page).toHaveURL(/\/panel\/solicitudes\/123$/);
   await expect(page.getByRole('heading', { level: 1, name: 'Solicitud #123' })).toBeVisible();
 });
@@ -1334,30 +1331,13 @@ test('12C: la vitrina filtra al escribir, sin tildes, y se combina con la catego
   await expect(vitrina.getByRole('status')).toHaveText('2 trabajos');
 });
 
-test('12C: el selector de ingreso conserva adónde volver y el cliente entra por su formulario', async ({ page }) => {
+test('18 (I): las direcciones antiguas del ingreso llevan al ingreso único', async ({ page }) => {
   await simularApiPublica(page);
-  await page.goto('/cuenta/solicitud');
-  await expect(page.getByRole('heading', { level: 1, name: '¿Quién está iniciando sesión?' })).toBeVisible();
-  const tarjetas = page.getByRole('main').getByRole('link');
-  await expect(tarjetas.nth(0)).toContainText('Cliente');
-  await expect(tarjetas.nth(1)).toContainText('Personal del taller');
-  const a = await tarjetas.nth(0).boundingBox();
-  const b = await tarjetas.nth(1).boundingBox();
-  expect(a.x).toBeLessThan(b.x);
-  await tarjetas.nth(0).click();
-  await expect(page).toHaveURL(/\/ingresar\/cliente$/);
-  await expect(page.getByRole('heading', { level: 1, name: 'Ingresar a tu cuenta' })).toBeVisible();
-});
-
-test('12C: en el teléfono las tarjetas de ingreso quedan una bajo la otra, con el cliente primero', async ({ page }) => {
-  await simularApiPublica(page);
-  await page.setViewportSize({ width: 360, height: 800 });
-  await page.goto('/ingresar');
-  const tarjetas = page.getByRole('main').getByRole('link');
-  const a = await tarjetas.nth(0).boundingBox();
-  const b = await tarjetas.nth(1).boundingBox();
-  expect(a.y).toBeLessThan(b.y);
-  expect(Math.abs(a.x - b.x)).toBeLessThan(2);
+  for (const antigua of ['/ingresar/cliente', '/personal/ingresar', '/login']) {
+    await page.goto(antigua);
+    await expect(page).toHaveURL(/\/ingresar$/);
+    await expect(page.getByRole('heading', { level: 1, name: 'Ingresar' })).toBeVisible();
+  }
 });
 
 test('12C: a 360 px la barra muestra marca, cartel, «Ingresar» y menú sin desbordar', async ({ page }) => {

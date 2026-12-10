@@ -158,4 +158,39 @@ public class MantenedoresYAvisosTests
         Assert.Equal("logo_sin_autorizacion", problema.Extensions["codigo"]);
         Assert.Equal("base_de_datos", problema.Extensions["nivel"]);
     }
+
+    // ── Fase 18 (J): regla común de los textos en la API ──
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("\t \n")]
+    public void UnTextoObligatorioDeSoloEspacios_EsVacio(string? nombre)
+    {
+        Assert.Equal(["El nombre es obligatorio."], ValidacionMantenedores.Categoria(new EntradaCategoria(nombre, null))["nombre"]);
+        Assert.Equal(ValidacionMantenedores.MensajeMotivoVacio, ValidacionMantenedores.ProblemaMotivo(nombre));
+        var errores = new Dictionary<string, string[]>();
+        Negocio.Solicitudes.ValidacionSolicitud.ValidarDescripcion(nombre, errores);
+        Assert.True(errores.ContainsKey("descripcionGeneral"));
+    }
+
+    [Fact]
+    public void LosLargosSeCuentanSinLosEspaciosDeLosExtremos_YSeGuardaRecortado()
+    {
+        // «ab» con espacios alrededor tiene 2 caracteres: cumple el mínimo de la categoría; « a » no.
+        Assert.Empty(ValidacionMantenedores.Categoria(new EntradaCategoria("   ab   ", null)));
+        Assert.True(ValidacionMantenedores.Categoria(new EntradaCategoria("  a  ", null)).ContainsKey("nombre"));
+        Assert.Equal($"El motivo debe tener al menos {ValidacionMantenedores.LargoMinimoMotivo} caracteres.", ValidacionMantenedores.ProblemaMotivo("  ab  "));
+        Assert.Null(ValidacionMantenedores.ProblemaMotivo("  abc  "));
+        Assert.Equal("Acrílico azul", ValidacionMantenedores.Limpiar("  Acrílico azul \t"));
+        Assert.Null(ValidacionMantenedores.Limpiar("    "));
+    }
+
+    [Theory]
+    [InlineData("ACRILICO  azul", "Acrílico azul", true)]
+    [InlineData("  Vinilo\tmate ", "vinilo mate", true)]
+    [InlineData("Señal", "Senal", false)]
+    public void LosNombresDelCatalogo_SeComparanSinMayusculasTildesNiEspaciosRepetidos(string a, string b, bool iguales) =>
+        Assert.Equal(iguales, ValidacionMantenedores.MismoNombre(a, b));
 }

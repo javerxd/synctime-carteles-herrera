@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { ScanFace } from 'lucide-react';
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
+import { ScanFace, UserPlus } from 'lucide-react';
 import { Aviso, Boton, Campo, Enlace, Tarjeta } from '../../componentes/ui';
 import authService from '../../api/authService';
 import { useAvisos } from '../../avisos/Avisos';
@@ -10,9 +10,9 @@ import FlujoFacial from '../../rostro/FlujoFacial';
 import { pasosDelDesafio } from '../../rostro/desafio';
 import { mensajeDeError } from '../../rostro/motorFacial';
 import { useDevolverFoco } from '../../rostro/useDevolverFoco';
-import { rutaInterna } from '../../sesion/rutas';
+import { destinoTrasIngresar } from '../../sesion/rutas';
 import { useSesion } from '../../sesion/sesion';
-import estilos from './IngresoPersonal.module.css';
+import estilos from './Ingreso.module.css';
 
 // El mismo mensaje para todo rechazo del servidor: no revela si el correo existe, su rol, si tiene rostro,
 // si el equipo está autorizado ni qué comprobación de la prueba de vida falló.
@@ -24,11 +24,12 @@ const RECHAZOS_PARA_CONTRASENA = 3;
 const CORREO = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /**
- * Acceso del personal del taller: correo y contraseña, o rostro con prueba de vida (solo dueño y administrador).
- * La contraseña está siempre a la vista; tras 3 rechazos seguidos del rostro, el foco va a ella.
+ * /ingresar (fase 18, I): un solo ingreso para los clientes y el personal del taller. Con el correo y la contraseña la API
+ * encuentra la cuenta; si el correo tiene las dos, pregunta con cuál entrar. El dueño y la administración también pueden entrar
+ * con su rostro (prueba de vida); tras 3 rechazos seguidos del rostro, el foco va a la contraseña.
  */
-export default function IngresoPersonal() {
-  const { ingresarPersonal, ingresarPersonalConRostro } = useSesion();
+export default function Ingreso() {
+  const { ingresar, ingresarPersonalConRostro, usuario, comprobando } = useSesion();
   const { anunciar } = useAvisos();
   const navegar = useNavigate();
   const ubicacion = useLocation();
@@ -37,13 +38,17 @@ export default function IngresoPersonal() {
   const [password, setPassword] = useState('');
   const [cargando, setCargando] = useState(false);
   const [errores, setErrores] = useState({});
+  const [elegir, setElegir] = useState(false);
   const [capturando, setCapturando] = useState(false);
   const [verificando, setVerificando] = useState(false);
   const [rechazos, setRechazos] = useState(0);
   const [llevarAContrasena, setLlevarAContrasena] = useState(0);
+  // Cuenta los rechazos con la contraseña: tras cada uno, con los campos ya habilitados, el foco vuelve a ella para corregirla.
+  const [fallosContrasena, setFallosContrasena] = useState(0);
   const refDesafio = useRef(null);
   const refPassword = useRef(null);
   const refEmail = useRef(null);
+  const refEleccion = useRef(null);
   const botonRostro = useDevolverFoco(capturando);
   const sugerirContrasena = rechazos >= RECHAZOS_PARA_CONTRASENA;
 
@@ -52,54 +57,80 @@ export default function IngresoPersonal() {
     if (llevarAContrasena > 0) refPassword.current?.focus();
   }, [llevarAContrasena]);
 
-  // Tras salir no se vuelve a la pantalla del usuario anterior: quien entre después parte en el inicio.
-  const destino = rutaInterna(ubicacion.state?.motivo !== 'salida' ? ubicacion.state?.desde?.pathname : null, '/panel');
-  const sesionVencida = ubicacion.state?.motivo === 'vencida';
-  const avisoRecibido = ubicacion.state?.aviso;
+  useEffect(() => {
+    if (fallosContrasena > 0) refPassword.current?.focus();
+  }, [fallosContrasena]);
+
+  // La pregunta «¿con cuál cuenta?» recibe el foco: el lector la anuncia y los botones quedan a mano.
+  useEffect(() => {
+    if (elegir) refEleccion.current?.focus();
+  }, [elegir]);
+
+  const estado = ubicacion.state;
+  const sesionVencida = estado?.motivo === 'vencida';
+  const avisoRecibido = estado?.aviso;
 
   const validarCorreo = useCallback(() => {
     const valor = email.trim();
     if (!valor) return 'El correo es obligatorio.';
-    if (!CORREO.test(valor)) return 'Escribe un correo válido, por ejemplo nombre@letreria.cl.';
+    if (!CORREO.test(valor)) return 'Escribe un correo válido, por ejemplo nombre@correo.cl.';
     if (valor.length > 100) return 'El correo no puede superar los 100 caracteres.';
     return null;
   }, [email]);
+
+  // Con la sesión ya abierta (por ejemplo, al volver atrás), no tiene sentido pedir los datos otra vez.
+  if (usuario && !comprobando && !cargando) return <Navigate to={destinoTrasIngresar(estado, usuario.tipo)} replace />;
 
   function validar() {
     const encontrados = {};
     const errorCorreo = validarCorreo();
     if (errorCorreo) encontrados.email = errorCorreo;
     if (!password) encontrados.password = 'La contraseña es obligatoria.';
-    else if (password.length > 100) encontrados.password = 'La contraseña no puede superar los 100 caracteres.';
+    else if (password.length > 200) encontrados.password = 'La contraseña no puede superar los 200 caracteres.';
     return encontrados;
   }
 
   function mensajeDeFallo(error) {
-    if (error?.estado === 401) return 'Correo o contraseña incorrectos.';
-    if (error?.estado === 429) return 'Demasiados intentos. Espera un minuto y vuelve a intentarlo.';
-    return error?.message || 'No pudimos conectar con el servidor.';
+    if (error?.estado === 401) return 'Correo o contraseña incorrectos. Revisa los dos y vuelve a intentarlo.';
+    if (error?.estado === 429) return error?.message || 'Demasiados intentos. Espera un minuto y vuelve a intentarlo.';
+    return error?.message || 'No pudimos conectar con el servidor. Inténtalo de nuevo.';
   }
 
-  async function alEnviar(evento) {
+  async function entrar(tipo) {
+    setCargando(true);
+    try {
+      const tipoCuenta = await ingresar(email.trim(), password, tipo);
+      navegar(destinoTrasIngresar(estado, tipoCuenta), { replace: true });
+    } catch (error) {
+      setCargando(false);
+      if (error?.codigo === 'elegir_cuenta') {
+        setErrores({});
+        setElegir(true);
+        return;
+      }
+      setElegir(false);
+      setRechazos(0);
+      setErrores({ formulario: mensajeDeFallo(error) });
+      setFallosContrasena((n) => n + 1);
+    }
+  }
+
+  function alEnviar(evento) {
     evento.preventDefault();
     const encontrados = validar();
     setErrores(encontrados);
-    if (Object.keys(encontrados).length > 0) return;
-    setCargando(true);
-    try {
-      await ingresarPersonal(email.trim(), password);
-      navegar(destino, { replace: true });
-    } catch (error) {
-      setRechazos(0);
-      setErrores({ formulario: mensajeDeFallo(error) });
-    } finally {
-      setCargando(false);
+    setElegir(false);
+    if (Object.keys(encontrados).length > 0) {
+      (encontrados.email ? refEmail : refPassword).current?.focus();
+      return;
     }
+    entrar();
   }
 
   function alEntrarConRostro() {
     const errorCorreo = validarCorreo();
     setErrores(errorCorreo ? { email: errorCorreo } : {});
+    setElegir(false);
     if (errorCorreo) refEmail.current?.focus();
     else setCapturando(true);
   }
@@ -122,7 +153,7 @@ export default function IngresoPersonal() {
       const nombre = respuesta?.nombre ?? respuesta?.usuario?.nombre;
       const rol = respuesta?.rol ?? respuesta?.usuario?.rol;
       anunciar({ tono: 'exito', titulo: nombre && rol ? `Entraste como ${nombre} (${rol})` : 'Entraste con tu rostro' });
-      navegar(destino, { replace: true });
+      navegar(destinoTrasIngresar(estado, 'empleado'), { replace: true });
     } catch (error) {
       if (error?.estado === 401) {
         const siguientes = rechazos + 1;
@@ -162,27 +193,46 @@ export default function IngresoPersonal() {
     <div className={estilos.pagina}>
       <Tarjeta como="section" aria-labelledby="titulo-ingreso" className={estilos.tarjeta}>
         <img src="/marca/logo-lh-256.webp" alt="" width="56" height="56" className={estilos.logo} />
-        <h1 id="titulo-ingreso" className={estilos.titulo}>Acceso del personal</h1>
-        <p className={estilos.bajada}>Panel de SyncTime para el equipo de Letreros Herrera.</p>
+        <h1 id="titulo-ingreso" className={estilos.titulo}>Ingresar</h1>
+        <p className={estilos.bajada}>Clientes y personal de Letreros Herrera: entra con tu correo y tu contraseña.</p>
 
-        {ubicacion.state?.errorSalida && <Aviso tono="peligro" titulo={ubicacion.state.errorSalida} />}
-        {avisoRecibido && !errores.formulario && <Aviso tono="exito" titulo={avisoRecibido} />}
+        {estado?.errorSalida && <Aviso tono="peligro" titulo={estado.errorSalida} />}
+        {/* `avisoTono` lo usa quien trae a la persona de vuelta (por ejemplo, un registro con Google que venció). */}
+        {avisoRecibido && !errores.formulario && <Aviso role={estado?.avisoTono ? 'alert' : undefined} tono={estado?.avisoTono ?? 'exito'} titulo={avisoRecibido} />}
         {sesionVencida && !avisoRecibido && !errores.formulario && (
           <Aviso tono="info" titulo="Tu sesión venció">Vuelve a ingresar para seguir donde estabas.</Aviso>
         )}
         {errores.formulario && <Aviso tono="peligro" titulo={errores.formulario} />}
 
-        {/* Fase 14C: «Continuar con Google» arriba del correo, con su separador (solo si hay ID de cliente de Google). */}
-        {!capturando && <IngresoGoogle destinoPersonal={destino} soloPersonal alEmpezar={() => setErrores({})} />}
+        {elegir && (
+          <div ref={refEleccion} tabIndex={-1} className={estilos.eleccion} role="group" aria-label="Este correo tiene dos cuentas">
+            <Aviso tono="info" titulo="Este correo tiene dos cuentas">
+              Una del personal del taller y una de cliente. Elige con cuál quieres entrar.
+            </Aviso>
+            <Boton anchoCompleto onClick={() => entrar('personal')} disabled={cargando}>Entrar como personal del taller</Boton>
+            <Boton variante="secundario" anchoCompleto onClick={() => entrar('cliente')} disabled={cargando}>Entrar como cliente</Boton>
+          </div>
+        )}
+
+        {/* «Continuar con Google» arriba del correo, con su separador (solo si hay ID de cliente de Google). */}
+        {!capturando && (
+          <IngresoGoogle
+            destino={destinoTrasIngresar(estado, 'cliente')}
+            destinoPersonal={destinoTrasIngresar(estado, 'empleado')}
+            alEmpezar={() => { setErrores({}); setElegir(false); }}
+          />
+        )}
 
         <form className={estilos.formulario} onSubmit={alEnviar} noValidate>
           <Campo
             ref={refEmail}
             etiqueta="Correo electrónico"
+            name="correo"
             type="email"
+            inputMode="email"
             maxLength={100}
             value={email}
-            onChange={(e) => setEmail(e.target.value)}
+            onChange={(e) => { setEmail(e.target.value); setElegir(false); }}
             autoComplete="email"
             autoFocus={!googleDisponible()}
             disabled={bloqueado}
@@ -191,10 +241,11 @@ export default function IngresoPersonal() {
           <Campo
             ref={refPassword}
             etiqueta="Contraseña"
+            name="password"
             type="password"
-            maxLength={100}
+            maxLength={200}
             value={password}
-            onChange={(e) => setPassword(e.target.value)}
+            onChange={(e) => { setPassword(e.target.value); setElegir(false); }}
             autoComplete="current-password"
             disabled={bloqueado}
             error={errores.password}
@@ -202,10 +253,10 @@ export default function IngresoPersonal() {
             className={sugerirContrasena ? estilos.resaltado : undefined}
           />
           <p className={estilos.olvido}>
-            <Enlace como={Link} to="/cuenta/recuperar?tipo=personal">¿Olvidaste tu contraseña?</Enlace>
+            <Enlace como={Link} to="/cuenta/recuperar">¿Olvidaste tu contraseña?</Enlace>
           </p>
-          <Boton type="submit" anchoCompleto cargando={cargando && !verificando} textoCargando="Iniciando sesión…" disabled={capturando}>
-            Iniciar sesión
+          <Boton type="submit" anchoCompleto cargando={cargando && !verificando && !elegir} textoCargando="Ingresando…" disabled={capturando || (cargando && elegir)}>
+            Ingresar
           </Boton>
           {!capturando && (
             <Boton ref={botonRostro} variante="secundario" anchoCompleto iconoInicio={ScanFace}
@@ -224,9 +275,13 @@ export default function IngresoPersonal() {
           />
         )}
 
-        <p className={estilos.nota}>
-          ¿Eres cliente? <Enlace como={Link} to="/ingresar">Ingresa desde aquí</Enlace>.
-        </p>
+        <div className={estilos.separador}>
+          <p>¿Aún no tienes cuenta de cliente? Créala en un minuto con tu correo.</p>
+          <Boton como={Link} to="/cuenta/registro" state={estado} variante="secundario" anchoCompleto iconoInicio={UserPlus}>
+            Crear cuenta
+          </Boton>
+          <p>Las cuentas del personal las crea la administración del taller.</p>
+        </div>
       </Tarjeta>
     </div>
   );

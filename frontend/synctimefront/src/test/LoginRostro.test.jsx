@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
-import IngresoPersonal from '../paginas/publicas/IngresoPersonal';
+import Ingreso from '../paginas/publicas/Ingreso';
 import { ProveedorAvisos } from '../avisos/Avisos';
 import { almacenSesion } from '../sesion/sesion';
 import authService from '../api/authService';
@@ -11,7 +11,7 @@ import {
 } from './rostroAuxiliares';
 
 vi.mock('../api/authService', () => ({
-  default: { login: vi.fn(), loginFacial: vi.fn(), desafioFacial: vi.fn() },
+  default: { ingresar: vi.fn(), loginFacial: vi.fn(), desafioFacial: vi.fn() },
 }));
 
 vi.mock('../rostro/motorFacial', async (original) => ({
@@ -27,9 +27,9 @@ const EXITO = { token: 't', tipo: 'empleado', usuario: { nombre: 'Ana', rol: 'ad
 function renderLogin() {
   return render(
     <ProveedorAvisos>
-      <MemoryRouter initialEntries={['/personal/ingresar']}>
+      <MemoryRouter initialEntries={['/ingresar']}>
         <Routes>
-          <Route path="/personal/ingresar" element={<IngresoPersonal />} />
+          <Route path="/ingresar" element={<Ingreso />} />
           <Route path="/panel" element={<h1>Panel</h1>} />
         </Routes>
       </MemoryRouter>
@@ -113,7 +113,7 @@ describe('Acceso del personal: entrar con rostro y prueba de vida', () => {
 
   it('un rechazo del servidor muestra siempre el mismo mensaje y deja usar la contraseña', async () => {
     authService.loginFacial.mockRejectedValue({ estado: 401, codigo: 'no_autorizado' });
-    authService.login.mockResolvedValue({ token: 'con-password', tipo: 'empleado', usuario: { nombre: 'Ana', rol: 'administrador' } });
+    authService.ingresar.mockResolvedValue({ token: 'con-password', tipo: 'empleado', usuario: { nombre: 'Ana', rol: 'administrador' } });
     renderLogin();
     escribirEmail();
 
@@ -124,18 +124,18 @@ describe('Acceso del personal: entrar con rostro y prueba de vida', () => {
     expect(screen.getByRole('button', { name: /entrar con rostro/i })).toHaveFocus();
 
     fireEvent.change(campoPassword(), { target: { value: 'una-password' } });
-    fireEvent.click(screen.getByRole('button', { name: /iniciar sesión/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^ingresar$/i }));
     await avanzar(10);
     expect(almacenSesion.obtenerToken()).toBe('con-password');
   });
 
   // Fase 18 (D1): entrar con la contraseña deja autorizado este equipo para el rostro, sin anular los demás.
   it('el ingreso con contraseña guarda el token de este equipo', async () => {
-    authService.login.mockResolvedValue({ token: 'con-password', tipo: 'empleado', usuario: { nombre: 'Ana', rol: 'administrador' }, tokenEquipo: 'e2.1.2.1999999999.firma' });
+    authService.ingresar.mockResolvedValue({ token: 'con-password', tipo: 'empleado', usuario: { nombre: 'Ana', rol: 'administrador' }, tokenEquipo: 'e2.1.2.1999999999.firma' });
     renderLogin();
     escribirEmail();
     fireEvent.change(campoPassword(), { target: { value: 'una-password-1' } });
-    fireEvent.click(screen.getByRole('button', { name: /iniciar sesión/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^ingresar$/i }));
     await avanzar(10);
     expect(localStorage.getItem(`synctime_equipo:${EMAIL.toLowerCase()}`)).toBe('e2.1.2.1999999999.firma');
   });

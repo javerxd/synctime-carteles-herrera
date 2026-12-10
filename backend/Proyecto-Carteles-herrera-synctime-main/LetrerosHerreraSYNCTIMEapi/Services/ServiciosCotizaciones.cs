@@ -39,6 +39,8 @@ public static class CodigosConflicto
     public const string AbonoAnulado = "abono_anulado";
     public const string TieneAbonos = "tiene_abonos";
     public const string FacturaDistinta = "factura_distinta";
+    // Fase 18 (H3): un pedido no pasa a «en proceso» sin un abono vigente.
+    public const string SinAbono = "sin_abono";
 }
 
 public sealed record FiltroCotizaciones(string? Estado, DateOnly? Desde, DateOnly? Hasta, int? IdCliente, string? Orden);
@@ -168,6 +170,8 @@ public sealed class ServicioCotizaciones(
 
         cotizacion.CostoManoObra = entrada.CostoManoObra!.Value;
         cotizacion.OtrosCostos = entrada.OtrosCostos!.Value;
+        cotizacion.CostoInstalacion = entrada.CostoInstalacion!.Value;
+        cotizacion.CostoTraslado = entrada.CostoTraslado!.Value;
         cotizacion.Observaciones = ValidacionCotizacion.Limpiar(entrada.Observaciones);
         // Toda edicion cambia la version, aunque solo cambien las lineas.
         db.Entry(cotizacion).Property(c => c.Observaciones).IsModified = true;
@@ -334,6 +338,8 @@ public sealed class ServicioCotizaciones(
                 c.CostoMaterialesTotal,
                 c.CostoManoObra,
                 c.OtrosCostos,
+                c.CostoInstalacion,
+                c.CostoTraslado,
                 c.TotalCotizacion,
                 c.RowVersion,
                 c.FechaRespuesta,
@@ -369,7 +375,7 @@ public sealed class ServicioCotizaciones(
 
         return new FichaCotizacion(fila.IdCotizacion, ValidacionCotizacion.Numero(fila.IdCotizacion), fila.IdSolicitud,
             MedidasSolicitud.Numero(fila.IdSolicitud), fila.FechaCotizacion, fila.Estado, fila.Cliente, items, materiales,
-            fila.CostoMaterialesTotal, (int)fila.CostoManoObra, (int)fila.OtrosCostos, fila.TotalCotizacion,
+            fila.CostoMaterialesTotal, (int)fila.CostoManoObra, (int)fila.OtrosCostos, (int)fila.CostoInstalacion, (int)fila.CostoTraslado, fila.TotalCotizacion,
             ValidacionCotizacion.Redondear(fila.TotalCotizacion), fila.Observaciones, new PersonaDelTaller(fila.IdEmpleado, fila.ElaboradaPor),
             respuesta, fila.Pedido?.IdPedido, fila.Pedido?.EliminadoLogico == true, fila.RowVersion);
     }
@@ -460,6 +466,8 @@ internal static class ConsultasDeCotizacion
         Observaciones = ValidacionCotizacion.Limpiar(entrada.Observaciones),
         CostoManoObra = entrada.CostoManoObra!.Value,
         OtrosCostos = entrada.OtrosCostos!.Value,
+        CostoInstalacion = entrada.CostoInstalacion!.Value,
+        CostoTraslado = entrada.CostoTraslado!.Value,
         Estado = EstadosCotizacion.Pendiente,
         Materiales = Lineas(entrada.Materiales)
     };

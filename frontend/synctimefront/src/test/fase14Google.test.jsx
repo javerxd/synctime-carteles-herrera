@@ -11,7 +11,7 @@ import { reiniciarCargaGoogle } from '../google/cargarGoogle';
 import { googleDisponible } from '../google/configuracion';
 import { paseGoogle } from '../google/pase';
 import CompletarGoogle from '../paginas/cuenta/CompletarGoogle';
-import IngresoCliente from '../paginas/cuenta/IngresoCliente';
+import Ingreso from '../paginas/publicas/Ingreso';
 import MiCuenta from '../paginas/cuenta/MiCuenta';
 import Registro from '../paginas/cuenta/Registro';
 import { almacenSesion } from '../sesion/sesion';
@@ -73,7 +73,7 @@ function dibujar(entrada, elemento, ruta) {
         <Routes>
           <Route path={ruta} element={elemento} />
           <Route path="/cuenta" element={<Destino nombre="Mi cuenta (destino)" />} />
-          <Route path="/ingresar/cliente" element={<Destino nombre="Ingreso de clientes" />} />
+          <Route path="/ingresar" element={<Destino nombre="Ingreso de clientes" />} />
           <Route path="/cuenta/google/completar" element={<Destino nombre="Completa tu registro (destino)" />} />
           <Route path="/cuenta/recuperar" element={<Destino nombre="Recuperar" />} />
         </Routes>
@@ -116,10 +116,10 @@ describe('configuración', () => {
   });
 });
 
-describe('/ingresar/cliente: el botón de Google', () => {
+describe('/ingresar: el botón de Google', () => {
   it('sin ID de cliente no aparece el botón ni el separador, y el formulario sigue igual', () => {
     vi.stubEnv('VITE_GOOGLE_CLIENT_ID', '');
-    dibujar('/ingresar/cliente', <IngresoCliente />, '/ingresar/cliente');
+    dibujar('/ingresar', <Ingreso />, '/ingresar');
     expect(screen.queryByRole('button', { name: /google/i })).toBeNull();
     expect(screen.queryByText(/^o con tu correo$/i)).toBeNull();
     expect(screen.getByLabelText(/correo electrónico/i)).toBeInTheDocument();
@@ -127,7 +127,7 @@ describe('/ingresar/cliente: el botón de Google', () => {
   });
 
   it('va ARRIBA del correo, con el separador «o con tu correo» entre el botón y el campo', () => {
-    dibujar('/ingresar/cliente', <IngresoCliente />, '/ingresar/cliente');
+    dibujar('/ingresar', <Ingreso />, '/ingresar');
     const boton = botonGoogle();
     const separador = screen.getByText(/^o con tu correo$/i);
     const correo = screen.getByLabelText(/correo electrónico/i);
@@ -138,7 +138,7 @@ describe('/ingresar/cliente: el botón de Google', () => {
   });
 
   it('el script de Google NO se carga al abrir la página: solo al pulsar el botón (dos clics)', async () => {
-    dibujar('/ingresar/cliente', <IngresoCliente />, '/ingresar/cliente');
+    dibujar('/ingresar', <Ingreso />, '/ingresar');
     expect(scriptDeGoogle()).toBeNull();
     expect(document.querySelector('script[src*="google"]')).toBeNull();
     expect(google.nonce).not.toHaveBeenCalled();
@@ -161,7 +161,7 @@ describe('/ingresar/cliente: el botón de Google', () => {
 
   it('camino 1: la identidad ya está vinculada y se abre la sesión como con la contraseña', async () => {
     google.ingresar.mockResolvedValue(sesionCliente());
-    dibujar('/ingresar/cliente', <IngresoCliente />, '/ingresar/cliente');
+    dibujar('/ingresar', <Ingreso />, '/ingresar');
     fireEvent.click(botonGoogle());
     const estado = await entregarScript();
     await screen.findByText('Botón oficial de Google');
@@ -178,13 +178,13 @@ describe('/ingresar/cliente: el botón de Google', () => {
 
   it('camino 2: el correo ya tiene cuenta (409 cuenta_existente): avisa que ingrese con su contraseña y pide un nonce nuevo', async () => {
     google.ingresar.mockRejectedValue(error(409, 'cuenta_existente', 'Ya tienes una cuenta con este correo.'));
-    dibujar('/ingresar/cliente', <IngresoCliente />, '/ingresar/cliente');
+    dibujar('/ingresar', <Ingreso />, '/ingresar');
     fireEvent.click(botonGoogle());
     const estado = await entregarScript();
     await screen.findByText('Botón oficial de Google');
     await entregarCredencial(estado);
 
-    const aviso = await screen.findByText(/ya tienes una cuenta con este correo/i);
+    const aviso = await screen.findByText(/ya tienes una cuenta de cliente con este correo/i);
     expect(aviso.closest('[role]')).toHaveTextContent(/ingresa con tu contraseña y vincula google desde mi cuenta/i);
     expect(almacenSesion.obtener().usuario).toBeNull();
     // El nonce se gasta siempre: antes de reintentar se pide otro y se le da a Google.
@@ -198,7 +198,7 @@ describe('/ingresar/cliente: el botón de Google', () => {
 
   it('camino 3: correo nuevo (registro_pendiente) lleva a «Completa tu registro», sin sesión y sin el pase en la URL ni en el almacenamiento', async () => {
     google.ingresar.mockResolvedValue(pendiente());
-    dibujar('/ingresar/cliente', <IngresoCliente />, '/ingresar/cliente');
+    dibujar('/ingresar', <Ingreso />, '/ingresar');
     fireEvent.click(botonGoogle());
     const estado = await entregarScript();
     await screen.findByText('Botón oficial de Google');
@@ -225,7 +225,7 @@ describe('/ingresar/cliente: el botón de Google', () => {
     [error(0, 'sin_conexion', 'No pudimos conectar con el servidor.'), /no pudimos conectar con el servidor/i],
   ])('un fallo (%#) se explica con texto y se pide un nonce nuevo antes de reintentar', async (falla, texto) => {
     google.ingresar.mockRejectedValue(falla);
-    dibujar('/ingresar/cliente', <IngresoCliente />, '/ingresar/cliente');
+    dibujar('/ingresar', <Ingreso />, '/ingresar');
     fireEvent.click(botonGoogle());
     const estado = await entregarScript();
     await screen.findByText('Botón oficial de Google');
@@ -240,7 +240,7 @@ describe('/ingresar/cliente: el botón de Google', () => {
   });
 
   it('script bloqueado o sin red: un aviso claro, la contraseña sigue disponible y se puede reintentar', async () => {
-    dibujar('/ingresar/cliente', <IngresoCliente />, '/ingresar/cliente');
+    dibujar('/ingresar', <Ingreso />, '/ingresar');
     fireEvent.click(botonGoogle());
     await bloquearScript();
 
@@ -257,7 +257,7 @@ describe('/ingresar/cliente: el botón de Google', () => {
   });
 
   it('un token que no llega (credential vacío) no se envía a la API', async () => {
-    dibujar('/ingresar/cliente', <IngresoCliente />, '/ingresar/cliente');
+    dibujar('/ingresar', <Ingreso />, '/ingresar');
     fireEvent.click(botonGoogle());
     const estado = await entregarScript();
     await screen.findByText('Botón oficial de Google');
@@ -266,7 +266,7 @@ describe('/ingresar/cliente: el botón de Google', () => {
   });
 
   it('el botón de Google mientras prepara avisa con texto y queda ocupado (no repite la acción)', async () => {
-    dibujar('/ingresar/cliente', <IngresoCliente />, '/ingresar/cliente');
+    dibujar('/ingresar', <Ingreso />, '/ingresar');
     fireEvent.click(botonGoogle());
     const ocupado = await screen.findByRole('button', { name: /cargando google/i });
     expect(ocupado).toHaveAttribute('aria-busy', 'true');
@@ -566,8 +566,8 @@ describe('robustez del botón (revisión de ECC)', () => {
     render(
       <StrictMode>
         <ProveedorAvisos>
-          <MemoryRouter initialEntries={['/ingresar/cliente']}>
-            <Routes><Route path="/ingresar/cliente" element={<IngresoCliente />} /></Routes>
+          <MemoryRouter initialEntries={['/ingresar']}>
+            <Routes><Route path="/ingresar" element={<Ingreso />} /></Routes>
           </MemoryRouter>
         </ProveedorAvisos>
       </StrictMode>,
@@ -582,13 +582,13 @@ describe('robustez del botón (revisión de ECC)', () => {
 
   it('un callback repetido de Google con el mismo token se ignora (no gasta otro nonce ni muestra un error falso)', async () => {
     google.ingresar.mockRejectedValue(error(409, 'cuenta_existente', 'Ya existe.'));
-    dibujar('/ingresar/cliente', <IngresoCliente />, '/ingresar/cliente');
+    dibujar('/ingresar', <Ingreso />, '/ingresar');
     fireEvent.click(botonGoogle());
     const estado = await entregarScript();
     await screen.findByText('Botón oficial de Google');
     const primerCallback = estado.callback;
     await act(async () => { await Promise.all([primerCallback({ credential: 'T1' }), primerCallback({ credential: 'T1' })]); });
-    await screen.findByText(/ya tienes una cuenta con este correo/i);
+    await screen.findByText(/ya tienes una cuenta de cliente con este correo/i);
     // Un callback tardío del dibujo anterior (su nonce ya se gastó) tampoco llega a la API.
     await act(async () => { await primerCallback({ credential: 'T1' }); });
     expect(google.ingresar).toHaveBeenCalledTimes(1);
@@ -596,7 +596,7 @@ describe('robustez del botón (revisión de ECC)', () => {
   });
 
   it('si Google no se puede inicializar, avisa y vuelve a empezar en vez de dejar un contenedor vacío', async () => {
-    dibujar('/ingresar/cliente', <IngresoCliente />, '/ingresar/cliente');
+    dibujar('/ingresar', <Ingreso />, '/ingresar');
     fireEvent.click(botonGoogle());
     await waitFor(() => expect(scriptDeGoogle()).not.toBeNull());
     const estado = instalarGoogleFalso();
@@ -608,7 +608,7 @@ describe('robustez del botón (revisión de ECC)', () => {
   });
 
   it('un script que llega tarde (después del tiempo agotado) no se duplica al reintentar', async () => {
-    dibujar('/ingresar/cliente', <IngresoCliente />, '/ingresar/cliente');
+    dibujar('/ingresar', <Ingreso />, '/ingresar');
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
       fireEvent.click(botonGoogle());

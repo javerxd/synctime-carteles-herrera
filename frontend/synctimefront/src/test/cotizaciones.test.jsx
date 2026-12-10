@@ -9,7 +9,7 @@ import FichaCotizacion from '../paginas/cotizaciones/FichaCotizacion';
 import { SeccionCotizacion } from '../paginas/cotizaciones/SeccionCotizacion';
 import {
   calcularTotales, cantidadDesdeTexto, cotizacionParaApi, erroresCotizacionDesdeApi, formularioDesdeCotizacion, lineaVacia,
-  parametrosCotizaciones, pesosDesdeTexto, subtotalLinea, validarCotizacion, FILTROS_COTIZACIONES,
+  montoOSinCosto, parametrosCotizaciones, pesosDesdeTexto, subtotalLinea, validarCotizacion, FILTROS_COTIZACIONES,
 } from '../paginas/cotizaciones/reglasCotizacion';
 import { MiSolicitud } from '../paginas/solicitudes/MisSolicitudes';
 import { pasosSeguimiento } from '../paginas/solicitudes/reglasSeguimiento';
@@ -121,7 +121,8 @@ describe('reglas de la cotización (fase 8)', () => {
 
   it('arma el cuerpo de la API y traduce sus errores por campo', () => {
     expect(cotizacionParaApi({ lineas: [linea(2, '0,75', '9.900', ' 120 × 60 cm ')], costoManoObra: '45.000', otrosCostos: '', observaciones: '  ' })).toEqual({
-      materiales: [{ idMaterial: 2, medidaAplicada: '120 × 60 cm', cantidad: 0.75, costoUnitario: 9900 }], costoManoObra: 45000, otrosCostos: 0, observaciones: null,
+      materiales: [{ idMaterial: 2, medidaAplicada: '120 × 60 cm', cantidad: 0.75, costoUnitario: 9900 }], costoManoObra: 45000, otrosCostos: 0,
+      costoInstalacion: 0, costoTraslado: 0, observaciones: null,
     });
     expect(erroresCotizacionDesdeApi({ 'materiales[1].Cantidad': ['Muy grande'], CostoManoObra: ['Debe ser entero'], Total: ['Debe ser mayor que 0'] }))
       .toEqual({ 'materiales.1.cantidad': 'Muy grande', costoManoObra: 'Debe ser mayor que 0' });
@@ -129,6 +130,22 @@ describe('reglas de la cotización (fase 8)', () => {
       lineas: [expect.objectContaining({ idMaterial: '1', cantidad: '1,5', costoUnitario: '18500', medidaAplicada: '120 × 60 cm' })],
       costoManoObra: '30000', otrosCostos: '', observaciones: '',
     });
+  });
+
+  it('fase 18 (G): la instalación y el traslado suman al total, se validan como los demás montos y en 0 dicen «Sin costo»', () => {
+    expect(calcularTotales({ lineas: [], costoManoObra: '1.000', otrosCostos: '', costoInstalacion: '15.000', costoTraslado: '5.000' }))
+      .toMatchObject({ total: 21000, totalRedondeado: 21000 });
+    // Solo con instalación ya hay total: no pide la mano de obra.
+    expect(validarCotizacion({ lineas: [], costoManoObra: '', otrosCostos: '', costoInstalacion: '15.000', costoTraslado: '' })).toEqual({});
+    expect(validarCotizacion({ lineas: [], costoManoObra: '1000', otrosCostos: '', costoInstalacion: '-1', costoTraslado: '2,5' }))
+      .toEqual({ costoInstalacion: expect.stringMatching(/la instalación/), costoTraslado: expect.stringMatching(/el traslado/) });
+    expect(cotizacionParaApi({ lineas: [], costoManoObra: '1000', otrosCostos: '', costoInstalacion: '15.000', costoTraslado: '', observaciones: '' }))
+      .toMatchObject({ costoInstalacion: 15000, costoTraslado: 0 });
+    expect(formularioDesdeCotizacion({ costoInstalacion: 15000, costoTraslado: 0 })).toMatchObject({ costoInstalacion: '15000', costoTraslado: '' });
+    expect(erroresCotizacionDesdeApi({ CostoInstalacion: ['Mal'], CostoTraslado: ['Mal'] })).toEqual({ costoInstalacion: 'Mal', costoTraslado: 'Mal' });
+    expect(montoOSinCosto(15000)).toBe('$15.000');
+    expect(montoOSinCosto(0)).toBe('Sin costo');
+    expect(montoOSinCosto(undefined)).toBe('Sin costo');
   });
 
   it('los filtros del listado salen de la dirección; lo inválido se ignora y un rango al revés no viaja', () => {
@@ -142,7 +159,7 @@ describe('reglas de la cotización (fase 8)', () => {
 
   it('el seguimiento del cliente dice cada paso con texto: cotización por revisar, fabricación, entrega', () => {
     expect(pasosSeguimiento({ estado: 'cotizado', cotizacion: { estado: 'pendiente' } }).map((p) => [p.id, p.estado]))
-      .toEqual([['solicitud', 'hecho'], ['cotizacion', 'ahora'], ['fabricacion', 'despues'], ['entrega', 'despues']]);
+      .toEqual([['solicitud', 'hecho'], ['cotizacion', 'ahora'], ['pago', 'despues'], ['fabricacion', 'despues'], ['entrega', 'despues']]);
     expect(pasosSeguimiento({ estado: 'aceptado', pedido: { estadoPedido: 'terminado', fechaEntregaEstimada: '2026-11-20' } }).at(-1))
       .toMatchObject({ estado: 'ahora', detalle: 'Listo para entregar' });
     expect(pasosSeguimiento({ estado: 'rechazado', motivoRechazo: 'No fabricamos eso' }).at(-1)).toMatchObject({ estado: 'detenido', detalle: 'No fabricamos eso' });
@@ -151,6 +168,37 @@ describe('reglas de la cotización (fase 8)', () => {
       .toMatchObject({ titulo: 'Pedido eliminado por el taller', estado: 'detenido' });
     expect(pasosSeguimiento({ estado: 'aceptado', cotizacion: { estado: 'aprobada' }, pedido: { estadoPedido: 'en_proceso', eliminado: true } }).at(-1))
       .toMatchObject({ titulo: 'Pedido eliminado por el taller', estado: 'detenido' });
+  });
+});
+
+describe('seguimiento numerado con el pago (fase 18, H2)', () => {
+  const pedido = (extra) => ({ estado: 'aceptado', cotizacion: { estado: 'aprobada' }, pedido: { estadoPedido: 'aceptado', estadoPago: 'no_pagado', saldoPendiente: 100000, ...extra } });
+  const pago = (s) => pasosSeguimiento(s).find((p) => p.id === 'pago');
+
+  it('los cinco pasos van en orden y cada uno lleva su número', () => {
+    const pasos = pasosSeguimiento(pedido({}));
+    expect(pasos.map((p) => [p.numero, p.id])).toEqual([[1, 'solicitud'], [2, 'cotizacion'], [3, 'pago'], [4, 'fabricacion'], [5, 'entrega']]);
+  });
+
+  it('sin abono, el pago es el paso en curso y explica que la fabricación espera el abono', () => {
+    expect(pago(pedido({}))).toMatchObject({ titulo: 'Pago', estado: 'ahora', detalle: 'Falta el abono para empezar la fabricación' });
+  });
+
+  it('con abono queda listo y dice el saldo; si ya está terminado, el saldo es lo que falta', () => {
+    expect(pago(pedido({ estadoPedido: 'en_proceso', estadoPago: 'abonado', saldoPendiente: 40000 }))).toMatchObject({ estado: 'hecho' });
+    expect(pago(pedido({ estadoPedido: 'en_proceso', estadoPago: 'abonado', saldoPendiente: 40000 })).detalle).toMatch(/^Abono recibido · saldo \$\s?40\.000$/);
+    expect(pago(pedido({ estadoPedido: 'terminado', estadoPago: 'abonado', saldoPendiente: 40000 }))).toMatchObject({ estado: 'ahora' });
+    expect(pago(pedido({ estadoPedido: 'terminado', estadoPago: 'abonado', saldoPendiente: 40000 })).detalle).toMatch(/^Falta pagar \$\s?40\.000$/);
+  });
+
+  it('pagado del todo, el paso queda listo como «Pagado»', () => {
+    expect(pago(pedido({ estadoPedido: 'entregado', estadoPago: 'pagado_total', saldoPendiente: 0 }))).toMatchObject({ estado: 'hecho', detalle: 'Pagado' });
+  });
+
+  it('antes del pedido, el pago queda pendiente; un pedido anulado no muestra el paso del pago', () => {
+    expect(pago({ estado: 'cotizado', cotizacion: { estado: 'pendiente' } })).toMatchObject({ estado: 'despues' });
+    expect(pago(pedido({ estadoPedido: 'anulado' }))).toBeUndefined();
+    expect(pasosSeguimiento(pedido({ estadoPedido: 'anulado' })).map((p) => p.numero)).toEqual([1, 2, 3]);
   });
 });
 
@@ -175,11 +223,14 @@ describe('editor de cotización', () => {
     expect(costo).toHaveValue('9900');
     escribir(screen.getByRole('textbox', { name: /^Cantidad \(m2\)/ }), '2,5');
     escribir(screen.getByRole('textbox', { name: /^Mano de obra/ }), '30.000');
-    // 2,5 × $9.900 = $24.750; + $30.000
-    expect(screen.getByText('Total de la cotización').parentElement).toHaveTextContent('$54.750');
+    escribir(screen.getByRole('textbox', { name: /^Instalación/ }), '5.000');
+    // 2,5 × $9.900 = $24.750; + $30.000 + $5.000 de instalación (fase 18)
+    expect(screen.getByText('Total de la cotización').parentElement).toHaveTextContent('$59.750');
     const previa = screen.getByRole('complementary', { name: 'Vista previa para el cliente' });
     expect(within(previa).getByText('Vinilo impreso')).toBeInTheDocument();
-    expect(within(previa).getByText('$54.750')).toBeInTheDocument();
+    expect(within(previa).getByText('$59.750')).toBeInTheDocument();
+    // El traslado en blanco se ve igual, como «Sin costo».
+    expect(within(previa).getByText('Traslado').nextElementSibling).toHaveTextContent('Sin costo');
 
     // Un costo escrito a mano no se pisa al cambiar de material.
     escribir(costo, '10.500');
@@ -188,7 +239,8 @@ describe('editor de cotización', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Emitir cotización' }));
     await waitFor(() => expect(cotizaciones.emitir).toHaveBeenCalledWith(123, {
-      materiales: [{ idMaterial: 1, medidaAplicada: null, cantidad: 2.5, costoUnitario: 10500 }], costoManoObra: 30000, otrosCostos: 0, observaciones: null,
+      materiales: [{ idMaterial: 1, medidaAplicada: null, cantidad: 2.5, costoUnitario: 10500 }], costoManoObra: 30000, otrosCostos: 0,
+      costoInstalacion: 5000, costoTraslado: 0, observaciones: null,
     }, { clave: expect.stringMatching(/^[0-9a-f-]{36}$/) }));
     await waitFor(() => expect(screen.getByTestId('ruta')).toHaveTextContent('/panel/cotizaciones/90'));
   }, 60_000);

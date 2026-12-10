@@ -672,3 +672,11 @@
     border-color: Highlight;
   }
 }
+
+/* Fase 18 (H3): la explicación de por qué no se puede empezar la fabricación, con el atajo para registrar el abono. */
+.sinAbono {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--espacio-2);
+}

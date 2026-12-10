@@ -3,7 +3,8 @@ import { Aviso, Boton, Esqueleto } from '../componentes/ui';
 import { Pagina403 } from '../paginas/errores/PaginasDeError';
 import { almacenSesion, useSesion } from './sesion';
 
-export const RUTA_INGRESO_PERSONAL = '/personal/ingresar';
+// Fase 18 (I): un solo ingreso para el personal y los clientes.
+export const RUTA_INGRESO_PERSONAL = '/ingresar';
 export const RUTA_INGRESO_CLIENTE = '/ingresar';
 
 /**

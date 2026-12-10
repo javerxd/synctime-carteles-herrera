@@ -36,20 +36,20 @@ public sealed class FlujoNegocioTests(ApiFixture api)
 
         var reemplazada = await cliente.SendAsync(ApiFixture.ConVersion(HttpMethod.Put, url, cotizacion.GetProperty("rowVersion").GetString()!, new
         {
-            costoManoObra = 1000m, otrosCostos = 0m,
+            costoManoObra = 1000m, otrosCostos = 0m, costoInstalacion = 0m, costoTraslado = 0m,
             materiales = new[] { new { idMaterial = 2, cantidad = 3m, costoUnitario = 100m } }
         })).EsperarAsync(HttpStatusCode.OK);
         Assert.Equal(1300m, reemplazada.GetProperty("total").GetDecimal());
         Assert.Equal("pendiente", reemplazada.GetProperty("estado").GetString());
 
         var vacia = await cliente.SendAsync(ApiFixture.ConVersion(HttpMethod.Put, url, reemplazada.GetProperty("rowVersion").GetString()!,
-            new { costoManoObra = 2000m, otrosCostos = 0m, materiales = Array.Empty<object>() })).EsperarAsync(HttpStatusCode.OK);
+            new { costoManoObra = 2000m, otrosCostos = 0m, costoInstalacion = 0m, costoTraslado = 0m, materiales = Array.Empty<object>() })).EsperarAsync(HttpStatusCode.OK);
         Assert.Equal(2000m, vacia.GetProperty("total").GetDecimal());
         Assert.Empty(vacia.GetProperty("materiales").EnumerateArray());
 
         // Con la version de antes: otra persona ya la cambio.
         await cliente.SendAsync(ApiFixture.ConVersion(HttpMethod.Put, url, reemplazada.GetProperty("rowVersion").GetString()!,
-            new { costoManoObra = 3000m, otrosCostos = 0m })).EsperarAsync(HttpStatusCode.Conflict);
+            new { costoManoObra = 3000m, otrosCostos = 0m, costoInstalacion = 0m, costoTraslado = 0m })).EsperarAsync(HttpStatusCode.Conflict);
     }
 
     // Fase 8: el borrado es logico; la cotizacion y sus lineas quedan en la base.
@@ -76,15 +76,15 @@ public sealed class FlujoNegocioTests(ApiFixture api)
         var idSolicitud = await api.CrearSolicitudAsync();
         var url = $"/api/v1/solicitudes/{idSolicitud}/cotizaciones";
 
-        await cliente.PostAsJsonAsync(url, new { costoManoObra = -1m, otrosCostos = 0m }).EsperarAsync(HttpStatusCode.BadRequest);
-        await cliente.PostAsJsonAsync(url, new { costoManoObra = 1m, otrosCostos = 0m, materiales = new[] { new { idMaterial = 999999, cantidad = 1m, costoUnitario = 1m } } })
+        await cliente.PostAsJsonAsync(url, new { costoManoObra = -1m, otrosCostos = 0m, costoInstalacion = 0m, costoTraslado = 0m }).EsperarAsync(HttpStatusCode.BadRequest);
+        await cliente.PostAsJsonAsync(url, new { costoManoObra = 1m, otrosCostos = 0m, costoInstalacion = 0m, costoTraslado = 0m, materiales = new[] { new { idMaterial = 999999, cantidad = 1m, costoUnitario = 1m } } })
             .EsperarAsync(HttpStatusCode.BadRequest);
-        var decimales = await cliente.PostAsJsonAsync(url, new { costoManoObra = 1000.5m, otrosCostos = 0m }).EsperarAsync(HttpStatusCode.BadRequest);
+        var decimales = await cliente.PostAsJsonAsync(url, new { costoManoObra = 1000.5m, otrosCostos = 0m, costoInstalacion = 0m, costoTraslado = 0m }).EsperarAsync(HttpStatusCode.BadRequest);
         Assert.True(decimales.GetProperty("errores").TryGetProperty("costoManoObra", out _));
 
         var creada = await api.CrearCotizacionAsync(idSolicitud);
         await cliente.SendAsync(ApiFixture.ConVersion(HttpMethod.Put, $"/api/v1/cotizaciones/{creada.GetProperty("idCotizacion").GetInt32()}",
-            creada.GetProperty("rowVersion").GetString()!, new { costoManoObra = 0m, otrosCostos = 0m })).EsperarAsync(HttpStatusCode.BadRequest);
+            creada.GetProperty("rowVersion").GetString()!, new { costoManoObra = 0m, otrosCostos = 0m, costoInstalacion = 0m, costoTraslado = 0m })).EsperarAsync(HttpStatusCode.BadRequest);
     }
 
     // ── Pedidos ──

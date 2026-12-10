@@ -307,8 +307,7 @@ describe('guardas de rutas', () => {
     return render(
       <MemoryRouter initialEntries={[entrada]}>
         <Routes>
-          <Route path="/personal/ingresar" element={<p>Pantalla de ingreso</p>} />
-          <Route path="/ingresar" element={<p>Ingreso de clientes</p>} />
+          <Route path="/ingresar" element={<p>Pantalla de ingreso</p>} />
           <Route element={<RequierePersonal />}>
             <Route path="/panel" element={<p>Panel</p>} />
           </Route>
@@ -321,12 +320,12 @@ describe('guardas de rutas', () => {
     );
   }
 
-  it('sin sesión, el panel lleva al ingreso del personal y Mi cuenta al ingreso de clientes', () => {
+  it('sin sesión, el panel y Mi cuenta llevan al mismo ingreso (fase 18, I)', () => {
     const { unmount } = rutas('/panel');
     expect(screen.getByText('Pantalla de ingreso')).toBeInTheDocument();
     unmount();
     rutas('/cuenta');
-    expect(screen.getByText('Ingreso de clientes')).toBeInTheDocument();
+    expect(screen.getByText('Pantalla de ingreso')).toBeInTheDocument();
   });
 
   it('mientras se comprueba la sesión no expulsa a nadie; al recuperarla muestra la pantalla', async () => {
@@ -449,7 +448,7 @@ describe('sesión: casos límite de la revisión', () => {
     render(
       <MemoryRouter initialEntries={['/panel']}>
         <Routes>
-          <Route path="/personal/ingresar" element={<p>Pantalla de ingreso</p>} />
+          <Route path="/ingresar" element={<p>Pantalla de ingreso</p>} />
           <Route element={<RequierePersonal />}><Route path="/panel" element={<p>Panel</p>} /></Route>
         </Routes>
       </MemoryRouter>,

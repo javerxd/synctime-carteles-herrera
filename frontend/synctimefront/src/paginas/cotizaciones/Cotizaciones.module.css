@@ -355,6 +355,14 @@
   gap: var(--espacio-3);
 }
 
+.cuatroMontos {
+  /* Fase 18 (G): mano de obra, otros costos, instalación y traslado, de a dos por fila. */
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: var(--espacio-3);
+  align-items: end;
+}
+
 .dosMontos {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));

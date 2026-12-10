@@ -226,6 +226,30 @@ public sealed class IndicadoresFase12bTests(ApiFixture api)
     }
 
     [Fact]
+    public async Task Fase18_ElRechazo_SonLasRechazadasSobreLasRespondidasDelMes_EnPuntos()
+    {
+        var d = await DatosAsync();
+        var resumen = await PedirAsync("resumen", Marzo);
+
+        // Respondidas en marzo (por su fecha de respuesta): S1 y S2 aprobadas, S6 rechazada → 1 ÷ 3 = 33,3 %.
+        // Febrero: S8 aprobada, S9 rechazada → 1 ÷ 2 = 50,0 %. Diferencia: 33,3 − 50 = −16,7 puntos.
+        // S2 cuenta aunque su pedido se anulo: la cotizacion si se aprobo.
+        var rechazo = Tarjeta(resumen, "rechazo");
+        Esperado(rechazo, 33.3m, 50, -16.7m);
+        Assert.Equal(("porcentaje", "puntos"), (rechazo.GetProperty("unidad").GetString(), rechazo.GetProperty("tipoVariacion").GetString()));
+        Assert.Equal((1, 3), (rechazo.GetProperty("detalle").GetProperty("rechazadas").GetInt32(), rechazo.GetProperty("detalle").GetProperty("respondidas").GetInt32()));
+
+        // El cliente filtra: B respondio S2 (aprobada) y S6 (rechazada) → 50 %.
+        var deB = Tarjeta(await PedirAsync("resumen", $"{Marzo}&cliente={d.ClienteB}"), "rechazo");
+        Assert.Equal(50, Numero(deB, "valor"));
+
+        // Sin cotizaciones respondidas no hay porcentaje, pero si el «0 de 0».
+        var vacio = Tarjeta(await PedirAsync("resumen", $"{Marzo}&cliente={d.ClienteSinPedidos}"), "rechazo");
+        Assert.Null(Numero(vacio, "valor"));
+        Assert.Equal(0, vacio.GetProperty("detalle").GetProperty("respondidas").GetInt32());
+    }
+
+    [Fact]
     public async Task ElTicketPromedio_SonLosIngresosSobreLosPedidosEntregados()
     {
         var resumen = await PedirAsync("resumen", Marzo);
@@ -284,7 +308,7 @@ public sealed class IndicadoresFase12bTests(ApiFixture api)
         Assert.Equal(("2021-02-01", "2021-02-28", "febrero de 2021"),
             (resumen.GetProperty("comparacion").GetProperty("desde").GetString(), resumen.GetProperty("comparacion").GetProperty("hasta").GetString(),
              resumen.GetProperty("comparacion").GetProperty("etiqueta").GetString()));
-        Assert.Equal(["ingresos", "pedidos", "origen", "concretadas", "conversion", "ticketPromedio", "entregasATiempo"],
+        Assert.Equal(["ingresos", "pedidos", "origen", "concretadas", "conversion", "ticketPromedio", "entregasATiempo", "rechazo"],
             resumen.GetProperty("tarjetas").EnumerateArray().Select(t => t.GetProperty("clave").GetString()));
     }
 

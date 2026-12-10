@@ -463,7 +463,9 @@ public class CimientosTests(ApiFixture api)
             Assert.Equal(["abonado", "no_pagado", "pagado_total"], pedidos.Select(p => p.EstadoPago).Distinct().Order());
             Assert.Equal(["cotizacion", "directo"], pedidos.Select(p => p.Origen).Distinct().Order());
             Assert.True(pedidos.Select(p => (p.FechaPedido.Year, p.FechaPedido.Month)).Distinct().Count() >= 5);
-            Assert.Contains(pedidos, p => p.EstadoPedido == "entregado" && p.EstadoPago == "no_pagado");
+            // Fase 18 (H3): sin abono no se fabrica; solo un pedido aceptado o anulado puede no tener pagos. Y queda un entregado con saldo.
+            Assert.All(pedidos.Where(p => p.EstadoPedido is "en_proceso" or "terminado" or "entregado"), p => Assert.True(p.MontoAbonado > 0, $"Pedido {p.IdPedido} sin abono"));
+            Assert.Contains(pedidos, p => p.EstadoPedido == "entregado" && p.EstadoPago == "abonado");
             Assert.Contains(pedidos, p => p.FechaEntregaReal > p.FechaEntregaEstimada);
             Assert.Equal(["aceptado", "cotizado", "rechazado", "solicitado"], (await db.Solicitudes.Select(s => s.Estado).Distinct().ToListAsync()).Order());
             Assert.Equal(["aprobada", "pendiente", "rechazada"], (await db.Cotizaciones.Select(c => c.Estado).Distinct().ToListAsync()).Order());

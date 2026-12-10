@@ -160,7 +160,8 @@ function FormularioPedido({ cotizacion, alCrear, alRecargar }) {
       <div className={estilos.columnaCrear}>
         <Tarjeta como="section" aria-labelledby="titulo-datos" className={estilosSolicitud.seccion} ref={refDatos}>
           <h2 id="titulo-datos" className={estilosSolicitud.subtitulo}>Datos del pedido</h2>
-          <CamposPedido form={datos} empleados={empleados} hoy={hoy} deshabilitado={estado.enviando} />
+          <CamposPedido form={datos} empleados={empleados} hoy={hoy} deshabilitado={estado.enviando}
+            instalacionCotizada={Number(cotizacion.costoInstalacion ?? 0)} />
         </Tarjeta>
         <Tarjeta como="section" aria-labelledby="titulo-abono" className={estilosSolicitud.seccion} ref={refAbono}>
           <div>

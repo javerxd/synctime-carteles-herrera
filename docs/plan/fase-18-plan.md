@@ -223,9 +223,90 @@ Pruebas: integración 844/844; unitarias 945/945, sin `AlmacenEnBlobTests`, que 
 | K | **Documentos, fuera del repositorio:**<ul><li>manual único con una tabla de permisos por rol;</li><li>matriz de requisitos × roles;</li><li>en el alcance, el inventario queda fuera;</li><li>cambio del requisito de contraseña en el informe</li></ul> |
 | — | La SweetAlert2 en las pantallas que no alcancen hoy |
 
+## Parte 2: plan detallado (9-12, noche)
+
+Leído en el código antes de escribirlo. Orden propuesto: primero lo que no cambia el esquema ni la nube (H, I, la SweetAlert2 pendiente), después G, que necesita una migración en Azure, y al final J y K. Cada bloque: pruebas primero, sin commit hasta que lo pidas, y revisión de ECC al cerrar la parte.
+
+### H1. Tarjeta «% de cotizaciones rechazadas»
+
+- **Qué mide:** de las cotizaciones **respondidas en el mes** (aprobadas + rechazadas, por su `fecha_respuesta`), cuántas fueron rechazadas. Las pendientes no cuentan: todavía no tienen respuesta.
+- **Backend:** una tarjeta más, `rechazo`, en `ServicioIndicadores.ResumenAsync`, con el mismo mecanismo que `conversion` (porcentaje, variación en **puntos** frente al mes anterior) y su detalle `{ rechazadas, respondidas }`. Sin datos en el mes: «Sin cotizaciones respondidas en diciembre», sin porcentaje.
+- **Pantalla:** en el inicio del panel (`MetricasInicio.jsx`) y en el dashboard. Número grande «38 % rechazadas»; debajo, siempre, «3 de 8 cotizaciones respondidas en diciembre»; al lado, «▲ 12 puntos frente a noviembre». Sin gráfico. Subir el rechazo **no** se pinta de verde: la flecha lleva texto («más rechazos»), no solo color.
+- **Pruebas:** la regla del porcentaje (0 de 0, 1 de 2, redondeo), la tarjeta en el JSON del resumen y la tarjeta en Vitest con el «3 de 8» siempre visible.
+
+### H2. Línea de seguimiento numerada
+
+- `Seguimiento.jsx` y `reglasSeguimiento.js`: cada paso lleva su número (1, 2, 3…) además del ícono y el texto, y se agrega el paso del **pago**: «Sin abono» → «Abono recibido» → «Pagado», con el monto pagado y el saldo.
+- Los pasos quedan: 1 Solicitud enviada · 2 Cotización · 3 Pago · 4 Fabricación · 5 Entrega. Los casos detenidos (rechazada, anulado, eliminado) se mantienen.
+- La misma línea, numerada, en la ficha del pedido del panel, para que el personal vea lo mismo que el cliente.
+
+### H3. Sin abono no hay fabricación (decidido el 9-12)
+
+La API rechaza `aceptado → en_proceso` cuando el pedido no tiene ningún abono vigente (409 `sin_abono`: «Registra el abono antes de empezar la fabricación»). Vale para **todos** los pedidos, también los directos del mostrador. La ficha del pedido muestra la transición deshabilitada con esa explicación y un botón a «Registrar abono». La semilla sintética se ajusta para no crear pedidos en proceso sin abono.
+
+### H4. «Abonado, en espera»
+
+Texto para el informe (fuera del repositorio): es el pedido en estado *aceptado* con el pago *abonado*; no es un estado nuevo.
+
+### I. Un solo ingreso para clientes y personal (decidido el 9-12)
+
+Hoy hay dos páginas: `/ingresar/cliente` y `/personal/ingresar`. Pasan a ser **una sola**, «Iniciar sesión», sin elegir el tipo de cuenta:
+
+- **Con correo y contraseña:** la API busca el correo en el personal y en los clientes. Si está en uno solo, entra con ese tipo de cuenta. Si el mismo correo está en los dos, pregunta «¿Entrar como personal o como cliente?» antes de pedir de nuevo nada. El mensaje de error sigue siendo el mismo para correo inexistente y contraseña incorrecta (no revela qué cuentas existen) y se mantiene el límite de intentos.
+- **Con Google:**
+  - Google ya vinculado: entra, como hoy.
+  - Google **no** vinculado y su correo (verificado por Google) es el de un empleado **activo** que un administrador ya creó: entra como personal y queda vinculado. Se audita la vinculación. Un correo de personal **desactivado** no entra.
+  - Google no vinculado y el correo es de un cliente: como hoy, se explica que vincule Google desde Mi cuenta (la cuenta de cliente tiene contraseña y no se toma sin ella).
+  - Correo nuevo: «Completa tu registro» como **cliente**, con los datos de Google puestos. Nadie puede crearse una cuenta del personal: esas las crea solo un administrador.
+- **Con rostro:** el botón «Entrar con rostro» sigue en la misma página (solo sirve al dueño y la administración en los equipos autorizados).
+- **Rutas antiguas:** `/ingresar/cliente` y `/personal/ingresar` redirigen a la nueva, así los enlaces y el QR siguen sirviendo. «¿Olvidaste tu contraseña?» sigue preguntando el tipo de cuenta (bloque E).
+- **Pruebas:** cada caso de la lista anterior en la API y en Vitest, más que el error no distinga correo inexistente de contraseña incorrecta.
+
+### Pendiente de la parte 1: SweetAlert2 en las solicitudes
+
+`FichaSolicitud.jsx`: «Devolver» y «Eliminar» pasan a `alertas.js` (hoy usan su propio diálogo), con las pruebas de «cancelar no llama a la API».
+
+### G. Instalación y traslado en la cotización (cambio de esquema)
+
+- **Esquema:** dos columnas en `cotizaciones`: `costo_instalacion` y `costo_traslado`, `decimal(12,2) NOT NULL DEFAULT 0`. Una migración de EF; las cotizaciones antiguas quedan en 0. El total pasa a ser materiales + mano de obra + otros + instalación + traslado.
+- **Pantallas:** las dos partidas se ven siempre en la cotización (también en 0, como «Sin costo»), en el panel, en la vista del cliente y en el PDF.
+- **El pedido:** al aprobar, la instalación de la cotización pasa a `costo_instalacion_adicional` del pedido, que ya existe; ya no se escribe dos veces.
+- **El correo:** lleva siempre el detalle de cada partida (materiales, mano de obra, otros, instalación y traslado) y el total.
+- **Azure:** la migración se aplica con el flujo `migrar.yml` (a mano, con respaldo previo). Te pido el «sí» antes, diciendo qué cambia y cómo se deshace (la migración inversa borra las dos columnas).
+
+### J. «Valida cada campo»
+
+Inventario de todos los formularios (campo → regla del servidor → regla de la pantalla → mensaje) en `docs/requisitos/validaciones.md`, con una prueba por regla que falte. Regla común, en el servidor y en la pantalla: quitar los espacios de los extremos, rechazar los textos de solo espacios y juntar los espacios dobles en los nombres. Es el bloque más largo: si el tiempo no alcanza, el inventario va completo y las pruebas que falten quedan listadas.
+
+### K. Documentos (fuera del repositorio, en `synctime-entregables`)
+
+Manual único con la tabla de permisos por rol; matriz de requisitos × roles; el inventario fuera del alcance; el cambio del requisito de contraseña en el informe; el texto de H4.
+
+### Lo que la parte 2 deja fuera, de la revisión de ECC
+
+Se corrigen en H o J si alcanza: desactivar algo ya inactivo deja otra fila en la auditoría; el foco tras eliminar vuelve al título de la lista; dos altas simultáneas con el mismo nombre. Queda documentado como límite: cambiar la contraseña no anula los equipos autorizados para el rostro (igual hace falta el rostro).
+
+### Estado de la parte 2 (9-12, noche)
+
+| Bloque | Estado |
+|---|---|
+| H1, H2, H3 | Hechos, con pruebas |
+| I | Hecho: página única `/ingresar` (título «Ingresar»), `POST /auth/ingresar`; las rutas antiguas redirigen. El personal entra con Google si su correo es el de su ficha y queda vinculado y auditado |
+| SweetAlert2 en solicitudes | Hecho |
+| G | Hecho en código: migración `20261210022945_CotizacionInstalacionYTraslado`, correo con cada partida y «Sin costo», pantalla y aviso contra el doble cobro en el pedido. **Falta aplicarla en Azure** (con tu «sí», por `migrar.yml`, que hace el respaldo previo). La API y la pantalla deben desplegarse juntas: la API nueva exige los dos montos y una pantalla vieja recibiría `400` al cotizar |
+| J | Hecho: `docs/requisitos/validaciones.md`, regla común en la pantalla (`utilidades/limpiarTexto.js`) y pruebas nuevas en la API y la pantalla. La API no corrige nombres en silencio (decisión de la fase 12D): los rechaza; la pantalla ya los limpia |
+| K | En curso: el manual (`manual.md`) ya tiene el ingreso único, la instalación y el traslado, el abono antes de producir y la tabla «Permisos por rol» (8.9). Faltan las capturas nuevas de la pantalla de ingreso, rearmar el .docx (estaba abierto en Word) y los cambios del informe (contraseña, fuera del alcance, matriz de requisitos × roles, texto de H4) |
+| Revisión de ECC | Sin críticos ni altos. Corregidos: el motivo de rechazo en el inventario (10 a 500), el aviso de la instalación cotizada visible siempre, «Sin costo» en las cinco partidas de la vista y la contraseña repetida que no se recorta |
+| Riesgo aceptado (revisión de ECC, M1) | El autovínculo de Google confía en el correo que escribió la administración en la ficha, que el sistema no verifica: una errata o un correo reciclado daría acceso a quien controle ese Google. Es la decisión I del 9-12; la mitigación es revisar bien el correo al crear al empleado. Si se quiere cerrar, la opción es exigir la contraseña en el primer vínculo |
+| De la revisión de la parte 1 | No se alcanzaron: la fila de auditoría repetida al desactivar algo ya inactivo, el foco tras eliminar y dos altas simultáneas con el mismo nombre |
+
 ## Decisiones que necesito
 
 1. ~~Rostro~~: D1 en todos los equipos (decidido el 9-12).
 2. ~~Bloque C~~: aprobado con el plan el 9-12.
-3. **Raíz del repositorio:** ¿borro `package.json`, `package-lock.json` y `node_modules/` de la raíz? No están en git.
-4. **Datos de prueba:** ¿bajo el volumen a 5–8 solicitudes por mes y los cargo en Azure (con tu «sí» aparte, en el momento)?
+3. ~~Raíz del repositorio~~: borrados el 9-12.
+4. ~~Datos de prueba~~: cargados en Azure el 9-12 (20 clientes, 36 solicitudes en 6 meses).
+5. ~~H3~~: sin abono no pasa a *en proceso*, tampoco los directos (decidido el 9-12).
+6. ~~G, el correo~~: siempre con el detalle y el total (decidido el 9-12). Sin columna extra: solo las dos de instalación y traslado.
+7. ~~I~~: un solo ingreso para clientes y personal; el personal entra con Google si un administrador ya creó su cuenta con ese correo (decidido el 9-12).
+8. **La parte 2 completa:** ¿la apruebas tal como está escrita arriba, o qué cambias?

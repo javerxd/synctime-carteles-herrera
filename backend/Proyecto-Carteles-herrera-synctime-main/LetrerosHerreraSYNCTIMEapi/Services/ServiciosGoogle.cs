@@ -145,8 +145,9 @@ public sealed class ServicioGoogle(
                 AnotarIngreso(vinculada.Cliente!, nueva: false);
                 return await GuardarIngresoAsync(new ResultadoGoogle.Sesion(vinculada.Cliente!), ct);
             case CaminoGoogle.CuentaPersonalExistente:
-                logger.LogInformation("Ingreso con Google: el correo es de un empleado que no vinculo su Google; no se fusiona.");
-                return new ResultadoGoogle.CuentaPersonalExistente();
+                // Fase 18 (I): un solo ingreso. La cuenta del personal la creo un administrador con este correo, que Google verifico:
+                // se vincula y entra. Nadie se crea una cuenta del personal por aqui.
+                return await VincularYEntrarPersonalAsync(identidad, ct);
             case CaminoGoogle.CuentaExistente:
                 logger.LogInformation("Ingreso con Google: el correo ya tiene una cuenta; no se fusiona.");
                 return new ResultadoGoogle.CuentaExistente();
@@ -359,6 +360,57 @@ public sealed class ServicioGoogle(
 
     // El ingreso actualiza «ultimo ingreso»: si la identidad se borro justo entonces (se cambio el correo del empleado, se dio de baja
     // la cuenta), no hay sesion y la respuesta es la unica de un token malo (antes era un 500).
+    public const string MensajeOtroGoogleVinculado = "Tu cuenta ya tiene otro Google vinculado. Entra con ese Google o con tu contraseña.";
+
+    // Fase 18 (I): el primer ingreso con Google de un empleado activo cuyo correo (verificado por Google) es el de su ficha. Igual que al
+    // vincular desde Mi perfil, la fila del empleado se lee con un candado de actualizacion: si gestion le cambia el correo o lo
+    // desactiva en ese momento, esa edicion espera y despues borra el vinculo. Se audita la vinculacion y el ingreso.
+    private async Task<ResultadoGoogle> VincularYEntrarPersonalAsync(IdentidadGoogle identidad, CancellationToken ct)
+    {
+        await using var transaccion = await db.Database.BeginTransactionAsync(ct);
+        var empleado = await db.Empleados.FromSqlInterpolated($"SELECT * FROM empleados WITH (UPDLOCK, ROWLOCK) WHERE email = {identidad.Correo}")
+            .FirstOrDefaultAsync(ct);
+        if (empleado is not { Activo: true } || !ReglasGoogle.MismoCorreo(empleado.Email, identidad.Correo))
+        {
+            logger.LogInformation("Ingreso con Google rechazado: el empleado ya no esta activo o cambio su correo.");
+            return new ResultadoGoogle.TokenInvalido();
+        }
+        var id = empleado.IdEmpleado.ToString(CultureInfo.InvariantCulture);
+        // Quien desvinculo su Google (por ejemplo, porque se lo robaron) lo vuelve a vincular solo desde Mi perfil, con su contrasena:
+        // si no, ese mismo Google volveria a entrar en el siguiente intento.
+        if (await db.Auditoria.AnyAsync(a => a.Entidad == "empleado" && a.IdEntidad == id && a.Accion == AccionesAuditoria.DesvincularGoogle, ct))
+        {
+            logger.LogInformation("Ingreso con Google: el empleado desvinculo su Google antes; debe vincularlo desde Mi perfil.");
+            return new ResultadoGoogle.CuentaPersonalExistente();
+        }
+        if (await db.IdentidadesExternas.AnyAsync(i => i.IdEmpleado == empleado.IdEmpleado && i.Proveedor == ReglasGoogle.Proveedor, ct))
+        {
+            logger.LogInformation("Ingreso con Google rechazado: el empleado ya tiene otro Google vinculado.");
+            return new ResultadoGoogle.Conflicto("google_otro_vinculado", MensajeOtroGoogleVinculado);
+        }
+
+        var ahora = reloj.GetUtcNow();
+        db.IdentidadesExternas.Add(new IdentidadExterna
+        {
+            IdEmpleado = empleado.IdEmpleado, Proveedor = ReglasGoogle.Proveedor, Sub = identidad.Sub, Correo = identidad.Correo,
+            FechaVinculacion = ahora, FechaUltimoIngreso = ahora
+        });
+        auditoria.Anotar("empleado", id, AccionesAuditoria.VincularGoogle, DetalleAuditoria.Libre(new Dictionary<string, object?> { ["alIngresar"] = true }), ActorDe(empleado));
+        auditoria.Anotar("empleado", id, AccionesAuditoria.IngresoGoogle, DetalleAuditoria.Libre(new Dictionary<string, object?> { ["nueva"] = true }), ActorDe(empleado));
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException conflicto) when (ViolacionUnica.Es(conflicto))
+        {
+            return ViolacionUnica.Contiene(conflicto, "uq_identidades_externas_empleado")
+                ? new ResultadoGoogle.Conflicto("google_otro_vinculado", MensajeOtroGoogleVinculado)
+                : new ResultadoGoogle.Conflicto("google_en_uso", "Esa cuenta de Google ya está vinculada a otra cuenta.");
+        }
+        await transaccion.CommitAsync(CancellationToken.None);
+        return new ResultadoGoogle.SesionPersonal(empleado);
+    }
+
     private async Task<ResultadoGoogle> GuardarIngresoAsync(ResultadoGoogle sesion, CancellationToken ct)
     {
         try

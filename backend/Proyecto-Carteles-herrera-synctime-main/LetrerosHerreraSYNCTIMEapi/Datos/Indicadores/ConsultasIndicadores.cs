@@ -1,5 +1,6 @@
 using LetrerosHerreraSYNCTIMEapi.Models;
 using LetrerosHerreraSYNCTIMEapi.Negocio.Indicadores;
+using LetrerosHerreraSYNCTIMEapi.Negocio.Local;
 using Microsoft.EntityFrameworkCore;
 
 namespace LetrerosHerreraSYNCTIMEapi.Datos.Indicadores;
@@ -112,6 +113,30 @@ public sealed class ConsultasIndicadores(LetrerosHerreradbContext db)
             porEstado.Sum(e => e.Cantidad), porEstado.ToDictionary(e => e.Estado, e => e.Cantidad),
             enLinea?.Cantidad ?? 0, solicitudes.FirstOrDefault(s => s.Origen == "presencial")?.Cantidad ?? 0, enLinea?.Concretadas ?? 0,
             saldo?.Suma ?? 0, saldo?.Cantidad ?? 0);
+    }
+
+    /// <summary>
+    /// Fase 18 (H1): las cotizaciones RESPONDIDAS en el periodo, por su fecha de respuesta en hora de Chile (aprobadas + rechazadas;
+    /// las pendientes no tienen respuesta) y cuantas de ellas se rechazaron. Las filtran el cliente, el origen y la categoria de la solicitud.
+    /// </summary>
+    public async Task<(int Rechazadas, int Respondidas)> RespuestasCotizacionAsync(FiltroIndicadores f, Periodo periodo, CancellationToken ct)
+    {
+        var desde = InicioDelDiaEnChile(periodo.Desde);
+        var hasta = InicioDelDiaEnChile(periodo.Hasta.AddDays(1));
+        var solicitudes = Solicitudes(f).Select(s => s.IdSolicitud);
+        var fila = await db.Cotizaciones.AsNoTracking()
+            .Where(c => !c.EliminadoLogico && (c.Estado == "aprobada" || c.Estado == "rechazada")
+                && c.FechaRespuesta >= desde && c.FechaRespuesta < hasta && solicitudes.Contains(c.IdSolicitud))
+            .GroupBy(_ => 1)
+            .Select(g => new { Respondidas = g.Count(), Rechazadas = g.Count(c => c.Estado == "rechazada") })
+            .FirstOrDefaultAsync(ct);
+        return (fila?.Rechazadas ?? 0, fila?.Respondidas ?? 0);
+    }
+
+    private static DateTimeOffset InicioDelDiaEnChile(DateOnly dia)
+    {
+        var local = dia.ToDateTime(TimeOnly.MinValue);
+        return new DateTimeOffset(local, HoraChile.ZonaHoraria.GetUtcOffset(local));
     }
 
     /// <summary>Toda la deuda vigente del taller (pedidos no anulados en «no pagado» o «abonado»), sin limite de fecha.</summary>

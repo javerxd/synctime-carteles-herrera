@@ -2,7 +2,7 @@ import { EstadoCotizacion } from '../../componentes/ui';
 import { unirClases } from '../../componentes/ui/clases';
 import { formatearFechaHora, formatearPesos } from '../../utilidades/formato';
 import { formatearArea, medidasCm, nombreCompleto, numeroSolicitud } from '../solicitudes/reglasSolicitud';
-import { formatearCantidad, numeroCotizacion, VIAS_RESPUESTA } from './reglasCotizacion';
+import { formatearCantidad, montoOSinCosto, numeroCotizacion, VIAS_RESPUESTA } from './reglasCotizacion';
 import estilos from './Cotizaciones.module.css';
 
 const nombreProducto = (item) => item.producto?.nombre ?? item.producto ?? 'Letrero';
@@ -111,9 +111,12 @@ export function VistaCotizacion({ cotizacion, nivel = 2, paraCliente = false, bo
       <section aria-labelledby={`${base}-total`} className={estilos.bloqueVista}>
         <Subtitulo id={`${base}-total`} className="solo-lectores">Total</Subtitulo>
         <dl className={estilos.desglose}>
-          <div><dt>Materiales</dt><dd className="cifras">{formatearPesos(cotizacion.costoMaterialesTotal)}</dd></div>
-          <div><dt>Mano de obra</dt><dd className="cifras">{formatearPesos(cotizacion.costoManoObra)}</dd></div>
-          <div><dt>Otros costos</dt><dd className="cifras">{formatearPesos(cotizacion.otrosCostos)}</dd></div>
+          {/* Fase 18 (G): cada partida siempre a la vista; en 0 dice «Sin costo», como en el correo. */}
+          <div><dt>Materiales</dt><dd className="cifras">{montoOSinCosto(Math.round(Number(cotizacion.costoMaterialesTotal ?? 0)))}</dd></div>
+          <div><dt>Mano de obra</dt><dd className="cifras">{montoOSinCosto(cotizacion.costoManoObra)}</dd></div>
+          <div><dt>Otros costos</dt><dd className="cifras">{montoOSinCosto(cotizacion.otrosCostos)}</dd></div>
+          <div><dt>Instalación</dt><dd className="cifras">{montoOSinCosto(cotizacion.costoInstalacion)}</dd></div>
+          <div><dt>Traslado</dt><dd className="cifras">{montoOSinCosto(cotizacion.costoTraslado)}</dd></div>
           <div className={estilos.filaTotal}><dt>Total</dt><dd className="cifras">{formatearPesos(total)}</dd></div>
         </dl>
         <p className={estilos.notaTotal}>

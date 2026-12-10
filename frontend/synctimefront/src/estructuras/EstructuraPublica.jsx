@@ -156,7 +156,7 @@ export function EstructuraPublica() {
               <li><Enlace como={Link} to="/privacidad">Política de privacidad</Enlace></li>
               <li><Enlace como={Link} to="/terminos">Términos y condiciones</Enlace></li>
               <li><button type="button" className={estilos.pieBoton} onClick={abrirPreferenciasCookies}>Preferencias de cookies</button></li>
-              <li><Enlace como={Link} to="/personal/ingresar">Acceso del personal</Enlace></li>
+              <li><Enlace como={Link} to="/ingresar">Acceso del personal</Enlace></li>
             </ul>
           </nav>
         </div>

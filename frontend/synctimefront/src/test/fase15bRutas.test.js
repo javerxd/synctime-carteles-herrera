@@ -56,7 +56,7 @@ describe('rutasDeApp', () => {
     const rutas = rutasDeApp(readFileSync('src/App.jsx', 'utf8'));
     const pantallas = rutas.filter((r) => r.tipo === 'pantalla').map((r) => r.ruta);
     expect(pantallas).toEqual(expect.arrayContaining(['/', '/panel', '/panel/pedidos/:id', '/panel/mantenedores/:tipo/nuevo', '/cuenta/google/completar']));
-    expect(rutas.filter((r) => r.tipo === 'redireccion').map((r) => r.ruta).sort()).toEqual(['/dashboard', '/login']);
+    expect(rutas.filter((r) => r.tipo === 'redireccion').map((r) => r.ruta).sort()).toEqual(['/dashboard', '/ingresar/cliente', '/login', '/personal/ingresar']);
     expect(rutas.filter((r) => r.tipo === 'noEncontrada').map((r) => r.ruta).sort()).toEqual(['/*', '/panel/*']);
     expect(pantallas.length).toBeGreaterThan(45);
   });
