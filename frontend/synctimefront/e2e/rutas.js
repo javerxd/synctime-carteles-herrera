@@ -1,4 +1,4 @@
-import { RESPUESTAS, destinoDe, entrarComo, entrarComoCliente } from './apiSimulada.js';
+import { RESPUESTAS, destinoDe, entrarComo, entrarComoCliente, simularGoogle } from './apiSimulada.js';
 
 // Las pantallas de la aplicación con el título de su <h1> (fase 15B: antes vivían dentro de pantallas.spec.js). Las usan el recorrido
 // de accesibilidad (axe a 360, 768 y 1440 px), la prueba de llamadas duplicadas y la de red lenta.
@@ -6,19 +6,19 @@ export const PANTALLAS = [
   ['/', 'Letreros que se ven de lejos.'],
   ['/ingresar', 'Iniciar sesión'],
   ['/consultas', 'Escríbenos'],
+  // Fase 20: solicitar una cotización sin cuenta.
+  ['/cotizar', 'Solicitar una cotización'],
+  // Fase 20 (Personal): el QR de la puerta; con un código que no existe dice que ya no está vigente.
+  ['/qr/CodigoQueNoExiste', 'Código QR del local'],
   ['/cuenta/registro', 'Crear cuenta'],
   ['/cuenta/recuperar', 'Recuperar tu contraseña'],
   ['/cuenta', 'Mi cuenta'],
   ['/privacidad', 'Política de privacidad'],
   ['/terminos', 'Términos y condiciones'],
-  ['/panel', 'Hola, Marta'],
+  // Fase 20: el dueño llega al dashboard.
+  ['/panel', 'Dashboard'],
   ['/panel/pedidos', 'Pedidos'],
   ['/panel/local', 'Estado del local'],
-  ['/panel/indicadores', 'Indicadores'],
-  ['/panel/reportes', 'Reportes'],
-  // Fase 13B: el gerencial (con sus gráficos) y la cobranza que llega desde el dashboard.
-  ['/panel/reportes?reporte=gerencial', 'Reportes'],
-  ['/panel/reportes?reporte=parametrizable&estadoPago=por_cobrar&alcanceSaldo=vigente', 'Reportes'],
   ['/cuenta/solicitud', 'Solicitar una cotización'],
   ['/cuenta/solicitudes', 'Mis solicitudes'],
   ['/cuenta/solicitudes/123', 'Solicitud #123'],
@@ -58,6 +58,9 @@ export const PANTALLAS = [
   ['/cuenta/verificar?token=abc123', 'Tu correo está confirmado'],
   ['/panel/mantenedores', 'Catálogo y mantenedores'],
   ['/panel/mantenedores/categorias/nuevo', 'Nueva categoría'],
+  // Fase 20: el contenido de la portada que se edita en el panel.
+  ['/panel/mantenedores/sobre-nosotros', 'Catálogo y mantenedores'],
+  ['/panel/mantenedores/testimonios', 'Catálogo y mantenedores'],
   ['/ruta-que-no-existe', 'No encontramos esta página'],
   ['/panel/ruta-que-no-existe', 'No encontramos esta página'],
 ];
@@ -68,7 +71,11 @@ export const REDIRECCIONES = [
   ['/login', '/ingresar', 'Iniciar sesión'],
   ['/ingresar/cliente', '/ingresar', 'Iniciar sesión'],
   ['/personal/ingresar', '/ingresar', 'Iniciar sesión'],
-  ['/dashboard', '/panel', 'Hola, Marta'],
+  ['/dashboard', '/panel', 'Dashboard'],
+  // Fase 20: los indicadores viven ahora en el dashboard.
+  ['/panel/indicadores', '/panel', 'Dashboard'],
+  // Fase 20 (Fase 11): ya no hay un apartado de reportes; el dashboard exporta lo que muestra.
+  ['/panel/reportes', '/panel', 'Dashboard'],
 ];
 
 /**
@@ -97,5 +104,6 @@ export async function prepararApi(page, ruta) {
   const contexto = contextoDe(ruta);
   if (contexto === 'personal') return entrarComo(page, 'dueño');
   if (contexto === 'cliente') return entrarComoCliente(page, { verificado: ruta !== '/cuenta' });
+  await simularGoogle(page);
   return page.route('**/api/v1/**', (r) => r.fulfill({ json: RESPUESTAS[destinoDe(r)] ?? [] }));
 }

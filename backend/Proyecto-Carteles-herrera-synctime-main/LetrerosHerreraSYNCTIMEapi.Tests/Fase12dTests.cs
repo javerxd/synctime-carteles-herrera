@@ -99,7 +99,7 @@ public sealed class Fase12dTests(ApiFixture api)
         var producto = await ProductoNuevoAsync(gestion);
         var id = producto.GetProperty("idProducto").GetInt32();
 
-        foreach (var rol in new[] { Roles.Disenador, Roles.Operario })
+        foreach (var rol in new[] { Roles.Operario, Roles.Operario })
             await Editar(api.Cliente(await api.TokenEmpleadoAsync(rol)), id, Version(producto), ConRangos()).EsperarAsync(HttpStatusCode.Forbidden);
         await Editar(api.Cliente(), id, Version(producto), ConRangos()).EsperarAsync(HttpStatusCode.Unauthorized);
         await Editar(api.Cliente(await api.TokenAdminAsync()), id, Version(producto), ConRangos()).EsperarAsync(HttpStatusCode.OK);
@@ -313,7 +313,7 @@ public sealed class Fase12dTests(ApiFixture api)
     {
         await api.Cliente(await api.TokenEmpleadoAsync(Roles.Dueno)).GetAsync("/api/v1/empleados").EsperarAsync(HttpStatusCode.OK);
         await api.Cliente(await api.TokenAdminAsync()).GetAsync("/api/v1/empleados").EsperarAsync(HttpStatusCode.OK);
-        foreach (var rol in new[] { Roles.Disenador, Roles.Operario })
+        foreach (var rol in new[] { Roles.Operario, Roles.Operario })
         {
             var cliente = api.Cliente(await api.TokenEmpleadoAsync(rol));
             await cliente.GetAsync("/api/v1/empleados").EsperarAsync(HttpStatusCode.Forbidden);

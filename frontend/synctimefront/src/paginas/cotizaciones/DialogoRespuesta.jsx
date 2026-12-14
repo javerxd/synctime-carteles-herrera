@@ -68,7 +68,7 @@ export function DialogoRespuesta({ cotizacion, abierto, alCerrar, alResponder })
       ancho="34rem"
       pie={(
         <>
-          <Boton variante="secundario" onClick={alCerrar} disabled={envio.enviando}>Cancelar</Boton>
+          <Boton variante="fantasma" onClick={alCerrar} disabled={envio.enviando}>Cancelar</Boton>
           <Boton type="submit" form="formulario-respuesta" cargando={envio.enviando} textoCargando="Registrando…">Registrar respuesta</Boton>
         </>
       )}

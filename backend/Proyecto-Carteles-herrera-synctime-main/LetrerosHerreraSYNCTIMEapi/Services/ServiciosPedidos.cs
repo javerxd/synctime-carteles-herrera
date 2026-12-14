@@ -80,7 +80,7 @@ public sealed class ServicioPedidos(LetrerosHerreradbContext db, ColaEnTransacci
         // La cotizacion y su solicitud se leen dentro de la transaccion: la solicitud debe seguir «aceptado».
         var cotizacion = await db.Cotizaciones.AsNoTracking()
             .Where(c => c.IdCotizacion == idCotizacion && !c.EliminadoLogico)
-            .Select(c => new { c.IdSolicitud, c.Estado, c.TotalCotizacion, EstadoSolicitud = c.Solicitud!.Estado, SolicitudEliminada = c.Solicitud.EliminadoLogico })
+            .Select(c => new { c.IdSolicitud, c.Estado, c.TotalCotizacion, c.RequiereInstalacion, EstadoSolicitud = c.Solicitud!.Estado, SolicitudEliminada = c.Solicitud.EliminadoLogico })
             .FirstOrDefaultAsync(ct);
         if (cotizacion is null)
             return new ResultadoPedido.NoEncontrado();
@@ -105,6 +105,8 @@ public sealed class ServicioPedidos(LetrerosHerreradbContext db, ColaEnTransacci
         var ahora = reloj.GetUtcNow();
         var pedido = Nuevo(cotizacion.IdSolicitud, OrigenesPedido.Cotizacion, montoBase, datos, ahora);
         pedido.IdCotizacion = idCotizacion;
+        // Fase 20 (Fase 8): «Requiere instalación» se decide en la cotizacion y el pedido lo hereda.
+        pedido.RequiereInstalacion |= cotizacion.RequiereInstalacion;
         Historial(pedido, null, EstadosPedido.Aceptado, $"Creado desde la cotización {ValidacionCotizacion.Numero(idCotizacion)}.", quien, ahora);
         if (abono is not null)
             db.Pagos.Add(NuevoPago(pedido, abono, quien, hoy, ahora));
@@ -298,6 +300,8 @@ public sealed class ServicioPedidos(LetrerosHerreradbContext db, ColaEnTransacci
             var cambianMontos = montoBase != pedido.MontoBaseTrabajo || costo != pedido.CostoInstalacionAdicional;
             if (cambianMontos && !quien.EsGestion)
                 return new ResultadoPedido.SoloGestion(MensajeMontosSoloGestion);
+            if (montoBase != pedido.MontoBaseTrabajo && ReglasPedido.MontoBaseBloqueado(pedido.Origen))
+                return new ResultadoPedido.Conflicto(CodigosConflicto.MontoBloqueado, ReglasPedido.MensajeMontoBloqueado);
             if (montoBase + costo < pedido.MontoAbonado)
                 return new ResultadoPedido.Conflicto(CodigosConflicto.MontoBajoAbonado, MensajeMontoBajoAbonado(pedido.MontoAbonado));
             // Todo cambio de montos queda en el historial (sin cambio de estado), con quien y cuando.
@@ -360,6 +364,8 @@ public sealed class ServicioPedidos(LetrerosHerreradbContext db, ColaEnTransacci
             return new ResultadoPedido.Conflicto(CodigosConflicto.TransicionInvalida, explicacion);
         if (ReglasPedido.FaltaAbonoParaFabricar(desde, estado!, pedido.MontoAbonado))
             return new ResultadoPedido.Conflicto(CodigosConflicto.SinAbono, ReglasPedido.MensajeSinAbono);
+        if (ReglasPedido.FaltaPagoParaEntregar(desde, estado!, pedido.SaldoPendiente))
+            return new ResultadoPedido.Conflicto(CodigosConflicto.SaldoPendiente, ReglasPedido.MensajeSaldoAntesDeEntregar(pedido.SaldoPendiente));
 
         var errores = new Dictionary<string, string[]>();
         var anula = estado == EstadosPedido.Anulado;
@@ -784,7 +790,7 @@ public sealed class ServicioPedidos(LetrerosHerreradbContext db, ColaEnTransacci
     // y borrado de forma logica) se sigue mostrando, marcado, para que el cliente sepa que se anulo.
     public async Task<IReadOnlyList<MiPedido>> DelClienteAsync(int idCliente, CancellationToken ct) =>
         (await db.Pedidos.AsNoTracking()
-            .Where(p => p.Solicitud!.IdCliente == idCliente)
+            .Where(p => p.Solicitud!.IdCliente == idCliente && !p.Solicitud.CorreoDistinto)
             .OrderByDescending(p => p.FechaPedido).ThenByDescending(p => p.IdPedido)
             .Select(p => new { p.IdPedido, p.IdSolicitud, p.EstadoPedido, p.EstadoPago, p.SaldoPendiente, p.FechaEntregaEstimada, p.ModalidadEntrega, p.EliminadoLogico })
             .ToListAsync(ct))

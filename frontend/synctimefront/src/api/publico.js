@@ -19,6 +19,13 @@ export const publico = {
     }
     return [...porId.values()];
   },
+  /**
+   * Fase 20: «Sobre nosotros»: { tarjetas: [{ orden, etiqueta, titulo, texto, encuadre, imagen? }], trayectoria: null |
+   * { formacion, anioInicioOficio, hitos: [{ anio, titulo, frase, imagen? }] } }. La trayectoria llega solo cuando está completa.
+   */
+  nosotros: (senal) => api.get('/portada/nosotros', { senal }),
+  /** Fase 20 (Fase 10): reseñas de Google copiadas en el panel: { notaPromedio?, totalResenas?, resenas: [{ idTestimonio, autor, fecha, texto?, estrellas }] }. */
+  resenas: (senal) => api.get('/portada/resenas', { senal }),
   /** Las categorías activas (la API pagina desde la fase 9: se piden de una vez). */
   categorias: () => api.get('/categorias', { parametros: { activo: true, tamano: 100 } }).then(lista),
   /** Tipos de letrero activos, para la lista del modal de solicitud. */
@@ -27,6 +34,8 @@ export const publico = {
   horarios: () => api.get('/horarios').then((r) => (Array.isArray(r) ? r : r?.dias ?? [])),
   /** { abiertoEnLocal, mensajeEstado, tiempoEstimadoRegreso, fechaUltimaModificacion } */
   cartel: () => api.get('/cartel-digital'),
+  /** Fase 20: ¿sigue vigente el QR escaneado? 200 { vigente } o 404 qr_vencido. */
+  qr: (codigo, { senal } = {}) => api.get(`/portada/qr/${encodeURIComponent(codigo)}`, { senal }),
   /**
    * Estado del local ahora (hora de Chile): { abiertoAhora, motivo, dentroDeHorario, horaChile, hoy,
    * proximaApertura, cartel, semana }. motivo: abierto | ausente | fuera_de_horario | cerrado_hoy.
@@ -36,6 +45,25 @@ export const publico = {
   atencion: () => api.get('/local/atencion').then(lista),
   /** [{ tipo, version }] de privacidad, términos, marketing y cookies. */
   documentosLegales: () => api.get('/documentos-legales'),
+  /**
+   * Fase 20: solicitud de cotización sin cuenta. Responde 202 { recibida, mensaje }, sin el comprobante. 409 contacto_directo si
+   * la regla contra solicitudes falsas la frena; 403 cuenta_deshabilitada si el correo o el teléfono son de una cuenta deshabilitada.
+   */
+  enviarSolicitud: (solicitud) => api.post('/publico/solicitudes', solicitud),
+  /**
+   * Fase 20 (revisión): la misma solicitud con hasta 3 archivos, en un solo envío (multipart: «solicitud» con el JSON y «archivos»).
+   * `alProgreso(0..1)` informa el avance de la subida. Los errores de los archivos llegan en `errores.adjuntos`. Fase 20, fase 7:
+   * `letreros` dice, en el mismo orden, el número del letrero (1, 2…) al que acompaña cada archivo.
+   */
+  enviarSolicitudConAdjuntos: (solicitud, archivos, { letreros = [], ...opciones } = {}) => {
+    const formulario = new FormData();
+    formulario.append('solicitud', JSON.stringify(solicitud));
+    archivos.forEach((archivo, i) => {
+      formulario.append('archivos', archivo, archivo.name);
+      formulario.append('letreros', String(letreros[i] ?? ''));
+    });
+    return api.subir('/publico/solicitudes/con-adjuntos', formulario, opciones);
+  },
   /** Formulario de contacto. Responde 202 { recibida, mensaje }. */
   enviarContacto: (consulta) => api.post('/contacto', consulta),
   /** Registra que el visitante aceptó la analítica (204). */

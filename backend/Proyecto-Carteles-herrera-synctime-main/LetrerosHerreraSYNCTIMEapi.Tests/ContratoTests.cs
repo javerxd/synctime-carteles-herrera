@@ -68,7 +68,6 @@ public class ContratoTests(ApiFixture api)
             ("visitante", null, null),
             ("cliente", Roles.Cliente, (await api.RegistrarClienteAsync()).Token),
             ("operario", Roles.Operario, await api.TokenEmpleadoAsync(Roles.Operario)),
-            ("diseñador", Roles.Disenador, await api.TokenEmpleadoAsync(Roles.Disenador)),
             ("administrador", Roles.Administrador, await api.TokenAdminAsync())
         };
 

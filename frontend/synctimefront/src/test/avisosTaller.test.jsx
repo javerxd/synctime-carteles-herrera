@@ -112,7 +112,7 @@ describe('«Avisos del taller» en Mi perfil', () => {
     expect(await within(seccion).findByText('contacto@gmail.com', { selector: 'span' })).toBeInTheDocument();
   });
 
-  it.each(['diseñador', 'operario'])('para un %s no se dibuja ni se pide a la API', async (rol) => {
+  it.each(['operario'])('para un %s no se dibuja ni se pide a la API', async (rol) => {
     entrarComo(rol);
     render(<ProveedorAvisos><Perfil /></ProveedorAvisos>);
     await screen.findByRole('heading', { name: 'Mi perfil' });

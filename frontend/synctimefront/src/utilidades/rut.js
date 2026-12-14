@@ -33,3 +33,20 @@ export function formatearRut(rut) {
   const cuerpo = limpio.slice(0, -1).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
   return `${cuerpo}-${limpio.slice(-1)}`;
 }
+
+/**
+ * Fase 20 (Personal): el RUN o RUT se formatea mientras se escribe, xx.xxx.xxx-x. Solo quedan dígitos y la K
+ * (hasta 9: 8 del número y el verificador); el último es el verificador.
+ */
+export function formatearRutMientrasEscribe(valor) {
+  const limpio = limpiar(valor).replace(/[^\dK]/g, '').replace(/K(?=.)/g, '').slice(0, 9);
+  if (limpio.length < 2) return limpio;
+  const cuerpo = limpio.slice(0, -1).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  return `${cuerpo}-${limpio.slice(-1)}`;
+}
+
+/** RUN de una persona o RUT de una empresa: las empresas tienen número desde 50.000.000. */
+export function tipoDeRut(rut) {
+  const cuerpo = Number(limpiar(rut).slice(0, -1));
+  return Number.isFinite(cuerpo) && cuerpo >= 50_000_000 ? 'RUT' : 'RUN';
+}

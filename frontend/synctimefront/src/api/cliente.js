@@ -41,6 +41,12 @@ export function leerCookie(nombre) {
 
 // Una subida que no termina en 2 minutos se corta con un error claro.
 const TIEMPO_MAXIMO_SUBIDA_MS = 120_000;
+// Fase 20: un envío grande (hasta 3 archivos de 25 MB) tiene más tiempo: el que tomaría a 256 KB/s, nunca menos de 2 minutos.
+const VELOCIDAD_MINIMA_SUBIDA = 256 * 1024;
+const bytesDe = (archivo) => (archivo instanceof FormData
+  ? [...archivo.values()].reduce((total, valor) => total + (typeof valor === 'string' ? valor.length : valor?.size ?? 0), 0)
+  : archivo?.size ?? 0);
+export const tiempoMaximoSubida = (archivo) => Math.max(TIEMPO_MAXIMO_SUBIDA_MS, Math.ceil(bytesDe(archivo) / VELOCIDAD_MINIMA_SUBIDA) * 1000);
 
 // 503 servicio_ocupado: se reintenta UNA vez tras Retry-After (en segundos), con un tope para no colgar la pantalla.
 const ESPERA_OCUPADO_POR_DEFECTO_MS = 2000;
@@ -243,7 +249,8 @@ function cuerpoXhr(xhr) {
 }
 
 /**
- * Sube un archivo con multipart/form-data (campo `campo`) e informa el avance con `alProgreso(0..1)`.
+ * Sube un archivo con multipart/form-data (campo `campo`) e informa el avance con `alProgreso(0..1)`. Fase 20: `archivo` también
+ * puede ser un FormData ya armado (la solicitud sin cuenta con sus archivos), que se envía tal cual.
  * Usa XMLHttpRequest porque fetch todavía no informa el avance de la subida en todos los navegadores.
  * `senal` (AbortSignal) cancela la subida. Igual que pedir(): errores como ErrorApi y una renovación tras 401.
  */
@@ -265,11 +272,14 @@ function subir(ruta, archivo, { campo = 'archivo', alProgreso, senal, sinRenovar
     xhr.onload = () => resolver(xhr);
     xhr.onerror = () => rechazar(new ErrorApi({ estado: 0, codigo: 'sin_conexion', mensaje: MENSAJES.sin_conexion }));
     xhr.onabort = () => rechazar(new DOMException('Subida cancelada', 'AbortError'));
-    xhr.timeout = TIEMPO_MAXIMO_SUBIDA_MS;
+    xhr.timeout = tiempoMaximoSubida(archivo);
     xhr.ontimeout = () => rechazar(new ErrorApi({ estado: 0, codigo: 'tiempo_agotado', mensaje: MENSAJES.tiempo_agotado }));
     senal?.addEventListener('abort', () => xhr.abort(), { once: true });
-    const formulario = new FormData();
-    formulario.append(campo, archivo, archivo.name);
+    let formulario = archivo;
+    if (!(archivo instanceof FormData)) {
+      formulario = new FormData();
+      formulario.append(campo, archivo, archivo.name);
+    }
     xhr.send(formulario);
   });
 

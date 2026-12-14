@@ -1,6 +1,7 @@
 import estilos from './PieDesarrollo.module.css';
 
-// Fase 19: el logo institucional y el equipo que desarrolló SyncTime, junto a los derechos del pie.
+// Fase 19: el logo institucional y el equipo que desarrolló SyncTime. Fase 20: el logo oficial del IP Virginio Gómez
+// (1613 × 306). Fase 10: va al final de «Contacto directo» del pie, como en Protea: logo, «Desarrollado por:» y los LinkedIn.
 const EQUIPO = [
   { nombre: 'Javier Morales', url: 'https://www.linkedin.com/in/javier-morales-387038254/' },
   { nombre: 'Luis García', url: 'https://www.linkedin.com/in/luis-felipe-garc%C3%ADa-torres-2404a9455/' },
@@ -18,7 +19,7 @@ function IconoLinkedin() {
 export function PieDesarrollo() {
   return (
     <div className={estilos.desarrollo}>
-      <img src="/imagenes/logo-vg.png" width="83" height="48" loading="lazy" decoding="async" className={estilos.logo}
+      <img src="/imagenes/virginio-gomez.webp" width="211" height="40" loading="lazy" decoding="async" className={estilos.logo}
         alt="Instituto Profesional Virginio Gómez, Universidad de Concepción" />
       <span className={`footer-fine ${estilos.fino}`}>Desarrollado por:</span>
       <ul className={estilos.lista} aria-label="Equipo de desarrollo">

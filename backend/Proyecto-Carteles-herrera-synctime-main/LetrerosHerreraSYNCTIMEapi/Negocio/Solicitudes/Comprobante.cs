@@ -21,7 +21,9 @@ public sealed record ClienteComprobante(string Nombre, string Apellido, string T
 public sealed record DetalleComprobante(int IdProducto, string Producto, string? Descripcion, int? AnchoMm, int? AltoMm, int Cantidad, decimal? AreaM2,
     IReadOnlyDictionary<string, string>? Opciones = null);
 
-public sealed record AdjuntoComprobante(int IdAdjunto, string Tipo, string Nombre, int Bytes, int? Ancho, int? Alto, string? UrlMiniatura, string UrlArchivo);
+// Fase 20, fase 7: Letrero es el número del letrero al que acompaña (1 = el primero), o null si es de la solicitud completa.
+public sealed record AdjuntoComprobante(int IdAdjunto, string Tipo, string Nombre, int Bytes, int? Ancho, int? Alto, string? UrlMiniatura, string UrlArchivo,
+    int? Letrero = null);
 
 // La ficha que ve el personal: el comprobante, quien la registro y su historial de estados.
 public sealed record FichaSolicitud(
@@ -40,7 +42,9 @@ public sealed record FichaSolicitud(
     byte[] RowVersion,
     string? RegistradaPor,
     IReadOnlyList<CambioDeEstado> Historial,
-    IReadOnlyList<Cotizaciones.CotizacionDeLaSolicitud> Cotizaciones)
+    IReadOnlyList<Cotizaciones.CotizacionDeLaSolicitud> Cotizaciones,
+    // Fase 20: lo que escribió quien la envió sin cuenta (null en las demás), con el aviso de datos distintos.
+    SolicitanteDeclarado? Solicitante = null)
 {
     // Fase 8: con sus cotizaciones (sin las eliminadas), de la mas nueva a la mas antigua.
     public static FichaSolicitud Desde(ComprobanteSolicitud c, int idCliente, string? registradaPor, IReadOnlyList<CambioDeEstado> historial,

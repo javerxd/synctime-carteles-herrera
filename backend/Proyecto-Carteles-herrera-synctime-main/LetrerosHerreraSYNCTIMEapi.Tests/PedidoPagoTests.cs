@@ -296,21 +296,25 @@ public sealed class PedidoPagoTests(ApiFixture api)
     }
 
     [Fact]
-    public async Task UnPedido_SePuedeEntregarSinEstarPagado()
+    public async Task UnPedido_NoSeEntregaSinEstarPagado()
     {
         var (cliente, url) = await PedidoEnApiAsync();
-        // Fase 18 (H3): la fabricacion empieza con un abono; el resto se puede pagar despues de entregar.
+        // Fase 18 (H3): la fabricacion empieza con un abono. Fase 20: se entrega solo con el total pagado.
         var actual = await cliente.PostAsJsonAsync($"{url}/pagos", new { monto = 10_000, medioPago = "efectivo" }).EsperarAsync(HttpStatusCode.Created);
 
-        // Fase 8: el avance va paso a paso con PATCH /estado y la version vista.
-        foreach (var estado in new[] { "en_proceso", "terminado", "entregado" })
+        foreach (var estado in new[] { "en_proceso", "terminado" })
             actual = await cliente.PatchAsJsonAsync($"{url}/estado", new { estado, rowVersion = actual.GetProperty("rowVersion").GetString() })
                 .EsperarAsync(HttpStatusCode.OK);
+        var rechazo = await cliente.PatchAsJsonAsync($"{url}/estado", new { estado = "entregado", rowVersion = actual.GetProperty("rowVersion").GetString() })
+            .EsperarAsync(HttpStatusCode.Conflict);
+        Assert.Equal("saldo_pendiente", rechazo.GetProperty("codigo").GetString());
 
+        actual = await cliente.PostAsJsonAsync($"{url}/pagos", new { monto = MontoBase - 10_000, medioPago = "efectivo" }).EsperarAsync(HttpStatusCode.Created);
+        actual = await cliente.PatchAsJsonAsync($"{url}/estado", new { estado = "entregado", rowVersion = actual.GetProperty("rowVersion").GetString() })
+            .EsperarAsync(HttpStatusCode.OK);
         Assert.Equal("entregado", actual.GetProperty("estadoPedido").GetString());
-        Assert.Equal("abonado", actual.GetProperty("estadoPago").GetString());
-        Assert.Equal(MontoBase - 10_000, actual.GetProperty("saldoPendiente").GetInt32());
-        Assert.False(actual.GetProperty("cicloCerrado").GetBoolean());
+        Assert.Equal("pagado_total", actual.GetProperty("estadoPago").GetString());
+        Assert.Equal(0, actual.GetProperty("saldoPendiente").GetInt32());
     }
 
     [Fact]
@@ -342,6 +346,8 @@ public sealed class PedidoPagoTests(ApiFixture api)
     private async Task<(HttpClient Cliente, string Url)> PedidoEnApiAsync()
     {
         var id = await CrearPedidoAsync();
+        // Fase 20: el monto de un pedido de cotizacion no se cambia; estas pruebas editan montos en uno directo.
+        await api.ConsultarAsync(db => db.Pedidos.Where(p => p.IdPedido == id).ExecuteUpdateAsync(s => s.SetProperty(p => p.Origen, "directo")));
         return (api.Cliente(await api.TokenAdminAsync()), $"/api/v1/pedidos/{id}");
     }
 

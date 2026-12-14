@@ -5,10 +5,19 @@ export const TALLER = {
   direccion: 'Villagrán 810',
   ciudad: 'Los Ángeles, Región del Biobío',
   codigoPostal: '4440000',
-  // Enlace a Google Maps entregado por el taller: el visitante decide abrirlo; la página no pide nada a
-  // terceros por su cuenta.
-  mapa: 'https://maps.app.goo.gl/HzJtEy3jetsBmztNA',
-  // Punto exacto del taller, entregado el 13-11-2026: el centro del mapa interactivo.
+  // Fase 20 (Fase 10): el perfil del taller en Google Maps («Cómo llegar», «Google Maps» y las reseñas).
+  mapa: 'https://maps.app.goo.gl/qRvKiXbEUMYFhKiy5',
+  resenaGoogle: 'https://maps.app.goo.gl/qRvKiXbEUMYFhKiy5',
+  // La pestaña «Reseñas» del mismo perfil («Ver todas en Google»).
+  resenasGoogle: 'https://www.google.com/maps/place/LETREROS+HERRERA/@-37.4638538,-72.3484597,20z/data=!4m18!1m9!3m8!1s0x966bddf8746eb7a5:0x441bc03c1f1bb99c!2sLETREROS+HERRERA!8m2!3d-37.4638036!4d-72.3483864!9m1!1b1!16s%2Fg%2F11h02k_492!3m7!1s0x966bddf8746eb7a5:0x441bc03c1f1bb99c!8m2!3d-37.4638036!4d-72.3483864!9m1!1b1!16s%2Fg%2F11h02k_492',
+  // Rutas en Waze y Apple Maps, entregadas por el taller.
+  waze: 'https://ul.waze.com/ul?place=ChIJpbdudPjda5YRnLkbHzzAG0Q&ll=-37.46380360%2C-72.34838640&navigate=yes',
+  appleMaps: 'https://maps.apple/p/kJpzAP7z0hXW5N',
+  // Página de Facebook del dueño, «Letreros Herrera».
+  facebook: 'https://www.facebook.com/letreros.herrera.58',
+  // El mapa oficial de Google Maps con la ficha «LETREROS HERRERA», incrustado en la portada (carga diferida).
+  mapaIncrustado: 'https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d279.91457069623885!2d-72.34854819439458!3d-37.46374736146936!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x966bddf8746eb7a5%3A0x441bc03c1f1bb99c!2sLETREROS%20HERRERA!5e0!3m2!1ses!2scl!4v1796580817447!5m2!1ses!2scl',
+  // Punto exacto del taller (13-11-2026), para abrir la ruta en Waze y Apple Maps.
   coordenadas: { latitud: -37.46377531272541, longitud: -72.34832848822964 },
   // Vista de la fachada en Google Street View (inserción entregada por el taller). Se carga solo si el
   // visitante pulsa «Ver la fachada».

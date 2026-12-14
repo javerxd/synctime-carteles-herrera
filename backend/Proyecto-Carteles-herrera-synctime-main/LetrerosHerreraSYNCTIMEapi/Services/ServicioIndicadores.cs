@@ -1,185 +1,116 @@
-using System.Text.Json.Serialization;
-using LetrerosHerreraSYNCTIMEapi.Datos.Indicadores;
+﻿using LetrerosHerreraSYNCTIMEapi.Datos.Indicadores;
 using LetrerosHerreraSYNCTIMEapi.Negocio.Indicadores;
 
 namespace LetrerosHerreraSYNCTIMEapi.Services;
 
-// Fase 12B (RFS09, RFU19, RFU27, S10 a S14, S19, S24): arma las respuestas del dashboard a partir de las consultas
-// agregadas y las formulas de ReglasIndicadores. El contrato esta en docs/plan/fase-12-especificacion.md.
+// Fase 20 (revision de la profesora Morelia, Fase 4): el dashboard con storytelling. Una sola respuesta, de lo general a lo particular,
+// con todos los bloques calculados sobre los MISMOS pedidos: los no anulados con fecha de pedido en el periodo. Asi el desglose por
+// estado suma el total de trabajos, las categorias suman el monto del bloque «Dinero» y la tendencia del mes coincide con las categorias.
+// Reemplaza a las seis rutas del dashboard de la fase 12B (resumen, evolucion, cobranza, embudo, demanda y por cobrar).
 
-public sealed record TarjetaIndicador(string Clave, string Unidad, decimal? Valor, decimal? Anterior, decimal? Variacion, string TipoVariacion,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] object? Detalle = null);
+public sealed record EstadoTrabajos(string Estado, int Cantidad);
 
-public sealed record SaldoPorCobrar(string Alcance, decimal Valor, int Cantidad, decimal? Anterior, decimal? Variacion);
+/// <summary>Bloque 1: los pedidos concretados en el periodo y su desglose por estado (la suma es el total).</summary>
+public sealed record TrabajosTablero(int Total, int? Anterior, decimal? Variacion, IReadOnlyList<EstadoTrabajos> PorEstado);
 
-public sealed record RespuestaResumen(Periodo Periodo, Periodo? Comparacion, IReadOnlyList<TarjetaIndicador> Tarjetas, SaldoPorCobrar Saldo);
+/// <summary>Bloque 2: cuantos trabajos y cuanto vendio cada categoria (los montos suman el monto del periodo).</summary>
+public sealed record CategoriaTablero(int IdCategoria, string Nombre, int Trabajos, decimal Monto);
 
-public sealed record TramoEvolucion(DateOnly Desde, DateOnly Hasta, string Etiqueta, decimal Ingresos, int Pedidos, decimal? IngresosComparacion, int? PedidosComparacion);
+/// <summary>Bloque 3: el monto de los pedidos del periodo, lo pagado (con su porcentaje) y el saldo, con los pedidos que lo forman.</summary>
+public sealed record DineroTablero(decimal Monto, decimal Pagado, decimal? PorcentajePagado, decimal Saldo, int PedidosConSaldo, decimal? MontoAnterior, decimal? VariacionMonto);
 
-public sealed record RespuestaEvolucion(Periodo Periodo, Periodo? Comparacion, string Granularidad, IReadOnlyList<TramoEvolucion> Serie);
+public sealed record CategoriaTendencia(int IdCategoria, string Nombre);
 
-public sealed record RespuestaCobranza(Periodo Periodo, string Alcance, IReadOnlyList<SegmentoCobranza> Segmentos, decimal SaldoTotal, int CantidadPorCobrar);
+/// <summary>Un mes de la tendencia: los montos van en el orden de `Categorias` de la tendencia.</summary>
+public sealed record MesTablero(int Mes, string Etiqueta, decimal Total, IReadOnlyList<decimal> Montos, bool Futuro);
 
-public sealed record PasoDelEmbudo(string Clave, int Cantidad, decimal? Porcentaje, decimal? PorcentajePaso);
+/// <summary>Bloque 4: las ventas de cada mes del año del periodo, por categoria.</summary>
+public sealed record TendenciaTablero(int Anio, IReadOnlyList<CategoriaTendencia> Categorias, IReadOnlyList<MesTablero> Meses);
 
-public sealed record RespuestaEmbudo(Periodo Periodo, IReadOnlyList<PasoDelEmbudo> Pasos);
+public sealed record ConversionOrigen(int Solicitudes, int Concretadas, decimal? Tasa);
 
-public sealed record CategoriaDemanda(
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? IdCategoria,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? IdProducto,
-    string Nombre, decimal Monto, int Cantidad, int Pedidos);
+/// <summary>Bloque 5: solicitudes en linea y presenciales del periodo, cuantas pasaron a pedido y el rechazo de las cotizaciones respondidas.</summary>
+public sealed record OrigenTablero(ConversionOrigen EnLinea, ConversionOrigen Presenciales, ConversionOrigen Total, int Respondidas, int Rechazadas, decimal? PorcentajeRechazo);
 
-public sealed record RespuestaDemanda(Periodo Periodo, string Agrupar, IReadOnlyList<CategoriaDemanda> Categorias);
-
-public sealed record ClientePorCobrar(int IdCliente, string Nombre);
-
-public sealed record PedidoPorCobrar(
-    int IdPedido, ClientePorCobrar Cliente, DateOnly FechaPedido, DateOnly FechaEntregaEstimada, int DiasDesdePedido, string EstadoPedido,
-    string EstadoPago, int MontoTotalFinal, int MontoAbonado, int SaldoPendiente, bool ListoSinPagar);
-
-public sealed record RespuestaPorCobrar(
-    Periodo Periodo, string Alcance, IReadOnlyList<PedidoPorCobrar> Elementos, int Total, int Pagina, int Tamano, int TotalPaginas, decimal TotalSaldo);
+public sealed record RespuestaTablero(
+    Periodo Periodo, Periodo? Comparacion, TrabajosTablero Trabajos, IReadOnlyList<CategoriaTablero> Categorias, DineroTablero Dinero,
+    TendenciaTablero Tendencia, OrigenTablero Origen);
 
 public sealed class ServicioIndicadores(ConsultasIndicadores consultas, TimeProvider reloj)
 {
-    private DateOnly Hoy() => TiempoChile.Hoy(reloj);
+    public Task<RespuestaTablero> TableroAsync(FiltroTablero f, CancellationToken ct) => TableroAsync(f, TiempoChile.Hoy(reloj), ct);
 
-    private (Periodo Periodo, Periodo? Comparacion) Periodos(FiltroIndicadores f)
+    /// <param name="hoy">El dia, en Chile, que define el periodo relativo («este mes»): la exportacion usa el dia en que se pidio.</param>
+    public async Task<RespuestaTablero> TableroAsync(FiltroTablero f, DateOnly hoy, CancellationToken ct)
     {
-        var periodo = ReglasIndicadores.ResolverPeriodo(f, Hoy());
-        return (periodo, ReglasIndicadores.PeriodoComparacion(periodo, f.Comparar));
-    }
+        var periodo = ReglasTablero.Resolver(f, hoy);
+        var comparacion = ReglasTablero.Comparacion(periodo, hoy);
 
-    private static TarjetaIndicador Tarjeta(string clave, string unidad, string tipo, decimal? valor, decimal? anterior, bool hayComparacion, object? detalle = null) =>
-        new(clave, unidad, valor, hayComparacion ? anterior : null,
-            !hayComparacion ? null : tipo == "puntos" ? ReglasIndicadores.VariacionPuntos(valor, anterior) : ReglasIndicadores.VariacionPorcentual(valor, anterior),
-            tipo, detalle);
+        // 1. Trabajos
+        var porEstado = await consultas.TrabajosPorEstadoAsync(periodo, ct);
+        var desglose = ReglasIndicadores.EstadosPedido.Select(e => new EstadoTrabajos(e, porEstado.GetValueOrDefault(e))).ToList();
+        var total = desglose.Sum(e => e.Cantidad);
+        int? totalAnterior = comparacion is null ? null : (await consultas.TrabajosPorEstadoAsync(comparacion, ct)).Values.Sum();
+        var trabajos = new TrabajosTablero(total, totalAnterior, ReglasIndicadores.VariacionPorcentual(total, totalAnterior), desglose);
 
-    // ── Resumen: las ocho tarjetas y el saldo ──
+        // 3. Dinero (antes que las categorias: ellas reparten este monto)
+        var (monto, saldo, conSaldo) = await consultas.DineroAsync(periodo, ct);
+        decimal? montoAnterior = comparacion is null ? null : (await consultas.DineroAsync(comparacion, ct)).Monto;
+        var pagado = monto - saldo;
+        var dinero = new DineroTablero(monto, pagado, monto == 0 ? null : Math.Round(pagado / monto * 100, 1, MidpointRounding.AwayFromZero),
+            saldo, conSaldo, montoAnterior, ReglasIndicadores.VariacionPorcentual(monto, montoAnterior));
 
-    public async Task<RespuestaResumen> ResumenAsync(FiltroIndicadores f, CancellationToken ct)
-    {
-        var (periodo, comparacion) = Periodos(f);
-        var actual = await consultas.MedirAsync(f, periodo, ct);
-        var previo = comparacion is null ? null : await consultas.MedirAsync(f, comparacion, ct);
-        var hay = previo is not null;
-        var rechazoActual = await consultas.RespuestasCotizacionAsync(f, periodo, ct);
-        (int Rechazadas, int Respondidas)? rechazoPrevio = comparacion is null ? null : await consultas.RespuestasCotizacionAsync(f, comparacion, ct);
+        // 2 y 4. Categorias y tendencia: las mismas ventas por mes y categoria, cada mes redondeado al peso conservando su total.
+        var meses = ReglasTablero.MesesDeLaTendencia(periodo, hoy);
+        var anio = new Periodo("anio", meses[0].Desde, meses[^1].Hasta, meses[0].Desde.Year.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        var ventasAnio = Redondeadas(await consultas.VentasPorMesYCategoriaAsync(anio, ct));
+        // Un mes o un año son meses completos de la tendencia: se toman de ella (asi coinciden al peso). Una semana se consulta aparte.
+        // Fase 20 (Fase 11): un rango propio tambien se consulta aparte; varios meses se toman de la tendencia, solo esos meses.
+        var ventasPeriodo = periodo.Tipo is "semana" or "rango"
+            ? Redondeadas(await consultas.VentasPorMesYCategoriaAsync(periodo, ct))
+            : ventasAnio.Where(v => periodo.Meses?.Contains(v.Mes) ?? (v.Mes >= periodo.Desde.Month && v.Mes <= periodo.Hasta.Month)).ToList();
 
-        decimal? Conversion(MedicionPeriodo m) => ReglasIndicadores.Porcentaje(m.Concretadas, m.SolicitudesEnLinea);
-        decimal? Ticket(MedicionPeriodo m) => ReglasIndicadores.TicketPromedio(m.Ingresos, m.Entregados);
-        decimal? ATiempo(MedicionPeriodo m) => ReglasIndicadores.Porcentaje(m.EntregadosATiempo, m.Entregados);
+        var ids = ventasAnio.Select(v => v.IdCategoria).Concat(ventasPeriodo.Select(v => v.IdCategoria)).Distinct().ToList();
+        var nombres = await consultas.NombresDeCategoriasAsync(ids, ct);
+        string Nombre(int id) => nombres.GetValueOrDefault(id, $"Categoría N.º {id}");
+        var cultura = System.Globalization.CultureInfo.GetCultureInfo("es-CL");
 
-        var porEstado = ReglasIndicadores.EstadosPedido.Select(e => new { estado = e, cantidad = actual.PedidosPorEstado.GetValueOrDefault(e) }).ToList();
-        var tarjetas = new List<TarjetaIndicador>
+        // Las ventas por categoria suman el monto del bloque «Dinero» porque todo pedido viene de una solicitud con al menos un letrero
+        // (validado al crearla, tambien el pedido directo) y cada letrero tiene cantidad > 0 (ck_sol_detalles_cantidad). Lo prueba
+        // ReportesFase13aTests.LasVentasYElSaldoPorCobrar_SonLosMismosQueLosDelDashboard.
+        var categorias = ventasPeriodo.GroupBy(v => v.IdCategoria)
+            .Select(g => new CategoriaTablero(g.Key, Nombre(g.Key), g.Sum(v => v.Trabajos), g.Sum(v => v.Monto)))
+            .OrderByDescending(c => c.Monto).ThenBy(c => c.Nombre, StringComparer.Create(cultura, true)).ToList();
+
+        // La tendencia nombra sus categorias por su numero: el color sigue a la categoria, no a su puesto.
+        var categoriasAnio = ventasAnio.Select(v => v.IdCategoria).Distinct().Order().Select(id => new CategoriaTendencia(id, Nombre(id))).ToList();
+        var tendencia = new TendenciaTablero(anio.Desde.Year, categoriasAnio, meses.Select(m =>
         {
-            Tarjeta("ingresos", "pesos", "porcentaje", actual.Ingresos, previo?.Ingresos, hay),
-            Tarjeta("pedidos", "cantidad", "porcentaje", actual.Pedidos, previo?.Pedidos, hay, new { porEstado }),
-            Tarjeta("origen", "cantidad", "porcentaje", actual.SolicitudesEnLinea, previo?.SolicitudesEnLinea, hay, new
-            {
-                presenciales = actual.SolicitudesPresenciales,
-                porcentajeEnLinea = ReglasIndicadores.Porcentaje(actual.SolicitudesEnLinea, actual.SolicitudesEnLinea + actual.SolicitudesPresenciales)
-            }),
-            Tarjeta("concretadas", "cantidad", "porcentaje", actual.Concretadas, previo?.Concretadas, hay, new { solicitudesEnLinea = actual.SolicitudesEnLinea }),
-            Tarjeta("conversion", "porcentaje", "puntos", Conversion(actual), previo is null ? null : Conversion(previo), hay),
-            Tarjeta("ticketPromedio", "pesos", "porcentaje", Ticket(actual), previo is null ? null : Ticket(previo), hay),
-            Tarjeta("entregasATiempo", "porcentaje", "puntos", ATiempo(actual), previo is null ? null : ATiempo(previo), hay),
-            // Fase 18 (H1): el % de rechazo de las cotizaciones respondidas, con el «3 de 8» para que un porcentaje de pocas no engañe.
-            Tarjeta("rechazo", "porcentaje", "puntos", ReglasIndicadores.Porcentaje(rechazoActual.Rechazadas, rechazoActual.Respondidas),
-                rechazoPrevio is { } p ? ReglasIndicadores.Porcentaje(p.Rechazadas, p.Respondidas) : null, hay,
-                new { rechazadas = rechazoActual.Rechazadas, respondidas = rechazoActual.Respondidas })
-        };
+            var delMes = ventasAnio.Where(v => v.Mes == m.Mes).ToList();
+            var montos = categoriasAnio.Select(c => delMes.Where(v => v.IdCategoria == c.IdCategoria).Sum(v => v.Monto)).ToList();
+            return new MesTablero(m.Mes, m.Etiqueta, montos.Sum(), montos, m.Futuro);
+        }).ToList());
 
-        SaldoPorCobrar saldo;
-        if (f.AlcanceSaldo == "vigente")
+        // 5. Origen y conversion
+        var origenes = await consultas.SolicitudesPorOrigenAsync(periodo, ct);
+        ConversionOrigen Conversion(int solicitudes, int concretadas) => new(solicitudes, concretadas, ReglasIndicadores.Porcentaje(concretadas, solicitudes));
+        var enLinea = origenes.FirstOrDefault(o => o.Origen == "online") ?? new SolicitudesDeOrigen("online", 0, 0);
+        var presenciales = origenes.FirstOrDefault(o => o.Origen == "presencial") ?? new SolicitudesDeOrigen("presencial", 0, 0);
+        var (rechazadas, respondidas) = await consultas.RespuestasCotizacionAsync(ConsultasIndicadores.SinFiltros, periodo, ct);
+        var origen = new OrigenTablero(
+            Conversion(enLinea.Solicitudes, enLinea.Concretadas), Conversion(presenciales.Solicitudes, presenciales.Concretadas),
+            Conversion(enLinea.Solicitudes + presenciales.Solicitudes, enLinea.Concretadas + presenciales.Concretadas),
+            respondidas, rechazadas, ReglasIndicadores.Porcentaje(rechazadas, respondidas));
+
+        return new RespuestaTablero(periodo, comparacion, trabajos, categorias, dinero, tendencia, origen);
+    }
+
+    /// <summary>Cada mes, sus categorias redondeadas al peso conservando el total del mes (metodo del mayor resto).</summary>
+    private static List<VentaMesCategoria> Redondeadas(IReadOnlyList<VentaMesCategoria> ventas) =>
+        ventas.GroupBy(v => (v.Anio, v.Mes)).SelectMany(g =>
         {
-            var (suma, cantidad) = await consultas.SaldoVigenteAsync(f, ct);
-            saldo = new SaldoPorCobrar("vigente", suma, cantidad, null, null);
-        }
-        else
-        {
-            saldo = new SaldoPorCobrar("periodo", actual.SaldoPorCobrar, actual.CantidadPorCobrar, previo?.SaldoPorCobrar,
-                hay ? ReglasIndicadores.VariacionPorcentual(actual.SaldoPorCobrar, previo!.SaldoPorCobrar) : null);
-        }
-        return new RespuestaResumen(periodo, comparacion, tarjetas, saldo);
-    }
-
-    // ── Evolucion ──
-
-    public async Task<RespuestaEvolucion> EvolucionAsync(FiltroIndicadores f, CancellationToken ct)
-    {
-        var (periodo, comparacion) = Periodos(f);
-        var granularidad = ReglasIndicadores.Granularidad(periodo);
-
-        // Los dias de cada periodo se reparten en sus tramos; el de comparacion se alinea por posicion.
-        async Task<(IReadOnlyList<Tramo> Tramos, decimal[] Ingresos, int[] Pedidos)> SerieAsync(Periodo p)
-        {
-            var tramos = ReglasIndicadores.Tramos(p, granularidad);
-            var (ingresos, pedidos) = await consultas.PorDiaAsync(f, p, ct);
-            var sumaIngresos = new decimal[tramos.Count];
-            var sumaPedidos = new int[tramos.Count];
-            foreach (var (dia, monto) in ingresos)
-                sumaIngresos[Math.Clamp(ReglasIndicadores.IndiceDeTramo(p, granularidad, dia), 0, tramos.Count - 1)] += monto;
-            foreach (var (dia, cantidad) in pedidos)
-                sumaPedidos[Math.Clamp(ReglasIndicadores.IndiceDeTramo(p, granularidad, dia), 0, tramos.Count - 1)] += cantidad;
-            return (tramos, sumaIngresos, sumaPedidos);
-        }
-
-        var actual = await SerieAsync(periodo);
-        (IReadOnlyList<Tramo> Tramos, decimal[] Ingresos, int[] Pedidos)? previa = comparacion is null ? null : await SerieAsync(comparacion);
-        var serie = actual.Tramos.Select((t, i) => new TramoEvolucion(t.Desde, t.Hasta, t.Etiqueta, actual.Ingresos[i], actual.Pedidos[i],
-            previa is not null && i < previa.Value.Tramos.Count ? previa.Value.Ingresos[i] : null,
-            previa is not null && i < previa.Value.Tramos.Count ? previa.Value.Pedidos[i] : null)).ToList();
-        return new RespuestaEvolucion(periodo, comparacion, granularidad, serie);
-    }
-
-    // ── Cobranza ──
-
-    public async Task<RespuestaCobranza> CobranzaAsync(FiltroIndicadores f, CancellationToken ct)
-    {
-        var (periodo, _) = Periodos(f);
-        var vigente = f.AlcanceSaldo == "vigente";
-        var segmentos = await consultas.CobranzaAsync(f, periodo, vigente, ct);
-        var deuda = segmentos.Where(s => s.EstadoPago != "pagado_total").ToList();
-        return new RespuestaCobranza(periodo, vigente ? "vigente" : "periodo", segmentos, deuda.Sum(s => s.Saldo), deuda.Sum(s => s.Cantidad));
-    }
-
-    // ── Embudo ──
-
-    public async Task<RespuestaEmbudo> EmbudoAsync(FiltroIndicadores f, CancellationToken ct)
-    {
-        var (periodo, _) = Periodos(f);
-        var pasos = await consultas.EmbudoAsync(f, periodo, ct);
-        var baseTotal = pasos[0].Cantidad;
-        return new RespuestaEmbudo(periodo, pasos.Select((p, i) => new PasoDelEmbudo(p.Clave, p.Cantidad,
-            ReglasIndicadores.Porcentaje(p.Cantidad, baseTotal), i == 0 ? null : ReglasIndicadores.Porcentaje(p.Cantidad, pasos[i - 1].Cantidad))).ToList());
-    }
-
-    // ── Demanda ──
-
-    public async Task<RespuestaDemanda> DemandaAsync(FiltroIndicadores f, CancellationToken ct)
-    {
-        var (periodo, _) = Periodos(f);
-        var filas = await consultas.DemandaAsync(f, periodo, ct);
-        var porProducto = f.Agrupar == "producto";
-        return new RespuestaDemanda(periodo, f.Agrupar, filas.Select(x => new CategoriaDemanda(
-            porProducto ? null : x.Id, porProducto ? x.Id : null, x.Nombre, x.Monto, x.Cantidad, x.Pedidos)).ToList());
-    }
-
-    // ── Pedidos por cobrar ──
-
-    public async Task<RespuestaPorCobrar> PorCobrarAsync(FiltroIndicadores f, CancellationToken ct)
-    {
-        var (periodo, _) = Periodos(f);
-        var vigente = f.AlcanceSaldo == "vigente";
-        var pagina = await consultas.PorCobrarAsync(f, periodo, vigente, ct);
-        var hoy = Hoy();
-        var totalPaginas = (int)Math.Ceiling(pagina.Total / (double)f.Tamano);
-        return new RespuestaPorCobrar(periodo, vigente ? "vigente" : "periodo",
-            pagina.Filas.Select(p => new PedidoPorCobrar(p.IdPedido, new ClientePorCobrar(p.IdCliente, p.Cliente), p.FechaPedido, p.FechaEntregaEstimada,
-                hoy.DayNumber - p.FechaPedido.DayNumber, p.EstadoPedido, p.EstadoPago, p.MontoTotalFinal, p.MontoAbonado, p.SaldoPendiente,
-                // Terminado o entregado y sin ningun pago: el trabajo salio del taller y no se ha cobrado.
-                (p.EstadoPedido is "terminado" or "entregado") && p.EstadoPago == "no_pagado")).ToList(),
-            pagina.Total, Math.Min(f.Pagina, Math.Max(totalPaginas, 1)), f.Tamano, totalPaginas, pagina.TotalSaldo);
-    }
+            var filas = g.OrderBy(v => v.IdCategoria).ToList();
+            var montos = ConsultasIndicadores.Repartir(filas.Select(v => v.Monto).ToList());
+            return filas.Select((v, i) => v with { Monto = montos[i] });
+        }).ToList();
 }

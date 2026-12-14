@@ -7,7 +7,9 @@ using LetrerosHerreraSYNCTIMEapi.Infraestructura.Correo;
 using LetrerosHerreraSYNCTIMEapi.Infraestructura.Imagenes;
 using LetrerosHerreraSYNCTIMEapi.Models;
 using LetrerosHerreraSYNCTIMEapi.Negocio;
+using LetrerosHerreraSYNCTIMEapi.Negocio.Consentimientos;
 using LetrerosHerreraSYNCTIMEapi.Negocio.Correo;
+using LetrerosHerreraSYNCTIMEapi.Negocio.Cuentas;
 using LetrerosHerreraSYNCTIMEapi.Negocio.Cotizaciones;
 using LetrerosHerreraSYNCTIMEapi.Negocio.Local;
 using LetrerosHerreraSYNCTIMEapi.Negocio.Pedidos;
@@ -22,14 +24,18 @@ namespace LetrerosHerreraSYNCTIMEapi.Services;
 
 public sealed record EntradaSolicitud(string? DescripcionGeneral, IReadOnlyList<EntradaDetalle>? Detalles, IReadOnlyList<int>? Adjuntos);
 
+// Fase 20: la solicitud sin cuenta, con los datos de contacto y las versiones de los términos y la privacidad que se leyeron.
+public sealed record EntradaSolicitudPublica(ContactoSolicitudPublica Contacto, EntradaSolicitud Solicitud, string? VersionTerminos, string? VersionPrivacidad);
+
 public sealed record FiltroSolicitudes(string? Estado, string? Origen, DateOnly? Desde, DateOnly? Hasta, string? Orden);
 
 public abstract record ResultadoSolicitud
 {
     public sealed record Correcta(ComprobanteSolicitud Comprobante, FichaSolicitud Ficha) : ResultadoSolicitud;
     public sealed record Invalida(IReadOnlyDictionary<string, string[]> Errores) : ResultadoSolicitud;
-    public sealed record CorreoSinConfirmar : ResultadoSolicitud;
+    public sealed record CuentaDeshabilitada : ResultadoSolicitud;
     public sealed record ContactoDirecto : ResultadoSolicitud;
+    public sealed record TopeDiario(int Maximo) : ResultadoSolicitud;
     public sealed record NoEncontrada : ResultadoSolicitud;
     public sealed record Conflicto(string Mensaje) : ResultadoSolicitud;
     public sealed record SinVersion : ResultadoSolicitud;
@@ -42,14 +48,17 @@ public sealed class ServicioSolicitudes(
     ColaEnTransaccion cola,
     IAvisosDelTaller avisos,
     AvisosAlCliente avisosAlCliente,
+    IServicioConsentimientos consentimientos,
     IAuditoria auditoria,
     IOptions<OpcionesCorreo> opcionesCorreo,
     IConfiguration configuracion,
     TimeProvider reloj,
-    ILogger<ServicioSolicitudes> logger)
+    ILogger<ServicioSolicitudes> logger,
+    ServicioAdjuntos servicioAdjuntos)
 {
     public const string MensajeVersionObsoleta = "Otra persona modificó esta solicitud mientras la veías. Vuelve a cargarla para ver los cambios.";
-    public const string MensajeCorreoSinConfirmar = "Confirma tu correo para enviar solicitudes en línea. Te enviamos un enlace; si no lo encuentras, pide uno nuevo.";
+    public const string MensajeVersionVencida =
+        "Los términos y condiciones o la política de privacidad cambiaron. Vuelve a cargar la página, léelos y envía de nuevo.";
     private const string Pendiente = "pendiente";
     private const string Rechazada = "rechazada";
 
@@ -61,12 +70,14 @@ public sealed class ServicioSolicitudes(
     public async Task<ResultadoSolicitud> CrearEnLineaAsync(int idCliente, EntradaSolicitud entrada, string? ip, CancellationToken ct)
     {
         var cliente = await db.Clientes.AsNoTracking().FirstOrDefaultAsync(c => c.IdCliente == idCliente && c.Activo && c.InhabilitadoEn == null, ct);
+        // Fase 20 (revisión de la profesora Morelia): ya no se exige el correo confirmado; la regla contra solicitudes
+        // falsas y los límites por IP siguen igual.
         if (cliente is null)
             return new ResultadoSolicitud.NoEncontrada();
-        if (cliente.FechaVerificacionCorreo is null)
-            return new ResultadoSolicitud.CorreoSinConfirmar();
 
-        var errores = await ValidarAsync(entrada.DescripcionGeneral, entrada.Detalles, entrada.Adjuntos, idCliente, ct);
+        // Fase 20, fase 7: los archivos llegan por letrero (y, de un formulario anterior, de la solicitud completa); el tope es el total.
+        entrada = entrada with { Adjuntos = TodosLosAdjuntos(entrada) };
+        var errores = await ValidarAsync(entrada.DescripcionGeneral, entrada.Detalles, entrada.Adjuntos, idCliente, ct, exigirDiseno: true);
         if (errores.Count > 0)
             return new ResultadoSolicitud.Invalida(errores);
 
@@ -80,7 +91,15 @@ public sealed class ServicioSolicitudes(
         await BloqueoDeAplicacion.TomarAsync(db, "synctime_solicitudes_en_linea", BloqueoDeAplicacion.Espera(configuracion), ct);
 
         var maxPorIp = configuracion.GetValue("Solicitudes:MaxEnLineaPorIp", ReglaContraSolicitudesFalsas.MaxEnLineaPorIpPredeterminado);
-        if (ReglaContraSolicitudesFalsas.Frena(await HechosAsync(cliente, huella, ct), maxPorIp))
+        var maxPorDia = MaxPorDia();
+        var hechos = await HechosAsync(cliente, huella, ct);
+        // Fase 20, fase 7: a la propia cuenta se le dice que llegó al tope del día (no revela nada de otra persona).
+        if (ReglaContraSolicitudesFalsas.LlegoAlTopeDiario(hechos, maxPorDia))
+        {
+            logger.LogInformation("El cliente {IdCliente} llegó al tope diario de solicitudes en línea.", idCliente);
+            return new ResultadoSolicitud.TopeDiario(maxPorDia);
+        }
+        if (ReglaContraSolicitudesFalsas.Frena(hechos, maxPorIp, maxPorDia: maxPorDia))
         {
             // Sin datos personales en el registro: solo el numero de cliente.
             logger.LogInformation("La regla contra solicitudes falsas freno un envio en linea del cliente {IdCliente}.", idCliente);
@@ -88,6 +107,124 @@ public sealed class ServicioSolicitudes(
         }
 
         return await GuardarAsync(cliente, idEmpleado: null, entrada, huella, transaccion, ct);
+    }
+
+    // Fase 20: solicitud de quien no tiene sesión. Se une a un cliente por correo o por teléfono, o se crea un cliente sin cuenta
+    // (decisión A); el correo o el teléfono de una cuenta deshabilitada la rechazan (decisión B). Las mismas reglas contra
+    // solicitudes falsas que con sesión, más un tope por correo escrito. Adjuntos (opcionales, hasta 3): llegan con el envío, en
+    // la misma petición, y se guardan solo si la solicitud se guarda; no hay borradores sin cuenta.
+    public async Task<ResultadoSolicitud> CrearPublicaAsync(EntradaSolicitudPublica entrada, string? ip, CancellationToken ct,
+        IReadOnlyList<ArchivoEntrante>? archivos = null)
+    {
+        var errores = new Dictionary<string, string[]>(ValidacionSolicitudPublica.Validar(entrada.Contacto));
+        foreach (var (campo, mensajes) in await ValidarAsync(entrada.Solicitud.DescripcionGeneral, entrada.Solicitud.Detalles, adjuntos: null, idCliente: null, ct,
+                     exigirDiseno: true))
+            errores[campo] = mensajes;
+        if (errores.Count > 0)
+            return new ResultadoSolicitud.Invalida(errores);
+        if (entrada.VersionTerminos != DocumentosLegales.VersionVigente(DocumentosLegales.Terminos)
+            || entrada.VersionPrivacidad != DocumentosLegales.VersionVigente(DocumentosLegales.Privacidad))
+            return new ResultadoSolicitud.Conflicto(MensajeVersionVencida);
+
+        if (archivos is not { Count: > 0 })
+            return await CrearPublicaValidadaAsync(entrada, ip, [], ct);
+        // Fase 20, fase 7: un número de letrero que no existe deja el archivo como de la solicitud completa.
+        var cuantos = entrada.Solicitud.Detalles!.Count;
+        archivos = archivos.Select(a => a.Letrero is { } n && (n < 1 || n > cuantos) ? a with { Letrero = null } : a).ToList();
+
+        // Los archivos se leen, revisan, procesan y guardan en el almacén antes del bloqueo (solo después de validar los datos):
+        // una foto grande no hace esperar a las demás solicitudes. Si la solicitud no queda guardada, se retiran.
+        var (listos, rechazo) = await servicioAdjuntos.PrepararVariosAsync(archivos, ServicioAdjuntos.MaxPublicos, ct);
+        if (listos is null)
+            return new ResultadoSolicitud.Invalida(new Dictionary<string, string[]> { ["adjuntos"] = [rechazo!] });
+        var guardados = await servicioAdjuntos.GuardarArchivosAsync(listos, ct);
+        try
+        {
+            var resultado = await CrearPublicaValidadaAsync(entrada, ip, guardados, ct);
+            if (resultado is not ResultadoSolicitud.Correcta)
+                await servicioAdjuntos.RetirarSinRegistroAsync(guardados);
+            return resultado;
+        }
+        catch
+        {
+            await servicioAdjuntos.RetirarSinRegistroAsync(guardados);
+            throw;
+        }
+    }
+
+    private async Task<ResultadoSolicitud> CrearPublicaValidadaAsync(EntradaSolicitudPublica entrada, string? ip,
+        IReadOnlyList<AdjuntoGuardado> guardados, CancellationToken ct)
+    {
+        var contacto = entrada.Contacto;
+        var correo = ServicioCodigosCuenta.NormalizarCorreo(contacto.Correo);
+        var telefono = ValidacionCuenta.NormalizarTelefono(contacto.Telefono)!;
+        var nombre = contacto.Nombre!.Trim();
+        var apellido = contacto.Apellido!.Trim();
+
+        if (ip is null)
+            logger.LogWarning("Una solicitud sin cuenta llego sin IP: las reglas por IP de la regla contra solicitudes falsas no se aplican a este envio.");
+        var huella = HuellaIp.Calcular(ip, ClaveHuella());
+        await using var transaccion = await db.Database.BeginTransactionAsync(ct);
+        await BloqueoDeAplicacion.TomarAsync(db, "synctime_solicitudes_en_linea", BloqueoDeAplicacion.Espera(configuracion), ct);
+
+        var candidatos = await db.Clientes.AsNoTracking()
+            .Where(c => c.Email == correo || c.Telefono == telefono)
+            .Select(c => new AsociacionSolicitudPublica.Candidato(c.IdCliente, c.Activo, c.Email, c.Telefono))
+            .ToListAsync(ct);
+        var decision = AsociacionSolicitudPublica.Decidir(
+            candidatos.FirstOrDefault(c => string.Equals(c.Correo, correo, StringComparison.OrdinalIgnoreCase)),
+            candidatos.FirstOrDefault(c => c.Telefono == telefono), correo, telefono);
+
+        Cliente cliente;
+        bool correoDistinto = false, telefonoDistinto = false;
+        switch (decision)
+        {
+            case AsociacionSolicitudPublica.Decision.CuentaDeshabilitada:
+                logger.LogInformation("Una solicitud sin cuenta uso el correo o el telefono de una cuenta deshabilitada: no se guardo.");
+                return new ResultadoSolicitud.CuentaDeshabilitada();
+            case AsociacionSolicitudPublica.Decision.UsarCliente usar:
+                cliente = await db.Clientes.AsNoTracking().SingleAsync(c => c.IdCliente == usar.IdCliente, ct);
+                (correoDistinto, telefonoDistinto) = (usar.CorreoDistinto, usar.TelefonoDistinto);
+                break;
+            default:
+                cliente = new Cliente
+                {
+                    Nombre = nombre,
+                    Apellido = apellido,
+                    Telefono = telefono,
+                    Email = correo,
+                    Registrado = false,
+                    FechaRegistro = FechaChile(reloj.GetUtcNow())
+                };
+                break;
+        }
+
+        var maxPorIp = configuracion.GetValue("Solicitudes:MaxEnLineaPorIp", ReglaContraSolicitudesFalsas.MaxEnLineaPorIpPredeterminado);
+        var maxPorCorreo = configuracion.GetValue("Solicitudes:MaxPublicasPorCorreo", ReglaContraSolicitudesFalsas.MaxPublicasPorCorreoPredeterminado);
+        if (ReglaContraSolicitudesFalsas.Frena(await HechosAsync(cliente, huella, ct, correo), maxPorIp, maxPorCorreo, MaxPorDia()))
+        {
+            logger.LogInformation("La regla contra solicitudes falsas freno un envio sin cuenta (cliente {IdCliente}).", cliente.IdCliente);
+            return new ResultadoSolicitud.ContactoDirecto();
+        }
+
+        if (cliente.IdCliente == 0)
+        {
+            db.Clientes.Add(cliente);
+            try
+            {
+                await db.SaveChangesAsync(ct);
+            }
+            catch (DbUpdateException e) when (ViolacionUnica.Es(e))
+            {
+                // Otra persona se registró con ese correo o teléfono en este mismo instante (fuera del bloqueo de solicitudes).
+                return new ResultadoSolicitud.Conflicto("No pudimos guardar tu solicitud en este momento. Inténtalo de nuevo en unos segundos.");
+            }
+            db.Entry(cliente).State = EntityState.Detached;
+        }
+
+        var solicitante = new SolicitanteDeclarado($"{nombre} {apellido}", correo, telefono, correoDistinto, telefonoDistinto);
+        return await GuardarAsync(cliente, idEmpleado: null, entrada.Solicitud with { Adjuntos = null }, huella, transaccion, ct, solicitante,
+            guardados);
     }
 
     // Registro presencial del personal: sin regla contra falsas y con confirmacion al cliente si tiene correo. Fase 11
@@ -108,17 +245,24 @@ public sealed class ServicioSolicitudes(
     }
 
     private async Task<ResultadoSolicitud> GuardarAsync(Cliente cliente, int? idEmpleado, EntradaSolicitud entrada, string? huella,
-        IDbContextTransaction transaccion, CancellationToken ct)
+        IDbContextTransaction transaccion, CancellationToken ct, SolicitanteDeclarado? solicitante = null,
+        IReadOnlyList<AdjuntoGuardado>? nuevos = null)
     {
         var ahora = reloj.GetUtcNow();
         var solicitud = new Solicitud
         {
             IdCliente = cliente.IdCliente,
             IdEmpleadoRegistra = idEmpleado,
-            DescripcionGeneral = entrada.DescripcionGeneral!.Trim(),
+            DescripcionGeneral = ValidacionSolicitud.Limpiar(entrada.DescripcionGeneral),
             FechaSolicitud = FechaChile(ahora),
             Estado = EstadosSolicitud.Solicitado,
             HuellaIp = huella,
+            SolicitanteNombre = solicitante?.Nombre,
+            SolicitanteCorreo = solicitante?.Correo,
+            SolicitanteCorreoClave = solicitante is null ? null : ReglaContraSolicitudesFalsas.ClaveCorreo(solicitante.Correo),
+            SolicitanteTelefono = solicitante?.Telefono,
+            CorreoDistinto = solicitante?.CorreoDistinto ?? false,
+            TelefonoDistinto = solicitante?.TelefonoDistinto ?? false,
             Detalles = Detalles(entrada.Detalles!)
         };
         solicitud.Historial.Add(new SolicitudHistorial
@@ -142,41 +286,116 @@ public sealed class ServicioSolicitudes(
                     .SetProperty(a => a.FechaVinculo, (DateTimeOffset?)ahora), ct);
             if (vinculados != ids.Count)
                 return new ResultadoSolicitud.Invalida(ErrorAdjuntos());
+            // Fase 20, fase 7: cada archivo queda con el letrero que acompaña (el primero que lo nombre, si se repite).
+            var letreros = (entrada.Detalles ?? []).Select((d, i) => (Numero: i + 1, Ids: d.Adjuntos ?? []))
+                .SelectMany(d => d.Ids.Select(idAdjunto => (idAdjunto, d.Numero)))
+                .GroupBy(x => x.idAdjunto).Select(g => g.First()).ToList();
+            foreach (var grupo in letreros.GroupBy(x => x.Numero))
+            {
+                var deEste = grupo.Select(x => x.idAdjunto).ToList();
+                var numero = (int?)grupo.Key;
+                await db.AdjuntosSolicitud.Where(a => deEste.Contains(a.IdAdjunto) && a.IdSolicitud == solicitud.IdSolicitud)
+                    .ExecuteUpdateAsync(s => s.SetProperty(a => a.NumeroLetrero, numero), ct);
+            }
         }
+        // Fase 20: los adjuntos del formulario sin cuenta (ya en el almacén) quedan a nombre del cliente al que se unió la solicitud,
+        // vinculados. Solo los ve el personal: quien los envió no demostró ser el dueño del correo (ServicioAdjuntos.AbrirAsync).
+        if (nuevos is { Count: > 0 })
+            await servicioAdjuntos.RegistrarEnSolicitudAsync(nuevos, cliente.IdCliente, solicitud.IdSolicitud, ahora, ct);
 
         var leida = (await LeerAsync(solicitud.IdSolicitud, idClienteDueno: null, ct))!;
 
+        if (solicitante is not null)
+        {
+            // Fase 20: quien envía sin cuenta acepta los términos y la privacidad al enviar; quedan registrados con la solicitud.
+            var titular = TitularConsentimiento.Envio($"solicitud:{solicitud.IdSolicitud}");
+            foreach (var tipo in new[] { DocumentosLegales.Terminos, DocumentosLegales.Privacidad })
+                if ((await consentimientos.RegistrarAsync(titular, tipo, DocumentosLegales.VersionVigente(tipo)!, ct)).Error is not null)
+                    throw new InvalidOperationException("No se pudo registrar el consentimiento de la solicitud sin cuenta.");
+        }
+
+        // Fase 20: en una solicitud sin cuenta, el acuse y el aviso al taller muestran lo que escribió quien la envió, no la ficha
+        // del cliente al que se unió (que puede ser otra persona con el mismo teléfono).
+        var paraCorreos = solicitante is null ? leida.Comprobante
+            : leida.Comprobante with { Cliente = new ClienteComprobante(solicitante.Nombre, "", solicitante.Telefono, solicitante.Correo) };
+        // Fase 20, fase 7: el cliente ve su propia numeración («Solicitud 3»), nunca el número interno; el taller sigue con «#id».
+        var numeroPropio = MedidasSolicitud.NumeroPropio(await NumeroPropioAsync(leida.Comprobante.IdSolicitud, ct));
+        var paraElCliente = paraCorreos with { Numero = numeroPropio };
+
         // Outbox: los correos se escriben en la cola con el mismo COMMIT que la solicitud. El aviso al taller es
         // operativo: sale aunque el cliente se haya dado de baja de los correos o de la cuenta.
-        await avisos.SolicitudNuevaAsync(cola, leida.Comprobante, registradaPor: idEmpleado is null ? null : leida.RegistradaPor, ct);
+        await avisos.SolicitudNuevaAsync(cola, paraCorreos, registradaPor: idEmpleado is null ? null : leida.RegistradaPor, ct);
+        if (solicitante is not null)
+        {
+            // Fase 20: el acuse va al correo que se escribió, con los datos que se escribieron (no los de la ficha del cliente).
+            var seguimiento = solicitante.CorreoDistinto ? ConfirmacionSolicitud.Seguimiento.Ninguno
+                : cliente.PasswordHash is not null || await db.IdentidadesExternas.AnyAsync(i => i.IdCliente == cliente.IdCliente, ct)
+                    ? ConfirmacionSolicitud.Seguimiento.MisSolicitudes
+                    : ConfirmacionSolicitud.Seguimiento.CrearAcceso;
+            await cola.EncolarAsync(ConfirmacionSolicitud.Componer(paraElCliente, solicitante.Correo, opcionesCorreo.Value.ContactoTaller,
+                configuracion["Sitio:UrlPublica"], seguimiento), ct);
+        }
         // Solo a un correo confirmado (el personal puede haber escrito mal el de un cliente presencial) y a una
         // cuenta que no se dio de baja.
-        if (Reglas.EsCorreo(cliente.Email) && cliente.FechaVerificacionCorreo is not null && cliente.InhabilitadoEn is null)
-            await cola.EncolarAsync(ConfirmacionSolicitud.Componer(leida.Comprobante, cliente.Email!, opcionesCorreo.Value.ContactoTaller,
+        else if (Reglas.EsCorreo(cliente.Email) && cliente.FechaVerificacionCorreo is not null && cliente.InhabilitadoEn is null)
+            await cola.EncolarAsync(ConfirmacionSolicitud.Componer(leida.Comprobante with { Numero = numeroPropio }, cliente.Email!, opcionesCorreo.Value.ContactoTaller,
                 configuracion["Sitio:UrlPublica"]), ct);
         await db.SaveChangesAsync(ct);
         // Sin el token de la peticion: si ya se llego aqui, la solicitud y sus avisos quedan guardados juntos.
         await transaccion.CommitAsync(CancellationToken.None);
         cola.AvisarAlTrabajador();
 
-        // Ya guardada: aunque quien la envio cierre la pagina, la respuesta se arma igual.
-        return new ResultadoSolicitud.Correcta(leida.Comprobante, await FichaAsync(leida, CancellationToken.None));
+        // Ya guardada: aunque quien la envio cierre la pagina, la respuesta se arma igual. Al cliente, con su numeración.
+        var comprobante = idEmpleado is null ? leida.Comprobante with { Numero = numeroPropio } : leida.Comprobante;
+        return new ResultadoSolicitud.Correcta(comprobante, await FichaAsync(leida, CancellationToken.None));
     }
 
-    private async Task<ReglaContraSolicitudesFalsas.Hechos> HechosAsync(Cliente cliente, string? huella, CancellationToken ct)
+    // Fase 20, fase 7: el lugar de la solicitud entre las del mismo cliente (cuenta las eliminadas, así no cambia). Si llegó
+    // con un correo distinto al de la ficha, se cuenta entre las de ese correo, para no revelar cuántas tiene el dueño.
+    private async Task<int> NumeroPropioAsync(int idSolicitud, CancellationToken ct)
     {
-        var pendientes = db.Solicitudes.AsNoTracking()
-            .Where(s => !s.EliminadoLogico && (s.Estado == EstadosSolicitud.Solicitado || s.Estado == EstadosSolicitud.Cotizado));
+        var esta = await db.Solicitudes.AsNoTracking().Where(s => s.IdSolicitud == idSolicitud)
+            .Select(s => new { s.IdCliente, s.FechaSolicitud, s.CorreoDistinto, s.SolicitanteCorreoClave }).SingleAsync(ct);
+        var mismas = esta.CorreoDistinto
+            ? db.Solicitudes.Where(o => o.SolicitanteCorreoClave == esta.SolicitanteCorreoClave)
+            : db.Solicitudes.Where(o => o.IdCliente == esta.IdCliente && !o.CorreoDistinto);
+        return await mismas.CountAsync(o => o.FechaSolicitud < esta.FechaSolicitud
+            || (o.FechaSolicitud == esta.FechaSolicitud && o.IdSolicitud <= idSolicitud), ct);
+    }
 
-        var cuenta = await pendientes.AnyAsync(s => s.IdCliente == cliente.IdCliente && s.IdEmpleadoRegistra == null, ct);
-        var rut = cliente.Rut is { } r && await pendientes.AnyAsync(s => s.Cliente!.Rut == r, ct);
-        var ip = huella is not null && await pendientes.AnyAsync(s => s.HuellaIp == huella && s.IdEmpleadoRegistra == null, ct);
+    private static IReadOnlyList<int>? TodosLosAdjuntos(EntradaSolicitud entrada)
+    {
+        var porLetrero = (entrada.Detalles ?? []).SelectMany(d => d.Adjuntos ?? []);
+        var todos = (entrada.Adjuntos ?? []).Concat(porLetrero).Distinct().ToList();
+        return todos.Count == 0 ? entrada.Adjuntos : todos;
+    }
+
+    private int MaxPorDia() => configuracion.GetValue("Solicitudes:MaxPorDia", ReglaContraSolicitudesFalsas.MaxPorDiaPredeterminado);
+
+    private async Task<ReglaContraSolicitudesFalsas.Hechos> HechosAsync(Cliente cliente, string? huella, CancellationToken ct, string? correoPublico = null)
+    {
+        // Fase 20: sin cuenta, lo de hoy se cuenta por el correo escrito (su clave, sin alias), no por el cliente al que se
+        // unió por correo o teléfono: así nadie gasta el cupo de otro con sus datos ni averigua qué envió un teléfono.
+        // Fase 7: ya no frena tener otra solicitud en revisión; frena el tope diario.
+        var claveCorreo = correoPublico is null ? null : ReglaContraSolicitudesFalsas.ClaveCorreo(correoPublico);
+        var inicioDelDia = TiempoChile.Hoy(reloj).ToDateTime(TimeOnly.MinValue);
+        var enLinea = db.Solicitudes.AsNoTracking().Where(s => s.IdEmpleadoRegistra == null && s.FechaSolicitud >= inicioDelDia);
+        var enviosHoy = claveCorreo is not null
+            ? await enLinea.CountAsync(s => s.SolicitanteCorreoClave == claveCorreo, ct)
+            : cliente.IdCliente == 0 ? 0 : await enLinea.CountAsync(s => s.IdCliente == cliente.IdCliente && s.SolicitanteCorreoClave == null, ct);
         var ventana = TimeSpan.FromMinutes(Math.Max(1, configuracion.GetValue("Solicitudes:VentanaIpMinutos",
             ReglaContraSolicitudesFalsas.VentanaIpMinutosPredeterminada)));
         var desde = FechaChile(reloj.GetUtcNow() - ventana);
-        var enviosIp = huella is null ? 0 : await db.Solicitudes.AsNoTracking()
-            .CountAsync(s => s.HuellaIp == huella && s.IdEmpleadoRegistra == null && s.FechaSolicitud >= desde, ct);
-        return new ReglaContraSolicitudesFalsas.Hechos(cuenta, rut, ip, enviosIp);
+        // Con cuenta, la ráfaga de la conexión cuenta solo otras cuentas: los envíos propios ya tienen su tope diario.
+        var deLaIp = db.Solicitudes.AsNoTracking().Where(s => s.HuellaIp == huella && s.IdEmpleadoRegistra == null && s.FechaSolicitud >= desde);
+        if (claveCorreo is null && cliente.IdCliente != 0)
+            deLaIp = deLaIp.Where(s => s.IdCliente != cliente.IdCliente);
+        var enviosIp = huella is null ? 0 : await deLaIp.CountAsync(ct);
+        // Fase 20, fase 2: los alias del mismo buzón (+etiqueta, puntos de Gmail) cuentan juntos: se busca por la clave
+        // guardada, con índice (clave, fecha).
+        var enviosCorreo = claveCorreo is null ? 0 : await db.Solicitudes.AsNoTracking()
+            .CountAsync(s => s.SolicitanteCorreoClave == claveCorreo && s.FechaSolicitud >= desde, ct);
+        return new ReglaContraSolicitudesFalsas.Hechos(enviosHoy, enviosIp, enviosCorreo);
     }
 
     // ── Leer ──
@@ -188,12 +407,13 @@ public sealed class ServicioSolicitudes(
     public async Task<FichaSolicitud?> FichaAsync(int id, CancellationToken ct) =>
         await LeerAsync(id, idClienteDueno: null, ct) is { } leida ? await FichaAsync(leida, ct) : null;
 
-    private sealed record Leida(ComprobanteSolicitud Comprobante, int IdCliente, string? RegistradaPor);
+    private sealed record Leida(ComprobanteSolicitud Comprobante, int IdCliente, string? RegistradaPor, SolicitanteDeclarado? Solicitante);
 
     private async Task<Leida?> LeerAsync(int id, int? idClienteDueno, CancellationToken ct)
     {
         var fila = await db.Solicitudes.AsNoTracking()
-            .Where(s => s.IdSolicitud == id && !s.EliminadoLogico && (idClienteDueno == null || s.IdCliente == idClienteDueno))
+            // Fase 20: el cliente no ve las solicitudes que otra persona envió sin cuenta con su teléfono y otro correo.
+            .Where(s => s.IdSolicitud == id && !s.EliminadoLogico && (idClienteDueno == null || (s.IdCliente == idClienteDueno && !s.CorreoDistinto)))
             .Select(s => new
             {
                 s.IdSolicitud,
@@ -204,13 +424,20 @@ public sealed class ServicioSolicitudes(
                 s.IdCliente,
                 s.DescripcionGeneral,
                 s.RowVersion,
+                s.SolicitanteNombre,
+                s.SolicitanteCorreo,
+                s.SolicitanteTelefono,
+                s.CorreoDistinto,
+                s.TelefonoDistinto,
                 Cliente = new ClienteComprobante(s.Cliente!.Nombre, s.Cliente.Apellido, s.Cliente.Telefono, s.Cliente.Email),
                 RegistradaPor = s.EmpleadoRegistra == null ? null : s.EmpleadoRegistra.Nombre + " " + s.EmpleadoRegistra.Apellido,
                 Detalles = s.Detalles.OrderBy(d => d.IdSolicitudDetalle)
                     .Select(d => new { d.IdProducto, Producto = d.Producto!.Nombre, d.Descripcion, d.AnchoMm, d.AltoMm, d.Cantidad, d.Opciones })
                     .ToList(),
-                Adjuntos = s.Adjuntos.OrderBy(a => a.IdAdjunto)
-                    .Select(a => new { a.IdAdjunto, a.Tipo, a.NombreOriginal, a.Bytes, a.Ancho, a.Alto })
+                // Fase 20: al cliente no se le muestran los archivos del formulario sin cuenta (ver ServicioAdjuntos.AbrirAsync).
+                Adjuntos = s.Adjuntos.Where(a => idClienteDueno == null || a.IdEmpleado != null || s.SolicitanteCorreo == null)
+                    .OrderBy(a => a.IdAdjunto)
+                    .Select(a => new { a.IdAdjunto, a.Tipo, a.NombreOriginal, a.Bytes, a.Ancho, a.Alto, a.NumeroLetrero })
                     .ToList()
             })
             .AsSplitQuery()
@@ -221,12 +448,15 @@ public sealed class ServicioSolicitudes(
         var detalles = fila.Detalles.Select(d => new DetalleComprobante(d.IdProducto, d.Producto, string.IsNullOrWhiteSpace(d.Descripcion) ? null : d.Descripcion,
             d.AnchoMm, d.AltoMm, d.Cantidad, MedidasSolicitud.AreaM2(d.AnchoMm, d.AltoMm, d.Cantidad), ReglasCatalogo.Leer(d.Opciones))).ToList();
         var adjuntos = fila.Adjuntos.Select(a => new AdjuntoComprobante(a.IdAdjunto, a.Tipo, a.NombreOriginal, a.Bytes, a.Ancho, a.Alto,
-            a.Tipo == AdjuntoSolicitud.TipoImagen ? Adjuntos.UrlMiniatura(a.IdAdjunto) : null, Adjuntos.UrlArchivo(a.IdAdjunto))).ToList();
+            a.Tipo == AdjuntoSolicitud.TipoImagen ? Adjuntos.UrlMiniatura(a.IdAdjunto) : null, Adjuntos.UrlArchivo(a.IdAdjunto),
+            a.NumeroLetrero is { } n && n <= detalles.Count ? n : null)).ToList();
 
+        var solicitante = fila.SolicitanteCorreo is null ? null
+            : new SolicitanteDeclarado(fila.SolicitanteNombre ?? "", fila.SolicitanteCorreo, fila.SolicitanteTelefono ?? "", fila.CorreoDistinto, fila.TelefonoDistinto);
         var comprobante = new ComprobanteSolicitud(fila.IdSolicitud, MedidasSolicitud.Numero(fila.IdSolicitud), fila.FechaSolicitud, fila.Origen,
             fila.Estado, fila.MotivoRechazo, fila.Cliente, detalles, MedidasSolicitud.AreaTotal(detalles.Select(d => d.AreaM2)),
             fila.DescripcionGeneral, adjuntos, fila.RowVersion);
-        return new Leida(comprobante, fila.IdCliente, fila.RegistradaPor);
+        return new Leida(comprobante, fila.IdCliente, fila.RegistradaPor, solicitante);
     }
 
     private async Task<FichaSolicitud> FichaAsync(Leida leida, CancellationToken ct)
@@ -266,7 +496,7 @@ public sealed class ServicioSolicitudes(
             .Select(c => new CotizacionDeLaSolicitud(c.IdCotizacion, ValidacionCotizacion.Numero(c.IdCotizacion), c.FechaCotizacion, c.TotalCotizacion,
                 c.Estado, c.Pedido?.IdPedido, c.Pedido?.EliminadoLogico == true))
             .ToList();
-        return FichaSolicitud.Desde(leida.Comprobante, leida.IdCliente, leida.RegistradaPor, cambios, cotizaciones);
+        return FichaSolicitud.Desde(leida.Comprobante, leida.IdCliente, leida.RegistradaPor, cambios, cotizaciones) with { Solicitante = leida.Solicitante };
     }
 
     // Bandeja del personal: filtros por estado, origen y fecha (de Chile), busqueda por numero, nombre,
@@ -328,7 +558,7 @@ public sealed class ServicioSolicitudes(
     public async Task<ResultadoPaginado<ResumenSolicitud>> ListarDelClienteAsync(int idCliente, ParametrosListado parametros, CancellationToken ct)
     {
         var pagina = await db.Solicitudes.AsNoTracking()
-            .Where(s => s.IdCliente == idCliente && !s.EliminadoLogico)
+            .Where(s => s.IdCliente == idCliente && !s.EliminadoLogico && !s.CorreoDistinto)
             .OrderByDescending(s => s.FechaSolicitud).ThenByDescending(s => s.IdSolicitud)
             .Select(s => new
             {
@@ -340,6 +570,9 @@ public sealed class ServicioSolicitudes(
                 Resumen = s.DescripcionGeneral == null ? null : s.DescripcionGeneral.Substring(0, 160),
                 Items = s.Detalles.Count(),
                 Adjuntos = s.Adjuntos.Count(),
+                // Fase 20, fase 7: la numeración propia del cliente (1 = su primera solicitud); cuenta también las eliminadas, así no cambia.
+                Propio = db.Solicitudes.Count(o => o.IdCliente == idCliente && !o.CorreoDistinto
+                    && (o.FechaSolicitud < s.FechaSolicitud || (o.FechaSolicitud == s.FechaSolicitud && o.IdSolicitud <= s.IdSolicitud))),
                 Cotizacion = s.Cotizaciones.Where(c => !c.EliminadoLogico).OrderByDescending(c => c.IdCotizacion)
                     .Select(c => new FilaSeguimientoCotizacion(c.IdCotizacion, c.TotalCotizacion, c.Estado)).FirstOrDefault(),
                 Pedido = db.Pedidos.Where(p => p.IdSolicitud == s.IdSolicitud)
@@ -348,7 +581,7 @@ public sealed class ServicioSolicitudes(
             })
             .PaginarAsync(parametros, ct);
 
-        var filas = pagina.Elementos.Select(f => new ResumenSolicitud(f.IdSolicitud, MedidasSolicitud.Numero(f.IdSolicitud), f.FechaSolicitud,
+        var filas = pagina.Elementos.Select(f => new ResumenSolicitud(f.IdSolicitud, MedidasSolicitud.NumeroPropio(f.Propio), f.FechaSolicitud,
             f.Origen, f.Estado, f.MotivoRechazo, f.Resumen, f.Items, f.Adjuntos, f.Cotizacion?.Seguimiento(), f.Pedido?.Seguimiento())).ToList();
         return new ResultadoPaginado<ResumenSolicitud>(filas, pagina.Total, pagina.Pagina, pagina.Tamano);
     }
@@ -366,7 +599,10 @@ public sealed class ServicioSolicitudes(
             .Where(p => p.IdSolicitud == id)
             .Select(p => new FilaSeguimientoPedido(p.IdPedido, p.EstadoPedido, p.EstadoPago, p.SaldoPendiente, p.FechaEntregaEstimada, p.ModalidadEntrega, p.EliminadoLogico))
             .FirstOrDefaultAsync(ct);
-        return MiSolicitud.Desde(leida.Comprobante, cotizacion?.Seguimiento(), pedido?.Seguimiento());
+        var fecha = leida.Comprobante.FechaChile;
+        var propio = await db.Solicitudes.CountAsync(o => o.IdCliente == idCliente && !o.CorreoDistinto
+            && (o.FechaSolicitud < fecha || (o.FechaSolicitud == fecha && o.IdSolicitud <= id)), ct);
+        return MiSolicitud.Desde(leida.Comprobante with { Numero = MedidasSolicitud.NumeroPropio(propio) }, cotizacion?.Seguimiento(), pedido?.Seguimiento());
     }
 
     private sealed record FilaSeguimientoCotizacion(int IdCotizacion, decimal Total, string Estado)
@@ -421,14 +657,21 @@ public sealed class ServicioSolicitudes(
             Registrar(solicitud, EstadosSolicitud.Solicitado, "Se editó la solicitud: la cotización pendiente quedó rechazada.", idEmpleado, ahora);
         }
 
-        solicitud.DescripcionGeneral = descripcion!.Trim();
+        solicitud.DescripcionGeneral = ValidacionSolicitud.Limpiar(descripcion);
         // Toda edicion cambia la version, aunque solo cambien los items.
         db.Entry(solicitud).Property(s => s.DescripcionGeneral).IsModified = true;
         if (detalles is not null)
         {
+            // Fase 20, fase 7: si los letreros cambian de tipo, orden o cantidad, los archivos ya no se pueden atar a uno con
+            // seguridad: pasan a ser de la solicitud completa (antes que quedar en un letrero equivocado).
+            var antes = solicitud.Detalles.OrderBy(d => d.IdSolicitudDetalle).Select(d => d.IdProducto).ToList();
+            var mismosLetreros = antes.SequenceEqual(detalles.Select(d => d.IdProducto));
             db.SolicitudDetalles.RemoveRange(solicitud.Detalles);
             foreach (var detalle in Detalles(detalles))
                 solicitud.Detalles.Add(detalle);
+            if (!mismosLetreros)
+                foreach (var adjunto in await db.AdjuntosSolicitud.Where(a => a.IdSolicitud == id && a.NumeroLetrero != null).ToListAsync(ct))
+                    adjunto.NumeroLetrero = null;
         }
 
         return await GuardarCambiosAsync(solicitud, version, transaccion, ct);
@@ -584,12 +827,14 @@ public sealed class ServicioSolicitudes(
 
     // ── Apoyo ──
 
+    // exigirDiseno: fase 20 (revisión), el formulario del cliente y el público piden el diseño en los productos que lo ofrecen.
+    // El registro presencial, la edición del personal y el pedido directo no: ahí lo define la oficina.
     private async Task<Dictionary<string, string[]>> ValidarAsync(string? descripcion, IReadOnlyList<EntradaDetalle>? detalles,
-        IReadOnlyList<int>? adjuntos, int? idCliente, CancellationToken ct)
+        IReadOnlyList<int>? adjuntos, int? idCliente, CancellationToken ct, bool exigirDiseno = false)
     {
         var errores = ValidacionSolicitud.Validar(descripcion, detalles, adjuntos);
 
-        await ValidadorCatalogo.ValidarAsync(db, detalles, errores, ct);
+        await ValidadorCatalogo.ValidarAsync(db, detalles, errores, ct, exigirDiseno);
 
         if (idCliente is int dueno && adjuntos is { Count: > 0 } && !errores.ContainsKey("adjuntos"))
         {
@@ -648,6 +893,16 @@ public sealed class ServicioSolicitudes(
 
 // ── Adjuntos privados ──
 
+// Fase 20: un archivo recibido en un formulario (nombre declarado); sus bytes se leen solo cuando se van a revisar.
+// Fase 20, fase 7: Letrero es el número del letrero al que acompaña (1 = el primero), o null.
+public sealed record ArchivoEntrante(string? Nombre, Func<CancellationToken, Task<byte[]>> LeerAsync, int? Letrero = null);
+
+// Un archivo revisado y ya guardado en el almacén con su clave, todavía sin registro.
+public sealed record AdjuntoGuardado(string Clave, AdjuntoPreparado Listo);
+
+// Un archivo ya revisado y listo para guardar. Pdf: los bytes tal cual de un PDF o de un original; Tipo: el de adjuntos_solicitud.
+public sealed record AdjuntoPreparado(FormatoAdjunto Formato, string Nombre, int Bytes, ImagenProcesada? Imagen, byte[]? Pdf, string Tipo, int? Letrero = null);
+
 public sealed record AdjuntoSubido(int IdAdjunto, string Tipo, string Nombre, int Bytes, int? Ancho, int? Alto, string? UrlMiniatura);
 
 // El archivo ya abierto para enviarlo (fase 16C-1: en la nube vive en Blob y no hay ruta de disco). Quien lo recibe cierra el flujo.
@@ -661,7 +916,6 @@ public abstract record ResultadoAdjunto
     public sealed record NoEncontrado : ResultadoAdjunto;
     public sealed record Conflicto(string Mensaje) : ResultadoAdjunto;
     public sealed record Borrado : ResultadoAdjunto;
-    public sealed record CorreoSinConfirmar : ResultadoAdjunto;
 }
 
 // Quien pide un adjunto: un cliente (solo ve los suyos) o el personal (ve todos).
@@ -676,15 +930,111 @@ public sealed class ServicioAdjuntos(LetrerosHerreradbContext db, AlmacenAdjunto
     // Procesar una foto grande ocupa memoria y procesador: como mucho dos a la vez.
     private static readonly SemaphoreSlim Procesando = new(2, 2);
 
-    private sealed record Preparado(FormatoAdjunto Formato, string Nombre, int Bytes, ImagenProcesada? Imagen, byte[]? Pdf);
+    // Fase 20: los que se adjuntan al enviar sin cuenta (en la misma petición).
+    public const int MaxPublicos = 3;
+    public const string MensajeTopePublico = "Puedes adjuntar hasta 3 archivos.";
 
-    // Borrador del cliente: queda sin solicitud hasta que la envie (o la purga lo borra a las 24 horas).
-    // Como al enviar la solicitud, exige el correo confirmado: una cuenta recien creada por un robot no
-    // puede usar el disco del taller.
+    // Revisa y procesa varios archivos; al primero que no sirve, el mensaje «nombre: motivo» y ninguno.
+    public async Task<(IReadOnlyList<AdjuntoPreparado>? Listos, string? Rechazo)> PrepararVariosAsync(IReadOnlyList<ArchivoEntrante> archivos,
+        int maximo, CancellationToken ct)
+    {
+        if (archivos.Count > maximo)
+            return (null, MensajeTopePublico);
+        var listos = new List<AdjuntoPreparado>();
+        foreach (var archivo in archivos)
+        {
+            // Los bytes se leen recién aquí: después de validar los datos y el campo trampa.
+            var (listo, rechazo) = await PrepararAsync(await archivo.LeerAsync(ct), archivo.Nombre, ct);
+            if (listo is null)
+            {
+                var mensaje = rechazo is ResultadoAdjunto.Invalido { Mensaje: var m } ? m : ReglasAdjunto.MensajeFormato;
+                return (null, $"«{ReglasAdjunto.SanearNombre(archivo.Nombre, FormatoAdjunto.Desconocido)}»: {mensaje}");
+            }
+            listos.Add(listo with { Letrero = archivo.Letrero });
+        }
+        return (listos, null);
+    }
+
+    // Guarda en el almacén los archivos ya revisados, todavía sin registro. Si uno falla, retira los anteriores.
+    public async Task<IReadOnlyList<AdjuntoGuardado>> GuardarArchivosAsync(IReadOnlyList<AdjuntoPreparado> listos, CancellationToken ct)
+    {
+        var guardados = new List<AdjuntoGuardado>(listos.Count);
+        try
+        {
+            foreach (var listo in listos)
+            {
+                var clave = AlmacenAdjuntos.NuevaClave();
+                guardados.Add(new AdjuntoGuardado(clave, listo));
+                await GuardarArchivosAsync(clave, listo, ct);
+            }
+            return guardados;
+        }
+        catch
+        {
+            foreach (var guardado in guardados)
+                await almacen.BorrarAsync(guardado.Clave);
+            throw;
+        }
+    }
+
+    // Los registros de archivos ya guardados, vinculados a la solicitud, dentro de la transacción de quien llama.
+    public async Task RegistrarEnSolicitudAsync(IReadOnlyList<AdjuntoGuardado> guardados, int idCliente, int idSolicitud, DateTimeOffset ahora,
+        CancellationToken ct)
+    {
+        foreach (var (clave, listo) in guardados)
+            db.AdjuntosSolicitud.Add(Registro(clave, listo, ahora, a =>
+            {
+                a.IdCliente = idCliente;
+                a.IdSolicitud = idSolicitud;
+                a.FechaVinculo = ahora;
+            }));
+        await db.SaveChangesAsync(ct);
+    }
+
+    // Retira del almacén los archivos que no quedaron registrados (la solicitud no se guardó). Los que sí quedaron (la solicitud se
+    // confirmó y algo falló después) se conservan. Nunca lanza: lo que no se pudo borrar lo retira la purga diaria.
+    public async Task RetirarSinRegistroAsync(IReadOnlyList<AdjuntoGuardado> guardados)
+    {
+        if (guardados.Count == 0)
+            return;
+        try
+        {
+            var claves = guardados.Select(g => g.Clave).ToList();
+            db.ChangeTracker.Clear();
+            var registradas = await db.AdjuntosSolicitud.AsNoTracking().Where(a => claves.Contains(a.Clave)).Select(a => a.Clave)
+                .ToListAsync(CancellationToken.None);
+            foreach (var clave in claves.Except(registradas))
+                await almacen.BorrarAsync(clave);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            // La purga diaria retira los archivos sin registro.
+        }
+    }
+
+    private static AdjuntoSolicitud Registro(string clave, AdjuntoPreparado listo, DateTimeOffset ahora, Action<AdjuntoSolicitud> asignar)
+    {
+        var adjunto = new AdjuntoSolicitud
+        {
+            Clave = clave,
+            Tipo = listo.Tipo,
+            NombreOriginal = listo.Nombre,
+            Bytes = listo.Bytes,
+            Ancho = listo.Imagen?.Ancho,
+            Alto = listo.Imagen?.Alto,
+            FechaSubida = ahora,
+            NumeroLetrero = listo.Letrero
+        };
+        asignar(adjunto);
+        return adjunto;
+    }
+
+    // Borrador del cliente: queda sin solicitud hasta que la envie (o la purga lo borra a las 24 horas). Fase 20: ya no exige
+    // el correo confirmado (tampoco enviar la solicitud); el tope por solicitud y el limite por IP del endpoint siguen.
     public async Task<ResultadoAdjunto> SubirBorradorAsync(int idCliente, byte[] datos, string? nombre, CancellationToken ct)
     {
-        if (!await db.Clientes.AnyAsync(c => c.IdCliente == idCliente && c.Activo && c.FechaVerificacionCorreo != null, ct))
-            return new ResultadoAdjunto.CorreoSinConfirmar();
+        if (!await db.Clientes.AnyAsync(c => c.IdCliente == idCliente && c.Activo && c.InhabilitadoEn == null, ct))
+            return new ResultadoAdjunto.NoEncontrado();
         if (await db.AdjuntosSolicitud.CountAsync(a => a.IdCliente == idCliente && a.IdSolicitud == null, ct) >= ReglasAdjunto.MaxPorSolicitud)
             return new ResultadoAdjunto.Tope();
 
@@ -727,23 +1077,10 @@ public sealed class ServicioAdjuntos(LetrerosHerreradbContext db, AlmacenAdjunto
         var clave = AlmacenAdjuntos.NuevaClave();
         try
         {
-            if (listo.Imagen is { } imagen)
-                await almacen.GuardarImagenAsync(clave, imagen, ct);
-            else
-                await almacen.GuardarPdfAsync(clave, listo.Pdf!, ct);
+            await GuardarArchivosAsync(clave, listo, ct);
 
             var ahora = reloj.GetUtcNow();
-            var adjunto = new AdjuntoSolicitud
-            {
-                Clave = clave,
-                Tipo = listo.Formato == FormatoAdjunto.Pdf ? AdjuntoSolicitud.TipoPdf : AdjuntoSolicitud.TipoImagen,
-                NombreOriginal = listo.Nombre,
-                Bytes = listo.Bytes,
-                Ancho = listo.Imagen?.Ancho,
-                Alto = listo.Imagen?.Alto,
-                FechaSubida = ahora
-            };
-            asignar(adjunto, ahora);
+            var adjunto = Registro(clave, listo, ahora, a => asignar(a, ahora));
 
             // El tope se revisa de nuevo dentro de la transaccion, con las subidas del mismo dueño en fila:
             // dos subidas simultaneas no pueden dejar 6 archivos.
@@ -771,27 +1108,44 @@ public sealed class ServicioAdjuntos(LetrerosHerreradbContext db, AlmacenAdjunto
         }
     }
 
-    // El formato se decide por el contenido: imagen (se vuelve a codificar sin metadatos) o PDF (tal cual).
-    private static async Task<(Preparado? Listo, ResultadoAdjunto? Rechazo)> PrepararAsync(byte[] datos, string? nombre, CancellationToken ct)
+    private async Task GuardarArchivosAsync(string clave, AdjuntoPreparado listo, CancellationToken ct)
+    {
+        if (listo.Imagen is { } imagen)
+            await almacen.GuardarImagenAsync(clave, imagen, ct);
+        else if (listo.Formato == FormatoAdjunto.Pdf)
+            await almacen.GuardarPdfAsync(clave, listo.Pdf!, ct);
+        else
+            await almacen.GuardarOriginalAsync(clave, listo.Pdf!, ct);
+    }
+
+    // El formato se decide por el contenido: imagen (se vuelve a codificar sin metadatos), PDF u original (fase 20: TIFF,
+    // SVG, EPS, RAW o AVIF; tal cual y sin decodificarlo). El máximo depende del formato (10 o 25 MB).
+    private static async Task<(AdjuntoPreparado? Listo, ResultadoAdjunto? Rechazo)> PrepararAsync(byte[] datos, string? nombre, CancellationToken ct)
     {
         if (datos.Length == 0)
             return (null, new ResultadoAdjunto.Invalido("sin_archivo", ReglasAdjunto.MensajeSinArchivo));
-        if (datos.LongLength > ReglasAdjunto.MaxBytes)
+        if (datos.LongLength > ReglasAdjunto.MaxBytesOriginal)
             return (null, new ResultadoAdjunto.Invalido("archivo_muy_grande", ReglasAdjunto.MensajeTamano));
 
-        var formato = ReglasAdjunto.Detectar(datos);
+        var deteccion = ReglasAdjunto.Identificar(datos, nombre);
+        var formato = deteccion.Formato;
         if (formato == FormatoAdjunto.Desconocido)
             return (null, new ResultadoAdjunto.Invalido("formato_no_aceptado", ReglasAdjunto.MensajeFormato));
+        if (datos.LongLength > ReglasAdjunto.MaximoPara(formato))
+            return (null, new ResultadoAdjunto.Invalido("archivo_muy_grande", ReglasAdjunto.MensajeTamano));
 
         var limpio = ReglasAdjunto.SanearNombre(nombre, formato);
         if (formato == FormatoAdjunto.Pdf)
-            return (new Preparado(formato, limpio, datos.Length, null, datos), null);
+            return (new AdjuntoPreparado(formato, limpio, datos.Length, null, datos, AdjuntoSolicitud.TipoPdf), null);
+        if (formato == FormatoAdjunto.Original)
+            return (new AdjuntoPreparado(formato, ReglasAdjunto.NombreDescargaOriginal(limpio, deteccion.Original!), datos.Length, null, datos,
+                deteccion.Original!), null);
 
         await Procesando.WaitAsync(ct);
         try
         {
-            var imagen = await Task.Run(() => ProcesadorImagenes.Procesar(datos), ct);
-            return (new Preparado(formato, limpio, datos.Length, imagen, null), null);
+            var imagen = await Task.Run(() => ProcesadorImagenes.Procesar(datos, ampliado: true), ct);
+            return (new AdjuntoPreparado(formato, limpio, datos.Length, imagen, null, AdjuntoSolicitud.TipoImagen), null);
         }
         catch (ImagenInvalidaException e)
         {
@@ -889,23 +1243,33 @@ public sealed class ServicioAdjuntos(LetrerosHerreradbContext db, AlmacenAdjunto
                 a.NombreOriginal,
                 a.IdCliente,
                 DuenoSolicitud = a.Solicitud == null ? (int?)null : a.Solicitud.IdCliente,
-                SolicitudEliminada = a.Solicitud != null && a.Solicitud.EliminadoLogico
+                SolicitudEliminada = a.Solicitud != null && a.Solicitud.EliminadoLogico,
+                SolicitudAjena = a.Solicitud != null && a.Solicitud.CorreoDistinto,
+                // Fase 20: lo subió quien envió sin cuenta (no el personal): no demostró ser el dueño del correo.
+                DelFormularioPublico = a.IdEmpleado == null && a.Solicitud != null && a.Solicitud.SolicitanteCorreo != null
             })
             .FirstOrDefaultAsync(ct);
         if (adjunto is null)
             return null;
-        // El cliente ve lo suyo mientras la solicitud no este eliminada; el personal lo ve siempre.
+        // El cliente ve lo suyo mientras la solicitud no este eliminada; el personal lo ve siempre. Fase 20: lo de una solicitud con
+        // «datos distintos» (la envió otra persona con su teléfono) nunca, y tampoco lo que se adjuntó en el formulario sin cuenta:
+        // cualquiera puede escribir el correo de otro, así que esos archivos (aunque queden a nombre del cliente) solo los ve el personal.
         if (lector.IdCliente is int idCliente
-            && ((adjunto.IdCliente != idCliente && adjunto.DuenoSolicitud != idCliente) || adjunto.SolicitudEliminada))
+            && ((adjunto.IdCliente != idCliente && adjunto.DuenoSolicitud != idCliente) || adjunto.SolicitudAjena || adjunto.SolicitudEliminada
+                || adjunto.DelFormularioPublico))
             return null;
 
-        var esPdf = adjunto.Tipo == AdjuntoSolicitud.TipoPdf;
-        var archivo = await almacen.AbrirAsync(adjunto.Clave, esPdf, version, ct);
+        var archivo = await almacen.AbrirAsync(adjunto.Clave, adjunto.Tipo, version, ct);
         if (archivo is null)
             return null;
-        return esPdf
-            ? new ArchivoAdjunto(archivo, "application/pdf", ReglasAdjunto.NombreDescargaPdf(adjunto.NombreOriginal))
-            : new ArchivoAdjunto(archivo, "image/webp", null);
+        // Fase 20: un original (SVG, EPS, TIFF, RAW, AVIF) sale como binario para descargar, nunca con su tipo: el navegador no
+        // lo interpreta (un SVG con <script> no corre). La ruta agrega nosniff y CSP «sandbox».
+        return adjunto.Tipo switch
+        {
+            AdjuntoSolicitud.TipoPdf => new ArchivoAdjunto(archivo, "application/pdf", ReglasAdjunto.NombreDescargaPdf(adjunto.NombreOriginal)),
+            AdjuntoSolicitud.TipoImagen => new ArchivoAdjunto(archivo, "image/webp", null),
+            _ => new ArchivoAdjunto(archivo, "application/octet-stream", ReglasAdjunto.NombreDescargaOriginal(adjunto.NombreOriginal, adjunto.Tipo))
+        };
     }
 }
 

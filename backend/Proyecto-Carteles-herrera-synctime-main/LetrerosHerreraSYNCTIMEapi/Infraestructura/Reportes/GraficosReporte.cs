@@ -3,7 +3,7 @@ using SkiaSharp;
 
 namespace LetrerosHerreraSYNCTIMEapi.Infraestructura.Reportes;
 
-// Fase 13A (RFS10): los graficos del reporte gerencial como imagen PNG para el PDF, dibujados con SkiaSharp (ya esta en el
+// Fase 13A (RFS10): los graficos del reporte (fase 20: el dashboard) como imagen PNG para el PDF, dibujados con SkiaSharp (ya esta en el
 // proyecto para las fotos). Barras agrupadas por etiqueta, o barras horizontales. Cada grafico va con la tabla de sus datos en el
 // PDF, asi que la imagen es un apoyo visual y nada depende solo de ella.
 public static class GraficosReporte

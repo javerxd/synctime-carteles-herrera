@@ -111,7 +111,8 @@ export default function Ingreso() {
       setElegir(false);
       setRechazos(0);
       setErrores({ formulario: mensajeDeFallo(error) });
-      setFallosContrasena((n) => n + 1);
+      // Fase 20: la cuenta deshabilitada no es un fallo de contraseña (no sugiere el rostro).
+      if (error?.codigo !== 'cuenta_deshabilitada') setFallosContrasena((n) => n + 1);
     }
   }
 
@@ -195,6 +196,13 @@ export default function Ingreso() {
         <img src="/marca/logo-lh-256.webp" alt="" width="56" height="56" className={estilos.logo} />
         <h1 id="titulo-ingreso" className={estilos.titulo}>Iniciar sesión</h1>
         <p className={estilos.bajada}>Inicia sesión con Google o con tu correo y contraseña.</p>
+        {/* Fase 20: «Crear cuenta» arriba, visible sin bajar. */}
+        <div className={estilos.crearCuenta}>
+          <span>¿Aún no tienes cuenta?</span>
+          <Boton como={Link} to="/cuenta/registro" state={estado} variante="crear" tamano="compacto" iconoInicio={UserPlus}>
+            Crear cuenta
+          </Boton>
+        </div>
 
         {estado?.errorSalida && <Aviso tono="peligro" titulo={estado.errorSalida} />}
         {/* `avisoTono` lo usa quien trae a la persona de vuelta (por ejemplo, un registro con Google que venció). */}
@@ -275,13 +283,6 @@ export default function Ingreso() {
             alCancelar={alCancelarFlujo}
           />
         )}
-
-        <div className={estilos.separador}>
-          <p>¿Aún no tienes cuenta?</p>
-          <Boton como={Link} to="/cuenta/registro" state={estado} variante="secundario" anchoCompleto iconoInicio={UserPlus}>
-            Crear cuenta
-          </Boton>
-        </div>
       </Tarjeta>
     </div>
   );

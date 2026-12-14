@@ -2,6 +2,7 @@ using System.Linq.Expressions;
 using LetrerosHerreraSYNCTIMEapi.Datos;
 using LetrerosHerreraSYNCTIMEapi.Datos.Correo;
 using LetrerosHerreraSYNCTIMEapi.Infraestructura.Correo;
+using LetrerosHerreraSYNCTIMEapi.Infraestructura.Imagenes;
 using LetrerosHerreraSYNCTIMEapi.Models;
 using LetrerosHerreraSYNCTIMEapi.Negocio.Correo;
 using Microsoft.Extensions.Options;
@@ -29,6 +30,8 @@ public abstract record ResultadoGestion<T>
     public sealed record NoDisponible(string Mensaje) : ResultadoGestion<T>;
     // La accion delicada pidio la contraseña de quien la hace y no era correcta (o no vino).
     public sealed record ReautenticacionFallida : ResultadoGestion<T>;
+    // Fase 20: quien lo pide no tiene permiso para esa persona o ese rol (403 con codigo).
+    public sealed record Prohibido(string Codigo, string Mensaje) : ResultadoGestion<T>;
 }
 
 // Lo que tiene version: la API la envia como ETag.
@@ -37,7 +40,9 @@ public interface IConVersion
     byte[] RowVersion { get; }
 }
 
-public sealed record FichaCategoria(int IdCategoria, string Nombre, string? Descripcion, bool Activo, byte[] RowVersion) : IConVersion;
+// Fase 20: con la imagen del servicio, que la portada muestra en «Nuestros servicios».
+public sealed record FichaCategoria(int IdCategoria, string Nombre, string? Descripcion, bool Activo, byte[] RowVersion, int? IdImagen = null,
+    ImagenVitrina? Imagen = null) : IConVersion;
 
 public sealed record CategoriaDelProducto(int IdCategoria, string Nombre, bool Activo);
 
@@ -94,7 +99,7 @@ internal static class BorradoMantenedor
 
 // ── Categorias ──
 
-public sealed class ServicioCategorias(LetrerosHerreradbContext db)
+public sealed class ServicioCategorias(LetrerosHerreradbContext db, AlmacenImagenes almacenImagenes, ILogger<ServicioCategorias> logger)
 {
     public const string MensajeVersionObsoleta = "Otra persona modificó esta categoría mientras la veías. Vuelve a cargarla para ver los cambios.";
     private const string IndiceNombre = "uq_categorias_nombre";
@@ -106,7 +111,18 @@ public sealed class ServicioCategorias(LetrerosHerreradbContext db)
     };
 
     private static readonly Expression<Func<Categoria, FichaCategoria>> Ficha = c =>
-        new FichaCategoria(c.IdCategoria, c.Nombre, c.Descripcion, c.Activo, c.RowVersion);
+        new FichaCategoria(c.IdCategoria, c.Nombre, c.Descripcion, c.Activo, c.RowVersion, c.IdImagen,
+            c.Imagen == null
+                ? null
+                : new ImagenVitrina(
+                    ServicioImagenes.RutaBase + "/" + c.Imagen.Clave + "-grande.webp",
+                    ServicioImagenes.RutaBase + "/" + c.Imagen.Clave + "-miniatura.webp",
+                    c.Imagen.Ancho, c.Imagen.Alto, c.Imagen.EsEjemplo));
+
+    private async Task<ResultadoGestion<FichaCategoria>?> RevisarImagenAsync(int? idImagen, CancellationToken ct) =>
+        await UsoImagenes.ErrorImagenAsync(db, idImagen, ct) is { } mensaje
+            ? new ResultadoGestion<FichaCategoria>.Invalido(new Dictionary<string, string[]> { ["idImagen"] = [mensaje] }, mensaje)
+            : null;
 
     public Task<ResultadoPaginado<FichaCategoria>> ListarAsync(ParametrosListado parametros, bool? activo, CancellationToken ct)
     {
@@ -129,8 +145,13 @@ public sealed class ServicioCategorias(LetrerosHerreradbContext db)
         var nombre = entrada.Nombre!.Trim();
         if (await BorradoMantenedor.NombreRepetidoAsync(db.Categorias.Select(c => c.Nombre), nombre, ct))
             return YaExiste();
+        if (await RevisarImagenAsync(entrada.IdImagen, ct) is { } sinImagen)
+            return sinImagen;
 
-        var categoria = new Categoria { Nombre = nombre, Descripcion = ValidacionMantenedores.Limpiar(entrada.Descripcion), Activo = activo };
+        var categoria = new Categoria
+        {
+            Nombre = nombre, Descripcion = ValidacionMantenedores.Limpiar(entrada.Descripcion), Activo = activo, IdImagen = entrada.IdImagen
+        };
         db.Categorias.Add(categoria);
         if (await GuardarAsync(ct) is { } conflicto)
             return conflicto;
@@ -152,12 +173,18 @@ public sealed class ServicioCategorias(LetrerosHerreradbContext db)
         var nombre = entrada.Nombre!.Trim();
         if (await BorradoMantenedor.NombreRepetidoAsync(db.Categorias.Where(c => c.IdCategoria != id).Select(c => c.Nombre), nombre, ct))
             return YaExiste();
+        if (await RevisarImagenAsync(entrada.IdImagen, ct) is { } sinImagen)
+            return sinImagen;
 
+        var imagenAnterior = categoria.IdImagen;
         categoria.Nombre = nombre;
         categoria.Descripcion = ValidacionMantenedores.Limpiar(entrada.Descripcion);
+        categoria.IdImagen = entrada.IdImagen;
         db.Entry(categoria).Property(c => c.RowVersion).OriginalValue = version;
         if (await GuardarAsync(ct) is { } conflicto)
             return conflicto;
+        if (imagenAnterior != categoria.IdImagen)
+            await UsoImagenes.RetirarSiSinUsoAsync(db, almacenImagenes, imagenAnterior, logger);
         return new ResultadoGestion<FichaCategoria>.Correcto((await ObtenerAsync(id, true, CancellationToken.None))!);
     }
 
@@ -195,7 +222,10 @@ public sealed class ServicioCategorias(LetrerosHerreradbContext db)
             return BorradoMantenedor.EnUso(MensajeEnUso);
         db.Entry(categoria).Property(c => c.RowVersion).OriginalValue = version;
         db.Categorias.Remove(categoria);
-        return await BorradoMantenedor.GuardarAsync(db, MensajeEnUso, ct);
+        var resultado = await BorradoMantenedor.GuardarAsync(db, MensajeEnUso, ct);
+        if (resultado is ResultadoGestion<bool>.Correcto)
+            await UsoImagenes.RetirarSiSinUsoAsync(db, almacenImagenes, categoria.IdImagen, logger);
+        return resultado;
     }
 
     private static ResultadoGestion<FichaCategoria> YaExiste(bool desdeLaBase = false) =>
@@ -632,7 +662,7 @@ public sealed class ServicioEmpleados(
             .ToListAsync(ct);
 
     // La contraseña inicial la escribe quien da el alta (no el sistema). Quien da el alta ya confirmo la suya.
-    public async Task<ResultadoGestion<FichaEmpleado>> CrearAsync(EntradaAltaEmpleado entrada, CancellationToken ct)
+    public async Task<ResultadoGestion<FichaEmpleado>> CrearAsync(int idQuienCrea, EntradaAltaEmpleado entrada, CancellationToken ct)
     {
         var errores = ValidacionMantenedores.Empleado(entrada.Datos, RolesValidos);
         if (AuthService.ProblemaPassword(entrada.Password) is { } problema)
@@ -641,6 +671,8 @@ public sealed class ServicioEmpleados(
             return new ResultadoGestion<FichaEmpleado>.Invalido(errores);
 
         var datos = Normalizar(entrada.Datos);
+        if (Permiso(await RolDeAsync(idQuienCrea, ct), null, datos.Rol!) is { } sinPermiso)
+            return sinPermiso;
         if (await DuplicadoAsync(datos, idPropio: null, ct) is { } duplicado)
             return duplicado;
         var empleado = new Empleado
@@ -763,8 +795,23 @@ public sealed class ServicioEmpleados(
 
     private static readonly string[] RolesValidos = Security.Roles.Empleados;
 
+    private async Task<string> RolDeAsync(int idEmpleado, CancellationToken ct) =>
+        await db.Empleados.AsNoTracking().Where(e => e.IdEmpleado == idEmpleado).Select(e => e.Rol).FirstOrDefaultAsync(ct) ?? "";
+
+    private static ResultadoGestion<FichaEmpleado>? Permiso(string rolQuien, string? rolActual, string rolNuevo) =>
+        ReglasPersonal.RevisarPermiso(rolQuien, rolActual, rolNuevo) switch
+        {
+            CodigosMantenedores.UnSoloDueno => new ResultadoGestion<FichaEmpleado>.Conflicto(CodigosMantenedores.UnSoloDueno, ReglasPersonal.MensajeUnSoloDueno),
+            CodigosMantenedores.SoloDueno => new ResultadoGestion<FichaEmpleado>.Prohibido(CodigosMantenedores.SoloDueno, ReglasPersonal.MensajeSoloDueno),
+            _ => null
+        };
+
     private async Task<ResultadoGestion<FichaEmpleado>?> ReglaAsync(int idQuienCambia, Empleado empleado, string rolNuevo, bool activoNuevo, CancellationToken ct)
     {
+        // Fase 20: cada uno edita sus propios datos (sin cambiarse el rol ni desactivarse: eso lo frena RevisarCambio).
+        var propio = idQuienCambia == empleado.IdEmpleado && rolNuevo == empleado.Rol && activoNuevo == empleado.Activo;
+        if (!propio && idQuienCambia != empleado.IdEmpleado && Permiso(await RolDeAsync(idQuienCambia, ct), empleado.Rol, rolNuevo) is { } sinPermiso)
+            return sinPermiso;
         var duenos = await db.Empleados.CountAsync(e => e.Activo && e.Rol == Security.Roles.Dueno, ct);
         return ReglasPersonal.RevisarCambio(idQuienCambia, empleado.IdEmpleado, empleado.Rol, empleado.Activo, rolNuevo, activoNuevo, duenos, Security.Roles.Dueno) switch
         {
@@ -785,6 +832,11 @@ public sealed class ServicioEmpleados(
     {
         if (await db.Empleados.AnyAsync(e => e.Email == datos.Email && e.IdEmpleado != idPropio, ct))
             return new ResultadoGestion<FichaEmpleado>.Conflicto(CodigosMantenedores.YaExiste, "Ya existe una persona del personal con ese correo.");
+        // Fase 20: un trabajador nunca comparte el correo con un cliente (el ingreso y la recuperacion son uno solo). Solo se
+        // revisa si el correo es nuevo o cambia: un dato antiguo ya compartido no bloquea editar el nombre o el telefono.
+        var mismoCorreo = idPropio is not null && await db.Empleados.AnyAsync(e => e.IdEmpleado == idPropio && e.Email == datos.Email, ct);
+        if (!mismoCorreo && await db.Clientes.AnyAsync(c => c.Email == datos.Email, ct))
+            return new ResultadoGestion<FichaEmpleado>.Conflicto(CodigosMantenedores.YaExiste, "Ese correo es de un cliente. El personal usa otro correo.");
         if (await db.Empleados.AnyAsync(e => e.Rut == datos.Rut && e.IdEmpleado != idPropio, ct))
             return new ResultadoGestion<FichaEmpleado>.Conflicto(CodigosMantenedores.YaExiste, "Ya existe una persona del personal con ese RUT.");
         return null;

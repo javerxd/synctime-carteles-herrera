@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using LetrerosHerreraSYNCTIMEapi.Api;
 using LetrerosHerreraSYNCTIMEapi.Negocio.Local;
 using LetrerosHerreraSYNCTIMEapi.Negocio.Mantenedores;
 using LetrerosHerreraSYNCTIMEapi.Security;
@@ -64,6 +65,39 @@ public static class LocalApi
             .RequireAuthorization(Politicas.Empleado)
             .RequireRateLimiting("ApiGeneral");
 
+        // Fase 20: el QR de la puerta. Todo el personal lo ve (para descargarlo o imprimirlo); regenerarlo es de gestion y
+        // deja sin servir al anterior.
+        app.MapGet("/api/v1/cartel-digital/qr", async (ServicioLocal servicio, CancellationToken ct) => Results.Ok(await servicio.QrAsync(ct)))
+            .WithTags("CartelDigital")
+            .RequireAuthorization(Politicas.Empleado)
+            .RequireRateLimiting("ApiGeneral");
+
+        // { codigoActual? }: el codigo que la persona tiene a la vista. Si otra lo regenero entretanto, 409 qr_cambiado.
+        app.MapPost("/api/v1/cartel-digital/qr", async (HttpRequest peticion, ClaimsPrincipal user, ServicioLocal servicio, CancellationToken ct) =>
+            {
+                // Pendiente de la Fase 10: un JSON mal formado es un error de quien llama (400), no del servidor (500).
+                RegenerarQrRequest? cuerpo = null;
+                if (peticion.HasJsonContentType())
+                {
+                    try
+                    {
+                        cuerpo = await peticion.ReadFromJsonAsync<RegenerarQrRequest>(ct);
+                    }
+                    catch (System.Text.Json.JsonException)
+                    {
+                        return ErrorApi.Invalido("No se pudo leer la solicitud.");
+                    }
+                }
+                var nuevo = await servicio.RegenerarQrAsync(user.IdUsuario(), cuerpo?.CodigoActual, ct);
+                return nuevo is null
+                    ? ErrorApi.Crear(StatusCodes.Status409Conflict, "qr_cambiado",
+                        "Otra persona acaba de regenerar el código QR. Revisa el nuevo antes de imprimirlo.")
+                    : Results.Ok(nuevo);
+            })
+            .WithTags("CartelDigital")
+            .RequireAuthorization(Politicas.Gestion)
+            .RequireRateLimiting("ApiGeneral");
+
         app.MapGet("/api/v1/mi-disponibilidad", async (ClaimsPrincipal user, ServicioLocal servicio, CancellationToken ct) =>
             Results.Ok(await servicio.MiDisponibilidadAsync(user.IdUsuario(), ct)))
             .WithTags("Disponibilidad")
@@ -107,3 +141,6 @@ public record FranjaRequest(int DiaSemana, string? HoraInicio, string? HoraFin)
 }
 
 public record DisponibilidadRequest(List<FranjaRequest?>? Franjas);
+
+// Fase 20: el codigo del QR que la persona tiene a la vista al pedir uno nuevo.
+public sealed record RegenerarQrRequest(string? CodigoActual);

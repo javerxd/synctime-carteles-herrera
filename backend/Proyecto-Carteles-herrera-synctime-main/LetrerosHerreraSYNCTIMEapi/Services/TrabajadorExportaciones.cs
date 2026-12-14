@@ -2,6 +2,7 @@ using System.Text.Json;
 using LetrerosHerreraSYNCTIMEapi.Datos.Auditoria;
 using LetrerosHerreraSYNCTIMEapi.Infraestructura.Reportes;
 using LetrerosHerreraSYNCTIMEapi.Models;
+using LetrerosHerreraSYNCTIMEapi.Negocio.Indicadores;
 using LetrerosHerreraSYNCTIMEapi.Negocio.Reportes;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -164,20 +165,17 @@ public sealed class TrabajadorExportaciones(
             var servicio = ambito.ServiceProvider.GetRequiredService<ServicioReportes>();
             var documento = await servicio.ConstruirAsync(filtro, hoy, reloj.GetUtcNow(), limite.Token);
 
-            if (trabajo.Formato == FormatosReporte.Pdf && ReglasReportes.ExcedeElTope(documento.TotalDeFilas, O.MaximoDeFilasPdf))
-                throw new ReporteDemasiadoGrandeException(ReglasReportes.MensajeDelTopePdf(O.MaximoDeFilasPdf));
-
             // Generar es CPU y no admite cancelacion: se espera con el limite de tiempo y, si vence, se descarta lo que salga.
             var archivo = await Task.Run(() => trabajo.Formato switch
             {
                 FormatosReporte.Xlsx => GeneradorExcel.Generar(documento, limite.Token),
-                FormatosReporte.Csv => GeneradorCsv.Generar(documento, limite.Token),
                 _ => GeneradorPdf.Generar(documento, limite.Token)
             }, limite.Token).WaitAsync(limite.Token);
 
             await almacen.GuardarAsync(trabajo.IdTrabajo, trabajo.Formato, archivo, limite.Token);
             var termino = ServicioExportaciones.EnSegundos(reloj.GetUtcNow());
-            var nombre = ReglasReportes.NombreArchivo(trabajo.Reporte, trabajo.Formato, TiempoChile.Hoy(reloj));
+            var nombre = ReglasReportes.NombreArchivo(trabajo.Reporte, trabajo.Formato, TiempoChile.Hoy(reloj),
+                ReglasTablero.Resolver(filtro.Tablero, hoy));
             var cerrado = await db.TrabajosExportacion
                 .Where(t => t.IdTrabajo == trabajo.IdTrabajo && t.Estado == EstadosExportacion.Procesando && t.Intentos == trabajo.Intentos)
                 .ExecuteUpdateAsync(s => s
@@ -208,10 +206,6 @@ public sealed class TrabajadorExportaciones(
         catch (Exception error) when (error is OperationCanceledException or TimeoutException)
         {
             await FallarAsync(db, auditoria, trabajo, MensajeLento);
-        }
-        catch (ReporteDemasiadoGrandeException error)
-        {
-            await FallarAsync(db, auditoria, trabajo, error.Message);
         }
         catch (Exception error)
         {

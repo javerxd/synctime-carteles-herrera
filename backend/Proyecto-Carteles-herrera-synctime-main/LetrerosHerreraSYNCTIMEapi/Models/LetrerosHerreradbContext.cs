@@ -1,3 +1,4 @@
+using LetrerosHerreraSYNCTIMEapi.Negocio.Portada;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata;
 
@@ -23,6 +24,7 @@ public class LetrerosHerreradbContext : DbContext
     public DbSet<Pago> Pagos { get; set; } = null!;
     public DbSet<HorarioAtencion> HorariosAtencion { get; set; } = null!;
     public DbSet<CartelDigital> CartelDigital { get; set; } = null!;
+    public DbSet<CodigoQrLocal> CodigosQrLocal { get; set; } = null!;
     public DbSet<MetricaConversionOnline> MetricasConversionOnline { get; set; } = null!;
     public DbSet<VistaIndicadorPedido> IndicadoresPedidos { get; set; } = null!;
     public DbSet<VistaIndicadorSolicitud> IndicadoresSolicitudes { get; set; } = null!;
@@ -46,6 +48,11 @@ public class LetrerosHerreradbContext : DbContext
     public DbSet<RegistroAuditoria> Auditoria { get; set; } = null!;
     public DbSet<ClaveIdempotencia> ClavesIdempotencia { get; set; } = null!;
     public DbSet<TrabajoExportacion> TrabajosExportacion { get; set; } = null!;
+    public DbSet<TarjetaNosotros> TarjetasNosotros { get; set; } = null!;
+    public DbSet<TrayectoriaTaller> Trayectoria { get; set; } = null!;
+    public DbSet<HitoTrayectoria> HitosTrayectoria { get; set; } = null!;
+    public DbSet<Testimonio> Testimonios { get; set; } = null!;
+    public DbSet<ResumenResenasGoogle> ResumenResenasGoogle { get; set; } = null!;
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -94,7 +101,7 @@ public class LetrerosHerreradbContext : DbContext
         {
             entity.ToTable("empleados", t =>
             {
-                t.HasCheckConstraint("ck_empleados_rol", "rol IN (N'administrador', N'dueño', N'diseñador', N'operario')");
+                t.HasCheckConstraint("ck_empleados_rol", "rol IN (N'administrador', N'dueño', N'operario')");
                 t.HasCheckConstraint("ck_empleados_email", "email LIKE N'%_@_%._%' AND email NOT LIKE N'% %'");
             });
             entity.HasKey(e => e.IdEmpleado).HasName("pk_empleados");
@@ -112,6 +119,8 @@ public class LetrerosHerreradbContext : DbContext
 
             entity.HasIndex(e => e.Rut).IsUnique().HasDatabaseName("uq_empleados_rut");
             entity.HasIndex(e => e.Email).IsUnique().HasDatabaseName("uq_empleados_email");
+            // Fase 20: un solo dueño en el taller, tambien en la base.
+            entity.HasIndex(e => e.Rol).IsUnique().HasFilter("[rol] = N'dueño'").HasDatabaseName("ux_empleados_un_dueno");
         });
 
         // ── categorias ──
@@ -128,6 +137,14 @@ public class LetrerosHerreradbContext : DbContext
             entity.Property(e => e.RowVersion).HasColumnName("row_version").IsRowVersion();
 
             entity.HasIndex(e => e.Nombre).IsUnique().HasDatabaseName("uq_categorias_nombre");
+
+            // Fase 20: la imagen del servicio en la portada. Opcional; la imagen no se borra con la categoría por la base.
+            entity.Property(e => e.IdImagen).HasColumnName("id_imagen");
+            entity.HasIndex(e => e.IdImagen).HasDatabaseName("ix_categorias_imagen");
+            entity.HasOne(e => e.Imagen).WithMany()
+                .HasForeignKey(e => e.IdImagen)
+                .OnDelete(DeleteBehavior.NoAction)
+                .HasConstraintName("fk_categorias_imagen");
 
             // Fase 12B: el catalogo real del taller (CatalogoDelTaller); la migracion borra el de prueba.
             entity.HasData(CatalogoDelTaller.Categorias.Select(c => new Categoria { IdCategoria = c.Id, Nombre = c.Nombre, Descripcion = c.Descripcion }));
@@ -286,7 +303,18 @@ public class LetrerosHerreradbContext : DbContext
             entity.Property(e => e.FechaEliminacionLogica).HasColumnName("fecha_eliminacion_logica").HasColumnType("datetime2(0)");
             entity.Property(e => e.RowVersion).HasColumnName("row_version").IsRowVersion();
             entity.Property(e => e.HuellaIp).HasColumnName("huella_ip").HasMaxLength(64).IsUnicode(false).IsFixedLength();
+            // Fase 20: los datos que escribió quien solicitó sin cuenta (mismos largos que clientes).
+            entity.Property(e => e.SolicitanteNombre).HasColumnName("solicitante_nombre").HasMaxLength(201);
+            entity.Property(e => e.SolicitanteCorreo).HasColumnName("solicitante_correo").HasMaxLength(100);
+            entity.Property(e => e.SolicitanteCorreoClave).HasColumnName("solicitante_correo_clave").HasMaxLength(100);
+            entity.Property(e => e.SolicitanteTelefono).HasColumnName("solicitante_telefono").HasMaxLength(20).IsUnicode(false);
+            entity.Property(e => e.CorreoDistinto).HasColumnName("correo_distinto").HasDefaultValue(false);
+            entity.Property(e => e.TelefonoDistinto).HasColumnName("telefono_distinto").HasDefaultValue(false);
 
+            // Fase 20: el tope por correo de las solicitudes sin cuenta y su regla de pendientes buscan por la clave del correo
+            // (sin alias) y la fecha.
+            entity.HasIndex(e => new { e.SolicitanteCorreoClave, e.FechaSolicitud }).HasFilter("[solicitante_correo_clave] IS NOT NULL")
+                .HasDatabaseName("ix_solicitudes_solicitante_correo_clave");
             // La regla contra solicitudes falsas busca por huella las de la ultima hora (configurable).
             entity.HasIndex(e => new { e.HuellaIp, e.FechaSolicitud }).HasFilter("[huella_ip] IS NOT NULL")
                 .HasDatabaseName("ix_solicitudes_huella_ip");
@@ -351,7 +379,14 @@ public class LetrerosHerreradbContext : DbContext
         modelBuilder.Entity<Material>(entity =>
         {
             entity.ToTable("materiales", t =>
-                t.HasCheckConstraint("ck_materiales_costo", "costo_unitario_aprox >= 0"));
+            {
+                t.HasCheckConstraint("ck_materiales_costo", "costo_unitario_aprox >= 0");
+                // Fase 20 (Fase 5): el costo de referencia va en pesos enteros y la unidad es una de la lista cerrada
+                // (UnidadesMaterial), comparada en binario para que «l» o «M²» no pasen por la intercalacion.
+                t.HasCheckConstraint("ck_materiales_costo_entero", "costo_unitario_aprox = FLOOR(costo_unitario_aprox)");
+                t.HasCheckConstraint("ck_materiales_unidad",
+                    "unidad_medida COLLATE Latin1_General_BIN2 IN (N'm', N'm²', N'L', N'g', N'unidad') AND DATALENGTH(unidad_medida) = DATALENGTH(LTRIM(RTRIM(unidad_medida)))");
+            });
             entity.HasKey(e => e.IdMaterial).HasName("pk_materiales");
             entity.Property(e => e.IdMaterial).HasColumnName("id_material");
             entity.Property(e => e.Nombre).HasColumnName("nombre").HasMaxLength(100);
@@ -364,11 +399,11 @@ public class LetrerosHerreradbContext : DbContext
             entity.HasIndex(e => e.Nombre).IsUnique().HasDatabaseName("uq_materiales_nombre");
 
             entity.HasData(
-                new Material { IdMaterial = 1, Nombre = "Madera", UnidadMedida = "m2", CostoUnitarioAprox = 12500m },
-                new Material { IdMaterial = 2, Nombre = "Pintura", UnidadMedida = "litro", CostoUnitarioAprox = 8900m },
-                new Material { IdMaterial = 3, Nombre = "Lienzo PVC", UnidadMedida = "m2", CostoUnitarioAprox = 6500m },
-                new Material { IdMaterial = 4, Nombre = "Vinilo Adhesivo", UnidadMedida = "m2", CostoUnitarioAprox = 7200m },
-                new Material { IdMaterial = 5, Nombre = "Plancha Metálica", UnidadMedida = "m2", CostoUnitarioAprox = 18000m });
+                new Material { IdMaterial = 1, Nombre = "Madera", UnidadMedida = "m²", CostoUnitarioAprox = 12500m },
+                new Material { IdMaterial = 2, Nombre = "Pintura", UnidadMedida = "L", CostoUnitarioAprox = 8900m },
+                new Material { IdMaterial = 3, Nombre = "Lienzo PVC", UnidadMedida = "m²", CostoUnitarioAprox = 6500m },
+                new Material { IdMaterial = 4, Nombre = "Vinilo Adhesivo", UnidadMedida = "m²", CostoUnitarioAprox = 7200m },
+                new Material { IdMaterial = 5, Nombre = "Plancha Metálica", UnidadMedida = "m²", CostoUnitarioAprox = 18000m });
         });
 
         // ── cotizaciones ──
@@ -383,6 +418,11 @@ public class LetrerosHerreradbContext : DbContext
                 t.HasCheckConstraint("ck_cotizaciones_montos_enteros",
                     "costo_mano_obra = FLOOR(costo_mano_obra) AND otros_costos = FLOOR(otros_costos) " +
                     "AND costo_instalacion = FLOOR(costo_instalacion) AND costo_traslado = FLOOR(costo_traslado) AND descuento = FLOOR(descuento)");
+                // Fase 20 (Fase 5): cada linea vale pesos enteros, asi que su suma tambien.
+                t.HasCheckConstraint("ck_cotizaciones_materiales_entero", "costo_materiales_total = FLOOR(costo_materiales_total)");
+                // Fase 20 (Fase 8): el porcentaje del descuento, mayor que 0 y menor que 100; sin instalacion, su costo es 0.
+                t.HasCheckConstraint("ck_cotizaciones_descuento_porcentaje", "descuento_porcentaje IS NULL OR (descuento_porcentaje > 0 AND descuento_porcentaje < 100)");
+                t.HasCheckConstraint("ck_cotizaciones_instalacion", "requiere_instalacion = 1 OR costo_instalacion = 0");
                 // Solo una «pendiente» no tiene respuesta, y toda respuesta dice por que via llego.
                 t.HasCheckConstraint("ck_cotizaciones_respuesta",
                     "(CASE WHEN estado = N'pendiente' THEN 1 ELSE 0 END) = (CASE WHEN fecha_respuesta IS NULL THEN 1 ELSE 0 END) " +
@@ -412,6 +452,9 @@ public class LetrerosHerreradbContext : DbContext
             // Fase 19 (E): descuento en pesos enteros; las cotizaciones antiguas quedan en 0 y no cambian de total.
             entity.Property(e => e.Descuento).HasColumnName("descuento").HasColumnType("decimal(12,2)")
                 .HasDefaultValue(0m);
+            // Fase 20 (Fase 8): el porcentaje del descuento (null si fue en pesos) y si requiere instalacion.
+            entity.Property(e => e.DescuentoPorcentaje).HasColumnName("descuento_porcentaje").HasColumnType("decimal(5,2)");
+            entity.Property(e => e.RequiereInstalacion).HasColumnName("requiere_instalacion").HasDefaultValue(false);
             entity.Property(e => e.TotalCotizacion).HasColumnName("total_cotizacion").HasColumnType("decimal(14,2)")
                 .HasComputedColumnSql("CONVERT(DECIMAL(14,2), costo_materiales_total + costo_mano_obra + otros_costos + costo_instalacion + costo_traslado - descuento)", stored: true);
             entity.Property(e => e.Estado).HasColumnName("estado").HasMaxLength(15).HasDefaultValue("pendiente");
@@ -459,7 +502,7 @@ public class LetrerosHerreradbContext : DbContext
                 t.HasTrigger("trg_cotizacion_materiales_recalcular_total");
                 t.HasCheckConstraint("ck_cot_mat_cantidad", "cantidad > 0");
                 t.HasCheckConstraint("ck_cot_mat_costo", "costo_unitario >= 0");
-                // Fase 8: el costo unitario va en pesos enteros; la cantidad admite 2 decimales.
+                // Fase 8: el costo unitario va en pesos enteros. Fase 20 (Fase 5): la cantidad admite hasta 4 decimales.
                 t.HasCheckConstraint("ck_cot_mat_costo_entero", "costo_unitario = FLOOR(costo_unitario)");
                 // Fase 19 (E): las medidas, si vienen, son positivas y en cm o m.
                 t.HasCheckConstraint("ck_cot_mat_medidas",
@@ -472,14 +515,15 @@ public class LetrerosHerreradbContext : DbContext
             entity.Property(e => e.IdMaterial).HasColumnName("id_material");
             // Fase 8: hasta 100 caracteres (antes 80).
             entity.Property(e => e.MedidaAplicada).HasColumnName("medida_aplicada").HasMaxLength(100);
-            entity.Property(e => e.Cantidad).HasColumnName("cantidad").HasColumnType("decimal(10,2)");
+            entity.Property(e => e.Cantidad).HasColumnName("cantidad").HasColumnType("decimal(12,4)");
             entity.Property(e => e.CostoUnitario).HasColumnName("costo_unitario").HasColumnType("decimal(12,2)");
             entity.Property(e => e.Ancho).HasColumnName("ancho").HasColumnType("decimal(10,2)");
             entity.Property(e => e.Alto).HasColumnName("alto").HasColumnType("decimal(10,2)");
             entity.Property(e => e.UnidadMedidas).HasColumnName("unidad_medidas").HasMaxLength(2);
             entity.Property(e => e.Piezas).HasColumnName("piezas").HasColumnType("decimal(10,2)");
             entity.Property(e => e.Subtotal).HasColumnName("subtotal").HasColumnType("decimal(14,2)")
-                .HasComputedColumnSql("CONVERT(DECIMAL(14,2), cantidad * costo_unitario)", stored: true);
+                // Fase 20 (Fase 5): la linea en pesos enteros, mitad hacia arriba (ROUND de SQL Server con decimales).
+                .HasComputedColumnSql("CONVERT(DECIMAL(14,2), ROUND(cantidad * costo_unitario, 0))", stored: true);
 
             entity.HasIndex(e => e.IdCotizacion).HasDatabaseName("ix_cot_mat_cotizacion");
 
@@ -725,6 +769,19 @@ public class LetrerosHerreradbContext : DbContext
         });
 
         // ── cartel_digital ──
+        modelBuilder.Entity<CodigoQrLocal>(entity =>
+        {
+            entity.ToTable("codigo_qr_local");
+            entity.HasKey(e => e.IdQr).HasName("pk_codigo_qr_local");
+            entity.Property(e => e.IdQr).HasColumnName("id_qr").ValueGeneratedNever();
+            entity.Property(e => e.Codigo).HasColumnName("codigo").HasMaxLength(32).IsConcurrencyToken();
+            entity.Property(e => e.FechaGeneracion).HasColumnName("fecha_generacion").HasColumnType("datetime2(0)");
+            entity.Property(e => e.IdEmpleadoGenera).HasColumnName("id_empleado_genera");
+            entity.HasIndex(e => e.Codigo).IsUnique().HasDatabaseName("ux_codigo_qr_local_codigo");
+            entity.HasOne<Empleado>().WithMany().HasForeignKey(e => e.IdEmpleadoGenera).OnDelete(DeleteBehavior.NoAction)
+                .HasConstraintName("fk_codigo_qr_local_empleado");
+        });
+
         modelBuilder.Entity<CartelDigital>(entity =>
         {
             entity.ToTable("cartel_digital", t =>
@@ -999,10 +1056,13 @@ public class LetrerosHerreradbContext : DbContext
                     "(CASE WHEN id_cliente IS NULL THEN 0 ELSE 1 END) + (CASE WHEN id_empleado IS NULL THEN 0 ELSE 1 END) = 1");
                 t.HasCheckConstraint("ck_adjuntos_solicitud_vinculo",
                     "(id_solicitud IS NULL AND fecha_vinculo IS NULL) OR (id_solicitud IS NOT NULL AND fecha_vinculo IS NOT NULL)");
-                t.HasCheckConstraint("ck_adjuntos_solicitud_tipo", "tipo IN ('imagen', 'pdf')");
+                // Fase 20: además de imagen y PDF, los originales que se guardan tal cual.
+                t.HasCheckConstraint("ck_adjuntos_solicitud_tipo", "tipo IN ('imagen', 'pdf', 'tiff', 'svg', 'eps', 'raw', 'avif')");
                 t.HasCheckConstraint("ck_adjuntos_solicitud_bytes", "bytes > 0");
                 t.HasCheckConstraint("ck_adjuntos_solicitud_medidas",
-                    "(tipo = 'imagen' AND ancho > 0 AND alto > 0) OR (tipo = 'pdf' AND ancho IS NULL AND alto IS NULL)");
+                    "(tipo = 'imagen' AND ancho > 0 AND alto > 0) OR (tipo <> 'imagen' AND ancho IS NULL AND alto IS NULL)");
+                // Fase 20, fase 7: el letrero va de 1 al máximo de letreros por solicitud (ValidacionSolicitud.MaxDetalles).
+                t.HasCheckConstraint("ck_adjuntos_solicitud_letrero", "numero_letrero IS NULL OR numero_letrero BETWEEN 1 AND 10");
             });
             entity.HasKey(e => e.IdAdjunto).HasName("pk_adjuntos_solicitud");
             entity.Property(e => e.IdAdjunto).HasColumnName("id_adjunto");
@@ -1017,6 +1077,7 @@ public class LetrerosHerreradbContext : DbContext
             entity.Property(e => e.Alto).HasColumnName("alto");
             entity.Property(e => e.FechaSubida).HasColumnName("fecha_subida").HasColumnType("datetimeoffset(0)");
             entity.Property(e => e.FechaVinculo).HasColumnName("fecha_vinculo").HasColumnType("datetimeoffset(0)");
+            entity.Property(e => e.NumeroLetrero).HasColumnName("numero_letrero");
 
             // La ficha lista los de una solicitud; el formulario y la purga, los borradores de cada cliente.
             entity.HasIndex(e => e.Clave).IsUnique().HasDatabaseName("uq_adjuntos_solicitud_clave");
@@ -1087,6 +1148,96 @@ public class LetrerosHerreradbContext : DbContext
                 .HasForeignKey(e => e.IdEmpleadoSube)
                 .OnDelete(DeleteBehavior.NoAction)
                 .HasConstraintName("fk_imagenes_empleado");
+        });
+
+        // ── Fase 20: contenido de la portada (Sobre nosotros, trayectoria y testimonios) ──
+        modelBuilder.Entity<TarjetaNosotros>(entity =>
+        {
+            entity.ToTable("nosotros_tarjetas", t =>
+            {
+                t.HasCheckConstraint("ck_nosotros_tarjetas_orden", "orden BETWEEN 1 AND 3");
+                t.HasCheckConstraint("ck_nosotros_tarjetas_encuadre", "encuadre IN ('arriba', 'centro', 'abajo')");
+            });
+            entity.HasKey(e => e.IdTarjeta).HasName("pk_nosotros_tarjetas");
+            entity.Property(e => e.IdTarjeta).HasColumnName("id_tarjeta");
+            entity.Property(e => e.Orden).HasColumnName("orden");
+            entity.Property(e => e.Etiqueta).HasColumnName("etiqueta").HasMaxLength(ReglasNosotros.LargoEtiqueta);
+            entity.Property(e => e.Titulo).HasColumnName("titulo").HasMaxLength(ReglasNosotros.LargoTituloTarjeta);
+            entity.Property(e => e.Texto).HasColumnName("texto").HasMaxLength(ReglasNosotros.LargoTextoTarjeta);
+            entity.Property(e => e.IdImagen).HasColumnName("id_imagen");
+            entity.Property(e => e.Encuadre).HasColumnName("encuadre").HasMaxLength(10).IsUnicode(false).HasDefaultValue(EncuadresImagen.Centro);
+            entity.Property(e => e.RowVersion).HasColumnName("row_version").IsRowVersion();
+            entity.HasIndex(e => e.Orden).IsUnique().HasDatabaseName("uq_nosotros_tarjetas_orden");
+            entity.HasIndex(e => e.IdImagen).HasDatabaseName("ix_nosotros_tarjetas_imagen");
+            entity.HasOne(e => e.Imagen).WithMany()
+                .HasForeignKey(e => e.IdImagen)
+                .OnDelete(DeleteBehavior.NoAction)
+                .HasConstraintName("fk_nosotros_tarjetas_imagen");
+            entity.HasData(ReglasNosotros.TarjetasIniciales.Select(t => new TarjetaNosotros
+            {
+                IdTarjeta = t.Orden, Orden = t.Orden, Etiqueta = t.Etiqueta, Titulo = t.Titulo, Texto = t.Texto, Encuadre = EncuadresImagen.Centro
+            }));
+        });
+
+        modelBuilder.Entity<TrayectoriaTaller>(entity =>
+        {
+            entity.ToTable("trayectoria_taller", t => t.HasCheckConstraint("ck_trayectoria_unica", "id_trayectoria = 1"));
+            entity.HasKey(e => e.IdTrayectoria).HasName("pk_trayectoria_taller");
+            entity.Property(e => e.IdTrayectoria).HasColumnName("id_trayectoria").ValueGeneratedNever();
+            entity.Property(e => e.Formacion).HasColumnName("formacion").HasMaxLength(ReglasNosotros.LargoFormacion);
+            entity.Property(e => e.AnioInicioOficio).HasColumnName("anio_inicio_oficio");
+            entity.Property(e => e.RowVersion).HasColumnName("row_version").IsRowVersion();
+            entity.HasData(new TrayectoriaTaller { IdTrayectoria = TrayectoriaTaller.IdUnico });
+        });
+
+        modelBuilder.Entity<HitoTrayectoria>(entity =>
+        {
+            entity.ToTable("trayectoria_hitos");
+            entity.HasKey(e => e.IdHito).HasName("pk_trayectoria_hitos");
+            entity.Property(e => e.IdHito).HasColumnName("id_hito");
+            entity.Property(e => e.Anio).HasColumnName("anio");
+            entity.Property(e => e.Titulo).HasColumnName("titulo").HasMaxLength(ReglasNosotros.LargoTituloHito);
+            entity.Property(e => e.Frase).HasColumnName("frase").HasMaxLength(ReglasNosotros.LargoFraseHito);
+            entity.Property(e => e.IdImagen).HasColumnName("id_imagen");
+            entity.Property(e => e.RowVersion).HasColumnName("row_version").IsRowVersion();
+            entity.HasIndex(e => e.IdImagen).HasDatabaseName("ix_trayectoria_hitos_imagen");
+            entity.HasOne(e => e.Imagen).WithMany()
+                .HasForeignKey(e => e.IdImagen)
+                .OnDelete(DeleteBehavior.NoAction)
+                .HasConstraintName("fk_trayectoria_hitos_imagen");
+        });
+
+        // Fase 20 (Fase 10): reseñas de Google copiadas a mano.
+        modelBuilder.Entity<Testimonio>(entity =>
+        {
+            entity.ToTable("testimonios", t =>
+                t.HasCheckConstraint("ck_testimonios_estrellas", "[estrellas] BETWEEN 1 AND 5"));
+            entity.HasKey(e => e.IdTestimonio).HasName("pk_testimonios");
+            entity.Property(e => e.IdTestimonio).HasColumnName("id_testimonio");
+            entity.Property(e => e.Autor).HasColumnName("autor").HasMaxLength(ReglasNosotros.LargoAutor);
+            entity.Property(e => e.Fecha).HasColumnName("fecha");
+            entity.Property(e => e.Texto).HasColumnName("texto").HasMaxLength(ReglasNosotros.LargoTestimonio);
+            entity.Property(e => e.Estrellas).HasColumnName("estrellas");
+            entity.Property(e => e.Publicado).HasColumnName("publicado");
+            entity.Property(e => e.FechaRegistro).HasColumnName("fecha_registro").HasColumnType("datetimeoffset(0)")
+                .HasDefaultValueSql("SYSDATETIMEOFFSET()");
+            entity.Property(e => e.RowVersion).HasColumnName("row_version").IsRowVersion();
+            entity.HasIndex(e => new { e.Publicado, e.Fecha }).HasDatabaseName("ix_testimonios_publicado");
+        });
+
+        modelBuilder.Entity<ResumenResenasGoogle>(entity =>
+        {
+            entity.ToTable("resumen_resenas_google", t =>
+            {
+                t.HasCheckConstraint("ck_resumen_resenas_google_unico", "[id_resumen] = 1");
+                t.HasCheckConstraint("ck_resumen_resenas_google_nota", "[nota_promedio] IS NULL OR [nota_promedio] BETWEEN 1.0 AND 5.0");
+                t.HasCheckConstraint("ck_resumen_resenas_google_total", "[total_resenas] IS NULL OR [total_resenas] > 0");
+            });
+            entity.HasKey(e => e.IdResumen).HasName("pk_resumen_resenas_google");
+            entity.Property(e => e.IdResumen).HasColumnName("id_resumen").ValueGeneratedNever();
+            entity.Property(e => e.NotaPromedio).HasColumnName("nota_promedio").HasPrecision(2, 1);
+            entity.Property(e => e.TotalResenas).HasColumnName("total_resenas");
+            entity.Property(e => e.RowVersion).HasColumnName("row_version").IsRowVersion();
         });
 
         // ── consultas_contacto (fase 5) ──
@@ -1326,8 +1477,8 @@ public class LetrerosHerreradbContext : DbContext
         {
             entity.ToTable("trabajos_exportacion", t =>
             {
-                t.HasCheckConstraint("ck_trabajos_exportacion_reporte", "reporte IN ('operativo', 'gerencial', 'parametrizable')");
-                t.HasCheckConstraint("ck_trabajos_exportacion_formato", "formato IN ('xlsx', 'csv', 'pdf')");
+                t.HasCheckConstraint("ck_trabajos_exportacion_reporte", "reporte IN ('dashboard')");
+                t.HasCheckConstraint("ck_trabajos_exportacion_formato", "formato IN ('xlsx', 'pdf')");
                 t.HasCheckConstraint("ck_trabajos_exportacion_estado", "estado IN ('pendiente', 'procesando', 'listo', 'fallido')");
                 t.HasCheckConstraint("ck_trabajos_exportacion_intentos", "intentos >= 0");
                 t.HasCheckConstraint("ck_trabajos_exportacion_listo", "estado <> 'listo' OR (fecha_termino IS NOT NULL AND fecha_vencimiento IS NOT NULL AND nombre_archivo IS NOT NULL AND filas IS NOT NULL)");

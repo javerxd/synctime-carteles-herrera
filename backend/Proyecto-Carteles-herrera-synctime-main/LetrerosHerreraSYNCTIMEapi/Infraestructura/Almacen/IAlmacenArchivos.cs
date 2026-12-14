@@ -20,7 +20,7 @@ public static class AreasAlmacen
 // \z y no $: $ tambien aceptaria un salto de linea al final.
 public static partial class NombresDeArchivo
 {
-    [GeneratedRegex(@"^[0-9a-f]{32}(-grande\.webp|-miniatura\.webp|\.pdf|\.xlsx|\.csv)(\.tmp)?\z")]
+    [GeneratedRegex(@"^[0-9a-f]{32}(-grande\.webp|-miniatura\.webp|\.pdf|\.original|\.xlsx|\.csv)(\.tmp)?\z")]
     private static partial Regex Formato();
 
     /// <param name="permitirTemporal">Solo el disco usa «.tmp» (escribe y renombra); se admite para listar y borrar los que quedaron a medias.</param>

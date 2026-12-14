@@ -6,6 +6,7 @@ using System.Text.Json;
 using LetrerosHerreraSYNCTIMEapi.Datos;
 using LetrerosHerreraSYNCTIMEapi.Models;
 using LetrerosHerreraSYNCTIMEapi.Negocio;
+using LetrerosHerreraSYNCTIMEapi.Negocio.Cotizaciones;
 using LetrerosHerreraSYNCTIMEapi.Security;
 using LetrerosHerreraSYNCTIMEapi.Services;
 using Microsoft.EntityFrameworkCore;
@@ -420,9 +421,16 @@ public class CimientosTests(ApiFixture api)
         Assert.Equal(clientesAntes, await api.ConsultarAsync(db => db.Clientes.CountAsync()));
     }
 
-    [Fact]
-    public async Task LaSemillaSintetica_CargaSeisMesesCoherentesYSeBorraSinDejarRastro()
+    // Fase 20 (Fase 6): antes fallaba segun el dia del mes (los estados recientes salian al azar). Se siembra hoy, un dia 1
+    // a primera hora, a mitad de mes y a fin de mes.
+    [Theory]
+    [InlineData(null)]
+    [InlineData("2026-03-01T11:30:00Z")]
+    [InlineData("2026-07-15T18:00:00Z")]
+    [InlineData("2026-11-30T23:00:00Z")]
+    public async Task LaSemillaSintetica_CargaSeisMesesCoherentesYSeBorraSinDejarRastro(string? ahora)
     {
+        var momento = ahora is null ? (DateTimeOffset?)null : DateTimeOffset.Parse(ahora, System.Globalization.CultureInfo.InvariantCulture);
         var conexion = await api.ConsultarAsync(db => Task.FromResult(db.Database.GetConnectionString()!));
         var nombre = $"{BasesDeDatos.PrefijoPruebas}sintetica_{Guid.NewGuid():N}";
         var opciones = new DbContextOptionsBuilder<LetrerosHerreradbContext>()
@@ -447,9 +455,9 @@ public class CimientosTests(ApiFixture api)
             await db.SaveChangesAsync();
             db.ChangeTracker.Clear();
 
-            var resumen = await SemillaSintetica.SembrarAsync(db, "hash-de-prueba");
+            var resumen = await SemillaSintetica.SembrarAsync(db, "hash-de-prueba", ahora: momento);
             Assert.NotNull(resumen);
-            Assert.Null(await SemillaSintetica.SembrarAsync(db, "hash-de-prueba"));
+            Assert.Null(await SemillaSintetica.SembrarAsync(db, "hash-de-prueba", ahora: momento));
             db.ChangeTracker.Clear();
 
             // Fase 18 (bloque F): volumen realista de un taller chico, de 5 a 8 solicitudes al mes durante seis meses.
@@ -458,17 +466,32 @@ public class CimientosTests(ApiFixture api)
             var porMes = await db.Solicitudes.GroupBy(s => new { s.FechaSolicitud.Year, s.FechaSolicitud.Month }).Select(g => g.Count()).ToListAsync();
             Assert.Equal(6, porMes.Count);
             Assert.All(porMes, n => Assert.InRange(n, 3, 10));
+            // Ninguna solicitud en el futuro (los seis meses son el actual y los cinco anteriores: lo de arriba ya impide salirse por atrás).
+            var limite = (momento ?? DateTimeOffset.UtcNow).AddMinutes(1);
+            Assert.All(await db.Solicitudes.Select(s => s.FechaSolicitud).ToListAsync(), f => Assert.True(f <= limite, $"Solicitud del {f:O}, después de {limite:O}"));
             var pedidos = await db.Pedidos.AsNoTracking().ToListAsync();
             Assert.Equal(["aceptado", "anulado", "en_proceso", "entregado", "terminado"], pedidos.Select(p => p.EstadoPedido).Distinct().Order());
             Assert.Equal(["abonado", "no_pagado", "pagado_total"], pedidos.Select(p => p.EstadoPago).Distinct().Order());
             Assert.Equal(["cotizacion", "directo"], pedidos.Select(p => p.Origen).Distinct().Order());
             Assert.True(pedidos.Select(p => (p.FechaPedido.Year, p.FechaPedido.Month)).Distinct().Count() >= 5);
-            // Fase 18 (H3): sin abono no se fabrica; solo un pedido aceptado o anulado puede no tener pagos. Y queda un entregado con saldo.
+            // Fase 18 (H3): sin abono no se fabrica; solo un pedido aceptado o anulado puede no tener pagos. Fase 20: todo entregado está pagado.
             Assert.All(pedidos.Where(p => p.EstadoPedido is "en_proceso" or "terminado" or "entregado"), p => Assert.True(p.MontoAbonado > 0, $"Pedido {p.IdPedido} sin abono"));
-            Assert.Contains(pedidos, p => p.EstadoPedido == "entregado" && p.EstadoPago == "abonado");
+            Assert.All(pedidos.Where(p => p.EstadoPedido == "entregado"), p => Assert.Equal("pagado_total", p.EstadoPago));
             Assert.Contains(pedidos, p => p.FechaEntregaReal > p.FechaEntregaEstimada);
             Assert.Equal(["aceptado", "cotizado", "rechazado", "solicitado"], (await db.Solicitudes.Select(s => s.Estado).Distinct().ToListAsync()).Order());
             Assert.Equal(["aprobada", "pendiente", "rechazada"], (await db.Cotizaciones.Select(c => c.Estado).Distinct().ToListAsync()).Order());
+            // Fase 20 (Fase 6): cada linea respeta los decimales de su unidad y el total de materiales suma los subtotales al peso.
+            var lineas = await db.CotizacionMateriales.AsNoTracking().Include(l => l.Material).ToListAsync();
+            Assert.NotEmpty(lineas);
+            Assert.All(lineas, l =>
+            {
+                var tipo = CalculoMedidas.TipoDe(l.Material!.UnidadMedida);
+                Assert.Equal(Math.Round(l.Cantidad, CalculoMedidas.Decimales(tipo)), l.Cantidad);
+                Assert.Equal(Math.Round(l.Cantidad * l.CostoUnitario, 0, MidpointRounding.AwayFromZero), l.Subtotal);
+                Assert.False(string.IsNullOrWhiteSpace(l.MedidaAplicada));
+            });
+            var porCotizacion = lineas.GroupBy(l => l.IdCotizacion).ToDictionary(g => g.Key, g => g.Sum(l => l.Subtotal));
+            Assert.All(await db.Cotizaciones.AsNoTracking().ToListAsync(), c => Assert.Equal(porCotizacion.GetValueOrDefault(c.IdCotizacion), c.CostoMaterialesTotal));
             // Nadie recibe avisos: ningun cliente sintetico tiene correo ni avisos encendidos.
             Assert.False(await db.Clientes.AnyAsync(c => c.Nombre != "Real" && (c.Email != null || c.RecibeAvisosEstado)));
 
@@ -511,7 +534,8 @@ public class CimientosTests(ApiFixture api)
             Assert.False(await SemillaDemo.SembrarAsync(db, auth, ApiFixture.AdminPassword));
 
             var empleados = await db.Empleados.AsNoTracking().ToListAsync();
-            Assert.Equal(Roles.Empleados.Order(), empleados.Select(e => e.Rol).Order());
+            // Fase 20: sin diseñador; Daniela (usuario «disenador») quedó como operaria, así que hay dos operarios.
+            Assert.Equal(Roles.Empleados.Append(Roles.Operario).Order(), empleados.Select(e => e.Rol).Order());
             Assert.All(empleados, e =>
             {
                 Assert.True(Rut.EsValido(e.Rut), $"RUT de demostracion invalido: {e.Rut}");
@@ -535,7 +559,7 @@ public class CimientosTests(ApiFixture api)
             Assert.Equal(["abonado", "no_pagado", "pagado_total"], pedidos.Select(p => p.EstadoPago).Distinct().Order());
             Assert.Equal(["cotizacion", "directo"], pedidos.Select(p => p.Origen).Distinct().Order());
             Assert.True(pedidos.Select(p => (p.FechaPedido.Year, p.FechaPedido.Month)).Distinct().Count() >= 4);
-            Assert.Contains(pedidos, p => p.EstadoPedido == "entregado" && p.EstadoPago == "no_pagado");
+            Assert.All(pedidos.Where(p => p.EstadoPedido == "entregado"), p => Assert.Equal("pagado_total", p.EstadoPago));
             var sumas = await db.Pagos.GroupBy(pg => pg.IdPedido).Select(g => new { g.Key, Total = g.Sum(pg => pg.Monto) }).ToListAsync();
             Assert.NotEmpty(sumas);
             Assert.All(pedidos, p => Assert.Equal(sumas.FirstOrDefault(s => s.Key == p.IdPedido)?.Total ?? 0, p.MontoAbonado));

@@ -1,20 +1,24 @@
-import { useEffect, useRef, useState } from 'react';
-import { Ban, Check, Circle, CircleCheck, CircleDot, FileCheck, FileX } from 'lucide-react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { Ban, Check, Circle, CircleCheck, CircleDot, FileCheck, FileX, Star } from 'lucide-react';
 import {
   Aviso, Boton, Campo, Dialogo, Esqueleto, EstadoCotizacion, EstadoPago, EstadoPedido, Tarjeta,
 } from '../../componentes/ui';
 import { misCotizaciones } from '../../api/cotizaciones';
+import { TALLER } from '../../configuracion/taller';
 import { useAvisos } from '../../avisos/Avisos';
 import { unirClases } from '../../componentes/ui/clases';
 import { formatearFecha, formatearPesos } from '../../utilidades/formato';
 import { useConsulta } from '../../utilidades/useConsulta';
 import { AvisoFalla } from '../compartidos/Dialogos';
 import { useEnvioDialogo } from '../compartidos/useEnvioDialogo';
-import { LIMITES_COTIZACION, numeroCotizacion } from '../cotizaciones/reglasCotizacion';
-import { VistaCotizacion } from '../cotizaciones/VistaCotizacion';
-import { MODALIDADES, numeroPedido } from '../pedidos/reglasPedido';
+import { LIMITES_COTIZACION } from '../cotizaciones/reglasCotizacion';
+import { MODALIDADES } from '../pedidos/reglasPedido';
 import { pasosSeguimiento } from './reglasSeguimiento';
 import estilos from './Solicitudes.module.css';
+
+// Fase 20 (cierre): la cotización se dibuja después de pedirla a la API, así que su vista se baja aparte, en ese momento. La ficha
+// del pedido (que usa este seguimiento sin mostrar la cotización) no la carga y cabe en el tope de 40 KB por ruta.
+const VistaCotizacion = lazy(() => import('../cotizaciones/VistaCotizacion').then((m) => ({ default: m.VistaCotizacion })));
 
 const ICONOS_PASO = { hecho: CircleCheck, ahora: CircleDot, despues: Circle, detenido: Ban };
 const TEXTO_PASO = { hecho: 'Listo', ahora: 'En curso', despues: 'Pendiente', detenido: 'Detenido' };
@@ -67,11 +71,11 @@ function DialogoRechazar({ cotizacion, abierto, alCerrar, alRechazar }) {
     await envio.ejecutar(() => alRechazar(motivo.trim()));
   }
   return (
-    <Dialogo abierto={abierto} alCerrar={() => !envio.enviando && alCerrar()} titulo={`¿Rechazar la cotización ${numeroCotizacion(cotizacion)}?`}
+    <Dialogo abierto={abierto} alCerrar={() => !envio.enviando && alCerrar()} titulo="¿Rechazar la cotización?"
       descripcion="El taller verá tu respuesta y podrá enviarte otra cotización." enfoqueInicial={refMotivo} ancho="32rem"
       pie={(
         <>
-          <Boton variante="secundario" onClick={alCerrar} disabled={envio.enviando}>Volver</Boton>
+          <Boton variante="fantasma" onClick={alCerrar} disabled={envio.enviando}>Volver</Boton>
           <Boton type="submit" form="formulario-rechazar-cotizacion" variante="peligro" iconoInicio={FileX} cargando={envio.enviando} textoCargando="Enviando…">
             Rechazar cotización
           </Boton>
@@ -93,12 +97,12 @@ function DialogoAprobar({ cotizacion, abierto, alCerrar, alAprobar }) {
   const refVolver = useRef(null);
   const total = cotizacion.totalRedondeado ?? cotizacion.total;
   return (
-    <Dialogo abierto={abierto} alCerrar={() => !envio.enviando && alCerrar()} titulo={`¿Aprobar la cotización ${numeroCotizacion(cotizacion)}?`}
+    <Dialogo abierto={abierto} alCerrar={() => !envio.enviando && alCerrar()} titulo="¿Aprobar la cotización?"
       descripcion={`Al aprobar, el taller comienza tu trabajo. Total: ${formatearPesos(total)}, con IVA incluido.`}
       enfoqueInicial={refVolver} ancho="30rem"
       pie={(
         <>
-          <Boton ref={refVolver} variante="secundario" onClick={alCerrar} disabled={envio.enviando}>Volver</Boton>
+          <Boton ref={refVolver} variante="fantasma" onClick={alCerrar} disabled={envio.enviando}>Volver</Boton>
           <Boton iconoInicio={FileCheck} onClick={() => envio.ejecutar(alAprobar)} cargando={envio.enviando} textoCargando="Aprobando…">Aprobar cotización</Boton>
         </>
       )}>
@@ -164,14 +168,16 @@ export function CotizacionCliente({ resumen, versionSolicitud, alCambiar }) {
           {cotizacion.estado === 'pendiente' && (
             <Aviso tono="info" titulo="Revisa la cotización y respóndenos">Puedes aprobarla para que comencemos o rechazarla si no te acomoda.</Aviso>
           )}
-          <VistaCotizacion cotizacion={cotizacion} nivel={3} paraCliente />
+          <Suspense fallback={<Esqueleto lineas={6} />}>
+            <VistaCotizacion cotizacion={cotizacion} nivel={3} paraCliente />
+          </Suspense>
           {cotizacion.idPedido && cotizacion.pedidoEliminado && (
-            <Aviso tono="info" titulo={`El pedido #${cotizacion.idPedido} fue eliminado`}>Si tienes dudas, escríbenos o llámanos.</Aviso>
+            <Aviso tono="info" titulo="Tu pedido fue eliminado">Si tienes dudas, escríbenos o llámanos.</Aviso>
           )}
           {cotizacion.estado === 'pendiente' && (
             <div className={estilos.respuestaCliente}>
               <Boton iconoInicio={Check} onClick={() => setDialogo('aprobar')}>Aprobar</Boton>
-              <Boton variante="secundario" iconoInicio={FileX} onClick={() => setDialogo('rechazar')}>Rechazar</Boton>
+              <Boton variante="peligro" iconoInicio={FileX} onClick={() => setDialogo('rechazar')}>Rechazar</Boton>
             </div>
           )}
           <DialogoAprobar cotizacion={cotizacion} abierto={dialogo === 'aprobar'} alCerrar={() => setDialogo(null)}
@@ -192,7 +198,7 @@ export function PedidoCliente({ pedido }) {
     // Un pedido eliminado por el taller ya no tiene estados ni saldos que mostrar, ni acciones.
     return (
       <Tarjeta como="section" aria-labelledby="titulo-mi-pedido" className={estilos.seccion}>
-        <h2 id="titulo-mi-pedido" className={estilos.subtitulo}>Tu pedido <span className="cifras">{numeroPedido(pedido)}</span></h2>
+        <h2 id="titulo-mi-pedido" className={estilos.subtitulo}>Tu pedido</h2>
         <Aviso tono="info" titulo="Este pedido fue eliminado por el taller">Si tienes dudas, escríbenos o llámanos.</Aviso>
       </Tarjeta>
     );
@@ -200,7 +206,7 @@ export function PedidoCliente({ pedido }) {
   return (
     <Tarjeta como="section" aria-labelledby="titulo-mi-pedido" className={estilos.seccion}>
       <div className={estilos.cabeceraTarjeta}>
-        <h2 id="titulo-mi-pedido" className={estilos.subtitulo}>Tu pedido <span className="cifras">{numeroPedido(pedido)}</span></h2>
+        <h2 id="titulo-mi-pedido" className={estilos.subtitulo}>Tu pedido</h2>
         <div className={estilos.insignias}>
           <EstadoPedido estado={pedido.estadoPedido} />
           <EstadoPago estado={pedido.estadoPago} />
@@ -215,6 +221,12 @@ export function PedidoCliente({ pedido }) {
         </div>
         <div className={estilos.dato}><dt>Modalidad</dt><dd>{MODALIDADES[pedido.modalidadEntrega] ?? pedido.modalidadEntrega ?? '—'}</dd></div>
       </dl>
+      {/* Fase 20 (Fase 8): al entregarse, la invitación a dejar una reseña en el perfil de Google del taller. */}
+      {pedido.estadoPedido === 'entregado' && (
+        <Boton como="a" href={TALLER.resenaGoogle} target="_blank" rel="noopener noreferrer" variante="secundario" iconoInicio={Star}>
+          ¿Estás satisfecho? ¡Valóranos!<span className="solo-lectores"> (abre Google en otra pestaña)</span>
+        </Boton>
+      )}
       {anulado && <p className={estilos.explicacion}>Este pedido se anuló. Si tenías abonos, acuerda con el taller su devolución o que queden a tu favor.</p>}
     </Tarjeta>
   );

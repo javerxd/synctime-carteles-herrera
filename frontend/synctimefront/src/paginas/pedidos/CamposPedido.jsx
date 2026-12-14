@@ -1,5 +1,5 @@
 import { Store, Truck, Wrench } from 'lucide-react';
-import { Campo, Casilla, Opciones } from '../../componentes/ui';
+import { Campo, CampoNumerico, Casilla, Opciones } from '../../componentes/ui';
 import { sumarAnios, sumarDias } from '../../utilidades/fechas';
 import { formatearPesos } from '../../utilidades/formato';
 import { LIMITES_PEDIDO, MEDIOS_PAGO, MODALIDADES } from './reglasPedido';
@@ -15,12 +15,12 @@ const nombreEmpleado = (e) => [e.nombre, e.apellido].filter(Boolean).join(' ');
  * instalación y factura. `form` es un useFormulario. Con `soloFactura` (pedido entregado) solo se edita la
  * factura; con `conMontoBase` (edición) también el monto del trabajo. La dirección aparece si no es retiro, y
  * el costo de instalación si se marca que la requiere. Con `montosSoloLectura` (quien no es de gestión, al
- * editar) los montos se ven pero no se cambian. Fase 18 (G): con `instalacionCotizada` (el pedido nace de una
+ * editar) los montos se ven pero no se cambian; con `montoBaseBloqueado` (fase 20), el monto del trabajo tampoco. Fase 18 (G): con `instalacionCotizada` (el pedido nace de una
  * cotización que ya la cobra) la ayuda avisa que ese monto ya está en el total, para no cobrarlo dos veces.
  */
 export function CamposPedido({
   form, empleados, hoy, deshabilitado = false, soloFactura = false, conMontoBase = false, montosSoloLectura = false, fechaVigente = null,
-  instalacionCotizada = 0,
+  instalacionCotizada = 0, montoBaseBloqueado = false,
 }) {
   const { datos, cambiar, tocar, visibles, propiedades } = form;
   const campo = (nombre) => ({ ...propiedades(nombre), disabled: deshabilitado });
@@ -69,14 +69,16 @@ export function CamposPedido({
       )}
       <div className={estilosPanel.dosColumnas}>
         {datos.requiereInstalacion && (
-          <Campo etiqueta="Costo de instalación ($)" inputMode="numeric" autoComplete="off" placeholder="0"
+          <CampoNumerico etiqueta="Costo de instalación ($)" placeholder="0"
             ayuda={ayudaMonto(instalacionCotizada > 0
               ? `La cotización ya cobra ${formatearPesos(instalacionCotizada)} de instalación. Escribe aquí solo lo que se agregue ($0 si nada).`
               : 'Se suma al monto del trabajo.')} {...monto('costoInstalacionAdicional')} />
         )}
         {conMontoBase && (
-          <Campo etiqueta="Monto del trabajo ($)" inputMode="numeric" autoComplete="off" requerido={!montosSoloLectura}
-            ayuda={ayudaMonto('El de la cotización. Cámbialo solo si se acordó otro.')} {...monto('montoBaseTrabajo')} />
+          // Fase 20 (Fase 8): si el pedido nace de una cotización aceptada, su monto queda fijo.
+          <CampoNumerico etiqueta="Monto del trabajo ($)" requerido={!montosSoloLectura && !montoBaseBloqueado}
+            ayuda={montoBaseBloqueado ? 'Es el de la cotización aceptada y no se cambia.' : ayudaMonto('Cámbialo solo si se acordó otro.')}
+            {...monto('montoBaseTrabajo')} readOnly={montosSoloLectura || montoBaseBloqueado || undefined} />
         )}
         <Campo etiqueta="Número de factura" autoComplete="off" maxLength={LIMITES_PEDIDO.factura} ayuda="Opcional." {...campo('numeroFactura')} />
       </div>
@@ -96,7 +98,7 @@ export function CamposAbono({ form, hoy, deshabilitado = false, conFactura = fal
   return (
     <div className={estilosPanel.formulario}>
       <div className={estilosPanel.tresColumnas}>
-        <Campo ref={refMonto} id={`${prefijo}monto`} etiqueta="Monto ($)" inputMode="numeric" autoComplete="off" requerido={!opcional} {...campo('monto')} />
+        <CampoNumerico ref={refMonto} id={`${prefijo}monto`} etiqueta="Monto ($)" requerido={!opcional} {...campo('monto')} />
         <Campo id={`${prefijo}fecha`} etiqueta="Fecha de pago" type="date" max={hoy} min={sumarDias(hoy, -365) ?? undefined}
           ayuda="En blanco, hoy." {...campo('fechaPago')} />
         <Campo id={`${prefijo}medio`} etiqueta="Medio de pago" como="select" requerido={!opcional} {...campo('medioPago')}>

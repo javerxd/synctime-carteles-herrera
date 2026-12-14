@@ -149,7 +149,8 @@ h3.nombreDia:focus {
 .franjasEquipo {
   display: grid;
   gap: var(--espacio-0-5);
-  white-space: nowrap;
+  /* «X está en el local atendiendo de 13:00 a 17:00» se parte en líneas: siete columnas así no caben en una pantalla. */
+  min-width: 9rem;
 }
 
 .sinFranja {

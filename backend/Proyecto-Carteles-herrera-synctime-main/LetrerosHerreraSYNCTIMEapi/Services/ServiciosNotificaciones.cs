@@ -59,6 +59,9 @@ public sealed class AvisosAlCliente(
     // true si encolo el correo.
     public async Task<bool> EstadoSolicitudAsync(IServicioCorreo cola, int idSolicitud, int idCliente, string estado, string? motivo, CancellationToken ct)
     {
+        // Fase 20: la que otra persona envió sin cuenta con el teléfono de este cliente no se avisa a su cuenta.
+        if (await db.Solicitudes.AsNoTracking().AnyAsync(s => s.IdSolicitud == idSolicitud && s.CorreoDistinto, ct))
+            return false;
         if (await DestinoAsync(idCliente, ct) is not { } destino)
             return false;
         await cola.EncolarAsync(CorreosDeEstado.Solicitud(destino.Correo, destino.Nombre, idSolicitud, estado, motivo, HoraChile.Convertir(reloj.GetUtcNow()),
@@ -68,7 +71,8 @@ public sealed class AvisosAlCliente(
 
     public async Task<bool> EstadoPedidoAsync(IServicioCorreo cola, int idPedido, string estado, string? motivo, CancellationToken ct)
     {
-        var idCliente = await db.Pedidos.AsNoTracking().Where(p => p.IdPedido == idPedido).Select(p => (int?)p.Solicitud!.IdCliente).FirstOrDefaultAsync(ct);
+        var idCliente = await db.Pedidos.AsNoTracking().Where(p => p.IdPedido == idPedido && !p.Solicitud!.CorreoDistinto)
+            .Select(p => (int?)p.Solicitud!.IdCliente).FirstOrDefaultAsync(ct);
         if (idCliente is not int id || await DestinoAsync(id, ct) is not { } destino)
             return false;
         await cola.EncolarAsync(CorreosDeEstado.Pedido(destino.Correo, destino.Nombre, idPedido, estado, motivo, HoraChile.Convertir(reloj.GetUtcNow()),

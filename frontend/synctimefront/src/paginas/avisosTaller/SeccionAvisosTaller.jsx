@@ -370,7 +370,7 @@ function DialogoQuitar({ destino, alCerrar, alQuitar }) {
       descripcion={destino ? `${destino.correo} dejará de recibir los avisos de solicitudes nuevas. Le avisaremos del cambio.` : ''}
       pie={(
         <>
-          <Boton ref={refCancelar} variante="secundario" onClick={alCerrar} disabled={estado.enviando}>Cancelar</Boton>
+          <Boton ref={refCancelar} variante="fantasma" onClick={alCerrar} disabled={estado.enviando}>Cancelar</Boton>
           <Boton type="submit" form="form-quitar-destino" variante="peligro" iconoInicio={Trash2} cargando={estado.enviando} textoCargando="Quitando…">
             Quitar correo
           </Boton>

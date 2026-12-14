@@ -1,11 +1,18 @@
-using System.Globalization;
+﻿using System.Globalization;
 
 namespace LetrerosHerreraSYNCTIMEapi.Negocio.Indicadores;
 
 // Fase 12B (RFS09, RFU27, E21, S10 a S14, S24): reglas puras del dashboard de gestion. Periodos, comparacion,
 // filtros y formulas; sin base de datos ni HTTP. El contrato esta en docs/plan/fase-12-especificacion.md.
 
-public sealed record Periodo(string Tipo, DateOnly Desde, DateOnly Hasta, string Etiqueta);
+/// <summary>
+/// El periodo resuelto. Fase 20 (Fase 11): `Meses` son los meses sueltos elegidos con casillas (enero, marzo y mayo); entre `Desde` y
+/// `Hasta` solo cuentan esos meses. Nulo: todo el tramo cuenta.
+/// </summary>
+public sealed record Periodo(string Tipo, DateOnly Desde, DateOnly Hasta, string Etiqueta, IReadOnlyList<int>? Meses = null)
+{
+    public bool Incluye(DateOnly fecha) => fecha >= Desde && fecha <= Hasta && (Meses is null || Meses.Contains(fecha.Month));
+}
 
 public sealed record Tramo(DateOnly Desde, DateOnly Hasta, string Etiqueta);
 
@@ -13,7 +20,7 @@ public sealed record Tramo(DateOnly Desde, DateOnly Hasta, string Etiqueta);
 public sealed record FiltroIndicadores(
     string Periodo, DateOnly? Desde, DateOnly? Hasta, int? Anio, int? Mes, string Comparar,
     IReadOnlyList<string> EstadosPedido, IReadOnlyList<string> EstadosPago, int? Categoria, string? Origen, int? Cliente,
-    string AlcanceSaldo, string Agrupar, int Pagina, int Tamano);
+    string AlcanceSaldo, string Agrupar, int Pagina, int Tamano, IReadOnlyList<int>? Meses = null);
 
 public static class ReglasIndicadores
 {
@@ -30,7 +37,7 @@ public static class ReglasIndicadores
     public static readonly string[] EstadosPago = ["no_pagado", "abonado", "pagado_total"];
     public static readonly string[] PorCobrar = ["no_pagado", "abonado"];
 
-    private static readonly string[] Meses = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+    internal static readonly string[] Meses = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
 
     // ── Filtros ──
 
@@ -80,6 +87,12 @@ public static class ReglasIndicadores
         if (mes is not null && anio is null && !errores.ContainsKey("anio"))
             Error("mes", "El mes necesita el año.");
 
+        var meses = MesesDe(Valor("meses"), Error);
+        if (meses is not null && anio is null && !errores.ContainsKey("anio"))
+            Error("meses", "Los meses necesitan el año.");
+        else if (meses is not null && mes is not null)
+            Error("meses", "Elige «mes» o «meses», no los dos.");
+
         var comparar = Valor("comparar") ?? "anterior";
         if (comparar is not ("anterior" or "anio_anterior" or "ninguno"))
             Error("comparar", "Comparación inválida. Valores: anterior, anio_anterior, ninguno.");
@@ -123,22 +136,52 @@ public static class ReglasIndicadores
 
         if (errores.Count > 0)
             return (null, errores);
-        return (new FiltroIndicadores(periodo, desde, hasta, anio, mes, comparar, estadosPedido, estadosPago, categoria, origen, cliente, alcance, agrupar, pagina, tamano), errores);
+        return (new FiltroIndicadores(periodo, desde, hasta, anio, mes, comparar, estadosPedido, estadosPago, categoria, origen, cliente, alcance, agrupar, pagina, tamano, meses), errores);
+    }
+
+    /// <summary>Fase 20 (Fase 11): «1,3,5» → [1, 3, 5] (ordenados). Nulo si no viene; un error en «meses» si no son meses distintos del 1 al 12.</summary>
+    public static IReadOnlyList<int>? MesesDe(string? texto, Action<string, string> error)
+    {
+        if (texto is null)
+            return null;
+        var partes = texto.Split(',', StringSplitOptions.TrimEntries);
+        var meses = new List<int>();
+        foreach (var parte in partes)
+        {
+            if (!int.TryParse(parte, NumberStyles.None, CultureInfo.InvariantCulture, out var m) || m < 1 || m > 12 || meses.Contains(m))
+            {
+                error("meses", "Los meses van del 1 al 12, sin repetir y separados por coma.");
+                return null;
+            }
+            meses.Add(m);
+        }
+        meses.Sort();
+        return meses;
     }
 
     // ── Periodos ──
 
     private static string Fecha(DateOnly fecha) => fecha.ToString("dd-MM-yyyy", CultureInfo.InvariantCulture);
 
-    private static Periodo DeMes(int anio, int mes) =>
+    internal static Periodo DeMes(int anio, int mes) =>
         new("mes", new DateOnly(anio, mes, 1), new DateOnly(anio, mes, DateTime.DaysInMonth(anio, mes)), $"{Meses[mes - 1]} de {anio}");
 
-    private static Periodo DeAnio(int anio) => new("anio", new DateOnly(anio, 1, 1), new DateOnly(anio, 12, 31), anio.ToString(CultureInfo.InvariantCulture));
+    /// <summary>Fase 20 (Fase 11): varios meses del mismo año. Uno solo es ese mes; varios cuentan solo esos meses.</summary>
+    internal static Periodo DeMeses(int anio, IReadOnlyList<int> meses)
+    {
+        if (meses.Count == 1)
+            return DeMes(anio, meses[0]);
+        var nombres = meses.Select(m => Meses[m - 1]).ToList();
+        var lista = string.Join(", ", nombres[..^1]) + " y " + nombres[^1];
+        return new("meses", new DateOnly(anio, meses[0], 1), new DateOnly(anio, meses[^1], DateTime.DaysInMonth(anio, meses[^1])), $"{lista} de {anio}", meses);
+    }
 
-    private static Periodo DeSemana(DateOnly lunes) =>
+    internal static Periodo DeAnio(int anio) => new("anio", new DateOnly(anio, 1, 1), new DateOnly(anio, 12, 31), anio.ToString(CultureInfo.InvariantCulture));
+
+    internal static Periodo DeSemana(DateOnly lunes) =>
         new("semana", lunes, lunes.AddDays(6), $"la semana del {Fecha(lunes)} al {Fecha(lunes.AddDays(6))}");
 
-    private static Periodo DeRango(DateOnly desde, DateOnly hasta) => new("rango", desde, hasta, $"del {Fecha(desde)} al {Fecha(hasta)}");
+    internal static Periodo DeRango(DateOnly desde, DateOnly hasta) => new("rango", desde, hasta, $"del {Fecha(desde)} al {Fecha(hasta)}");
 
     /// <summary>
     /// El periodo pedido, con «hoy» en Chile. Prioridad: rango propio (desde y hasta), luego año y mes, y al final el
@@ -149,7 +192,7 @@ public static class ReglasIndicadores
         if (filtro.Desde is { } desde && filtro.Hasta is { } hasta)
             return DeRango(desde, hasta);
         if (filtro.Anio is int anio)
-            return filtro.Mes is int mes ? DeMes(anio, mes) : DeAnio(anio);
+            return filtro.Meses is { } meses ? DeMeses(anio, meses) : filtro.Mes is int mes ? DeMes(anio, mes) : DeAnio(anio);
         return filtro.Periodo switch
         {
             "semana" => DeSemana(hoy.AddDays(-(((int)hoy.DayOfWeek + 6) % 7))),
@@ -163,6 +206,9 @@ public static class ReglasIndicadores
     {
         if (comparar == "ninguno")
             return null;
+        // Fase 20 (Fase 11): varios meses sueltos no tienen un «anterior» de igual forma: se comparan con los mismos meses del año pasado.
+        if (periodo.Meses is { } meses)
+            return DeMeses(periodo.Desde.Year - 1, meses);
         if (comparar == "anio_anterior")
         {
             return periodo.Tipo switch
@@ -188,7 +234,7 @@ public static class ReglasIndicadores
     {
         "semana" => "dia",
         "mes" => "semana",
-        "anio" => "mes",
+        "anio" or "meses" => "mes",
         _ => Dias(periodo) <= 14 ? "dia" : Dias(periodo) <= 92 ? "semana" : "mes"
     };
 
@@ -200,6 +246,9 @@ public static class ReglasIndicadores
         {
             for (var inicio = new DateOnly(periodo.Desde.Year, periodo.Desde.Month, 1); inicio <= periodo.Hasta; inicio = inicio.AddMonths(1))
             {
+                // Fase 20 (Fase 11): con meses sueltos, solo esos meses son tramos.
+                if (periodo.Meses is { } meses && !meses.Contains(inicio.Month))
+                    continue;
                 var fin = inicio.AddMonths(1).AddDays(-1);
                 tramos.Add(new Tramo(inicio < periodo.Desde ? periodo.Desde : inicio, fin > periodo.Hasta ? periodo.Hasta : fin, Meses[inicio.Month - 1][..3]));
             }
@@ -230,14 +279,6 @@ public static class ReglasIndicadores
     public static decimal? VariacionPorcentual(decimal? valor, decimal? anterior) =>
         valor is null || anterior is null or 0 ? null : Redondear1((valor.Value - anterior.Value) / anterior.Value * 100);
 
-    /// <summary>La diferencia de dos porcentajes, en puntos porcentuales, con un decimal.</summary>
-    public static decimal? VariacionPuntos(decimal? valor, decimal? anterior) =>
-        valor is null || anterior is null ? null : Redondear1(valor.Value - anterior.Value);
-
     /// <summary>parte ÷ total × 100 con un decimal; con total cero, nulo (nunca una division por cero).</summary>
     public static decimal? Porcentaje(int parte, int total) => total == 0 ? null : Redondear1((decimal)parte / total * 100);
-
-    /// <summary>Ingresos ÷ pedidos entregados, redondeado al peso; sin entregas, nulo.</summary>
-    public static int? TicketPromedio(decimal ingresos, int entregados) =>
-        entregados == 0 ? null : (int)Math.Round(ingresos / entregados, 0, MidpointRounding.AwayFromZero);
 }

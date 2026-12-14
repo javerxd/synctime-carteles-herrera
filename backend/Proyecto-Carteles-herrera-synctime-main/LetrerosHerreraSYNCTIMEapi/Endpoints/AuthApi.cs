@@ -70,6 +70,9 @@ public static class AuthApi
             }
 
             limite.Olvidar(cuenta);
+            // Fase 20: con la contraseña correcta, una cuenta deshabilitada por el personal recibe el mensaje (con la equivocada, el 401 de siempre).
+            if (!cliente.Activo)
+                return CuentaDeshabilitadaResultado();
             return await SesionClienteAsync(contexto, cliente, auth, sesiones, StatusCodes.Status200OK, ct);
         })
         .AllowAnonymous()
@@ -94,6 +97,16 @@ public static class AuthApi
 
             var empleado = req.Tipo == TipoCliente ? null : await ingreso.EmpleadoConCredencialesAsync(req.Correo, req.Password, ct);
             var cliente = req.Tipo == TipoPersonal ? null : await ingreso.ClienteConCredencialesAsync(req.Correo, req.Password, ct);
+            // Fase 20: la cuenta deshabilitada no entra; si la contraseña era la correcta y no hay otra cuenta, recibe el mensaje.
+            var clienteDeshabilitado = cliente is { Activo: false };
+            if (clienteDeshabilitado)
+                cliente = null;
+            if (empleado is null && clienteDeshabilitado)
+            {
+                limite.Olvidar(clavePersonal);
+                limite.Olvidar(claveCliente);
+                return CuentaDeshabilitadaResultado();
+            }
             if (empleado is null && cliente is null)
             {
                 limite.RegistrarFallo(clavePersonal);
@@ -129,7 +142,7 @@ public static class AuthApi
             {
                 ResultadoCuenta.Lista lista => await SesionClienteAsync(contexto, lista.Cliente, auth, sesiones, StatusCodes.Status201Created, ct),
                 ResultadoCuenta.Invalida invalida => ErrorApi.Invalido("Revisa los datos del formulario.", invalida.Errores),
-                ResultadoCuenta.Conflicto conflicto => ErrorApi.Conflicto(conflicto.Mensaje),
+                ResultadoCuenta.Conflicto conflicto => ErrorApi.Crear(StatusCodes.Status409Conflict, conflicto.Codigo, conflicto.Mensaje),
                 _ => Results.Problem()
             };
         })
@@ -199,15 +212,16 @@ public static class AuthApi
         // La respuesta es la misma exista o no la cuenta: no revela quien tiene cuenta.
         group.MapPost("/recuperar", async (RecuperarRequest req, ServicioCodigosCuenta codigos, CancellationToken ct) =>
         {
-            if (!ReglasIngreso.TipoDeCuentaValido(req.Tipo))
+            if (!ReglasIngreso.TipoDeRecuperacionValido(req.Tipo))
                 return ErrorApi.Invalido("Tipo de cuenta no válido.");
+            var tipo = ReglasIngreso.TipoDeRecuperacion(req.Tipo);
             // Exista o no la cuenta, la respuesta tarda lo mismo: el tiempo no revela quien tiene cuenta.
             var inicio = System.Diagnostics.Stopwatch.GetTimestamp();
-            await codigos.SolicitarRecuperacionAsync(req.Tipo, req.Correo, ct);
+            await codigos.SolicitarRecuperacionAsync(tipo, req.Correo, ct);
             var restante = TiempoMinimoRecuperacion - System.Diagnostics.Stopwatch.GetElapsedTime(inicio);
             if (restante > TimeSpan.Zero)
                 await Task.Delay(restante, ct);
-            return Results.Accepted(value: new { Mensaje = ReglasIngreso.MensajeRecuperacion(req.Tipo, ServicioCodigosCuenta.MinutosRecuperacion) });
+            return Results.Accepted(value: new { Mensaje = ReglasIngreso.MensajeRecuperacion(tipo, ServicioCodigosCuenta.MinutosRecuperacion) });
         })
         .AllowAnonymous()
         .RequireRateLimiting("Login")
@@ -215,13 +229,14 @@ public static class AuthApi
 
         group.MapPost("/restablecer", async (RestablecerRequest req, ServicioCodigosCuenta codigos, LimitadorPorCuenta limite, CancellationToken ct) =>
         {
-            if (!ReglasIngreso.TipoDeCuentaValido(req.Tipo))
+            if (!ReglasIngreso.TipoDeRecuperacionValido(req.Tipo))
                 return ErrorApi.Invalido("Tipo de cuenta no válido.");
-            var cuenta = ReglasIngreso.ClaveRecuperacion(req.Tipo!, req.Correo);
+            var tipo = ReglasIngreso.TipoDeRecuperacion(req.Tipo);
+            var cuenta = ReglasIngreso.ClaveRecuperacion(tipo, req.Correo);
             if (limite.EstaBloqueada(cuenta))
                 return ErrorApi.DemasiadosIntentos();
 
-            switch (await codigos.RestablecerAsync(req.Tipo, req.Correo, req.Codigo, req.Password, ct))
+            switch (await codigos.RestablecerAsync(tipo, req.Correo, req.Codigo, req.Password, ct))
             {
                 case ResultadoRestablecer.Restablecida:
                     limite.Olvidar(cuenta);
@@ -266,6 +281,10 @@ public static class AuthApi
     }
 
     private static object Usuario(Empleado empleado) => new { empleado.IdEmpleado, empleado.Nombre, empleado.Apellido, empleado.Email, empleado.Rol };
+
+    // Fase 20: el texto exacto que pidió el dueño, el mismo del correo que recibe el cliente al deshabilitarlo.
+    internal static IResult CuentaDeshabilitadaResultado() =>
+        ErrorApi.Crear(StatusCodes.Status403Forbidden, Negocio.Cuentas.CuentaDeshabilitada.Codigo, Negocio.Cuentas.CuentaDeshabilitada.Mensaje);
 
     internal static async Task<IResult> SesionClienteAsync(HttpContext contexto, Cliente cliente, AuthService auth, ServicioSesiones sesiones, int estado, CancellationToken ct)
     {

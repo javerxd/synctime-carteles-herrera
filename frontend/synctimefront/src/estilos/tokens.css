@@ -51,6 +51,9 @@
   --primitivo-verde-200: #bbf7d0;
   --primitivo-verde-700: #15803d;
   --primitivo-verde-800: #166534;
+  /* Fase 20: el verde de WhatsApp para su botón. */
+  --primitivo-whatsapp-500: #008d5f;
+  --primitivo-whatsapp-600: #007a52;
   --primitivo-amarillo-50: #fefce8;
   --primitivo-amarillo-100: #fef9c3;
   --primitivo-amarillo-200: #fde68a;
@@ -143,12 +146,12 @@
   --color-lateral-salir: var(--primitivo-rojo-700);
   --color-lateral-salir-hover: var(--primitivo-rojo-800);
 
-  /* Botones de exportación de reportes (fase 13B): Excel verde, CSV azul y PDF rojo, con texto blanco ≥ 4,5:1. Color liso: el
+  /* Botones de exportación del dashboard (fase 13B; fase 20, Fase 11: sin CSV): Excel verde y PDF rojo, con texto blanco ≥ 4,5:1. Color liso: el
      panel del taller no lleva degradados ni resplandor. El rojo es el mismo de «Cerrar sesión». */
   --color-exportar-excel: var(--primitivo-verde-700);
   --color-exportar-excel-hover: var(--primitivo-verde-800);
-  --color-exportar-csv: var(--primitivo-azul-700);
-  --color-exportar-csv-hover: var(--primitivo-azul-800);
+  --color-whatsapp: var(--primitivo-whatsapp-500);
+  --color-whatsapp-hover: var(--primitivo-whatsapp-600);
   --color-exportar-pdf: var(--primitivo-rojo-700);
   --color-exportar-pdf-hover: var(--primitivo-rojo-800);
   --color-sobre-exportar: var(--primitivo-blanco);
@@ -265,6 +268,16 @@
   --boton-fantasma-fondo-hover: var(--color-hover-neutro);
   --boton-peligro-fondo: var(--tono-peligro-solido);
   --boton-peligro-texto: var(--color-sobre-acento);
+  /* Fase 20 (Personal): verde para crear algo nuevo y para WhatsApp (texto y logo blancos; 5:1 sobre el verde 700). */
+  --boton-crear-fondo: var(--tono-exito-solido);
+  --boton-crear-fondo-hover: var(--tono-exito-texto);
+  --boton-crear-texto: var(--color-sobre-acento);
+  /* Fase 20 (cierre): ver información (por ejemplo, «Ver detalle» en la auditoría): azul con letras blancas (6,7:1). */
+  --boton-info-fondo: var(--tono-info-solido);
+  --boton-info-fondo-hover: var(--tono-info-texto);
+  --boton-info-texto: var(--color-sobre-acento);
+  --boton-whatsapp-fondo: var(--color-whatsapp);
+  --boton-whatsapp-fondo-hover: var(--color-whatsapp-hover);
 
   /* Campos */
   --campo-alto: var(--tamano-control);
@@ -278,6 +291,9 @@
   --campo-marcador: var(--color-texto-tenue);
   --campo-etiqueta: var(--color-texto);
   --campo-ayuda: var(--color-texto-secundario);
+  /* Fase 20 (cierre): lo que ocupa la etiqueta de un campo (su renglón y el espacio hasta el cuadro). Lo usa lo que va en
+     una fila de campos alineada arriba sin etiqueta propia (chips, botones), para quedar a la altura de los cuadros. */
+  --campo-alto-etiqueta: calc(var(--tamano-sm) * var(--interlineado-compacto) + var(--espacio-1-5));
   --campo-error: var(--tono-peligro-texto);
 
   /* Tarjeta */

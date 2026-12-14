@@ -5,8 +5,9 @@ using LetrerosHerreraSYNCTIMEapi.Negocio.Reportes;
 namespace LetrerosHerreraSYNCTIMEapi.Infraestructura.Reportes;
 
 // Fase 13A (RNFP18): los archivos de las exportaciones (privados, fuera del repositorio). El nombre sale SOLO del identificador del trabajo
-// y del formato permitido ({32 hex}.xlsx|csv|pdf): texto de la persona nunca llega al almacen, y un identificador o formato fuera de lo
+// y del formato permitido ({32 hex}.xlsx|pdf): texto de la persona nunca llega al almacen, y un identificador o formato fuera de lo
 // esperado no produce ningun nombre (no hay recorrido de carpetas posible). Desde la fase 16C-1 el almacen es IAlmacenArchivos (disco o Blob).
+// La purga reconoce tambien los .csv: son los que quedaron de antes de la fase 20 (Fase 11), cuando el CSV era un formato.
 public sealed partial class AlmacenExportaciones(IAlmacenArchivos almacen)
 {
     [GeneratedRegex(@"^[0-9a-f]{32}\.(xlsx|csv|pdf)(\.tmp)?\z")]

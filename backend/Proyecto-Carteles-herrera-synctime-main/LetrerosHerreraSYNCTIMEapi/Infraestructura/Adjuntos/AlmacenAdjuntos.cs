@@ -17,7 +17,8 @@ public sealed class OpcionesAdjuntos
 public enum VersionAdjunto { Miniatura, Archivo }
 
 // Archivos de los adjuntos (fase 7): una imagen queda como "{clave}-grande.webp" y
-// "{clave}-miniatura.webp" (ya sin metadatos), y un PDF como "{clave}.pdf", tal cual se subio. La clave
+// "{clave}-miniatura.webp" (ya sin metadatos), un PDF como "{clave}.pdf" y un original (fase 20: TIFF, SVG, EPS, RAW o AVIF)
+// como "{clave}.original", los dos tal cual se subieron (el nombre no dice el formato: nunca se sirve por extension). La clave
 // es aleatoria (128 bits) y solo se usan nombres con ese formato exacto: un nombre armado con datos de la
 // peticion nunca llega al almacen. Desde la fase 16C-1 el almacen es IAlmacenArchivos (disco o Blob).
 public sealed partial class AlmacenAdjuntos(IAlmacenArchivos almacen)
@@ -28,7 +29,7 @@ public sealed partial class AlmacenAdjuntos(IAlmacenArchivos almacen)
     private static partial Regex Clave();
 
     private static IEnumerable<string> Nombres(string clave) =>
-        [$"{clave}-grande.webp", $"{clave}-miniatura.webp", $"{clave}.pdf"];
+        [$"{clave}-grande.webp", $"{clave}-miniatura.webp", $"{clave}.pdf", $"{clave}.original"];
 
     public async Task GuardarImagenAsync(string clave, ImagenProcesada imagen, CancellationToken ct)
     {
@@ -39,14 +40,19 @@ public sealed partial class AlmacenAdjuntos(IAlmacenArchivos almacen)
     public Task GuardarPdfAsync(string clave, byte[] datos, CancellationToken ct) =>
         almacen.GuardarAsync(AreasAlmacen.Adjuntos, $"{clave}.pdf", datos, ct);
 
-    // El archivo pedido abierto para enviarlo, o null si la clave no tiene el formato o el archivo no existe.
-    public async Task<ArchivoAbierto?> AbrirAsync(string clave, bool esPdf, VersionAdjunto version, CancellationToken ct)
+    public Task GuardarOriginalAsync(string clave, byte[] datos, CancellationToken ct) =>
+        almacen.GuardarAsync(AreasAlmacen.Adjuntos, $"{clave}.original", datos, ct);
+
+    // El archivo pedido abierto para enviarlo, o null si la clave no tiene el formato o el archivo no existe. Un PDF o un
+    // original no tienen miniatura.
+    public async Task<ArchivoAbierto?> AbrirAsync(string clave, string tipo, VersionAdjunto version, CancellationToken ct)
     {
         if (!Clave().IsMatch(clave))
             return null;
-        var nombre = esPdf
-            ? (version == VersionAdjunto.Archivo ? $"{clave}.pdf" : null)
-            : $"{clave}-{(version == VersionAdjunto.Miniatura ? "miniatura" : "grande")}.webp";
+        var nombre = tipo == Models.AdjuntoSolicitud.TipoImagen
+            ? $"{clave}-{(version == VersionAdjunto.Miniatura ? "miniatura" : "grande")}.webp"
+            : version != VersionAdjunto.Archivo ? null
+            : tipo == Models.AdjuntoSolicitud.TipoPdf ? $"{clave}.pdf" : $"{clave}.original";
         return nombre is null ? null : await almacen.AbrirAsync(AreasAlmacen.Adjuntos, nombre, ct);
     }
 

@@ -66,14 +66,12 @@
   gap: var(--espacio-3);
 }
 
-.separador {
-  display: grid;
-  gap: var(--espacio-3);
-  padding-top: var(--espacio-4);
-  border-top: 1px solid var(--color-borde);
-}
-
-.separador p {
+/* Fase 20: «¿Aún no tienes cuenta? Crear cuenta», arriba del ingreso. */
+.crearCuenta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--espacio-2) var(--espacio-3);
   color: var(--color-texto-secundario);
   font-size: var(--tamano-sm);
 }

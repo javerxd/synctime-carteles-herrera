@@ -1,0 +1,22 @@
+/* Fase 20 (revisión): «Solicitar cotización» de la portada nunca parte su texto en dos líneas. */
+.unaLinea {
+  flex: none;
+  white-space: nowrap;
+}
+
+/* En anchos muy estrechos queda solo el icono; el texto sigue en el nombre accesible (aria-label). */
+@media (max-width: 22.5rem) {
+  .etiqueta {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+
+  .unaLinea {
+    padding-inline: 0;
+  }
+}

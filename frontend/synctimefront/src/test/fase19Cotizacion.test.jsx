@@ -11,12 +11,13 @@ describe('cálculo por medidas', () => {
     expect(tipoDeMaterial('m2')).toBe('m2');
     expect(tipoDeMaterial(' M² ')).toBe('m2');
     expect(tipoDeMaterial('metro lineal')).toBe('ml');
-    expect(tipoDeMaterial('litro')).toBe('unidad');
+    expect(tipoDeMaterial('litro')).toBe('L');
+    expect(tipoDeMaterial('rollo')).toBe('unidad');
   });
 
-  it('pasa cm a m² y redondea hacia arriba al centésimo', () => {
+  it('pasa cm a m² y redondea hacia arriba a 4 decimales (fase 20, Fase 5)', () => {
     expect(cantidadPorMedidas(linea({ tipo: 'm2', ancho: '40', alto: '20', unidadMedidas: 'cm', piezas: '3' }))).toBe(0.24);
-    expect(cantidadPorMedidas(linea({ tipo: 'm2', ancho: '5', alto: '5', unidadMedidas: 'cm', piezas: '1' }))).toBe(0.01);
+    expect(cantidadPorMedidas(linea({ tipo: 'm2', ancho: '5', alto: '5', unidadMedidas: 'cm', piezas: '1' }))).toBe(0.0025);
     expect(cantidadPorMedidas(linea({ tipo: 'm2', ancho: '1,5', alto: '2', unidadMedidas: 'm', piezas: '1' }))).toBe(3);
     expect(cantidadPorMedidas(linea({ tipo: 'ml', ancho: '125', unidadMedidas: 'cm', piezas: '2' }))).toBe(2.5);
   });

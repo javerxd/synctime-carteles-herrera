@@ -1,0 +1,137 @@
+/* Fase 20 (Fase 10): «Reseñas en Google», al estilo de Google: tarjetas blancas, inicial en círculo, estrellas amarillas y el logo. */
+.seccion {
+  --estrella-google: #fbbc04;
+  padding: var(--espacio-16) 0;
+  background: var(--color-fondo-alterno);
+  scroll-margin-top: var(--altura-barra);
+}
+
+.contenedor {
+  display: grid;
+  gap: var(--espacio-6);
+  max-width: var(--ancho-contenido);
+  margin: 0 auto;
+  padding: 0 var(--margen-pagina);
+}
+
+.encabezado {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: var(--espacio-4);
+}
+
+.titulo {
+  margin: 0;
+  font-size: clamp(1.75rem, 1.3rem + 1.5vw, 2.25rem);
+  font-weight: 400;
+  text-wrap: balance;
+}
+
+.titulo strong {
+  font-weight: 800;
+}
+
+.resumen {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--espacio-2);
+  margin: var(--espacio-2) 0 0;
+}
+
+.nota {
+  font-size: var(--tamano-2xl, 1.5rem);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.total {
+  color: var(--color-texto-secundario);
+  font-size: var(--tamano-sm);
+}
+
+.estrellas {
+  display: inline-flex;
+  gap: 2px;
+}
+
+.llena {
+  color: var(--estrella-google);
+  fill: var(--estrella-google);
+}
+
+.vacia {
+  color: var(--color-borde-fuerte);
+}
+
+.lista {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  gap: var(--espacio-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.resena {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espacio-3);
+  padding: var(--espacio-5);
+  border: 1px solid var(--color-borde);
+  border-radius: var(--radio-lg);
+  background: var(--color-superficie);
+  box-shadow: var(--sombra-reposo);
+}
+
+.autor {
+  display: flex;
+  align-items: center;
+  gap: var(--espacio-3);
+}
+
+.avatar {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  inline-size: 2.5rem;
+  block-size: 2.5rem;
+  border-radius: 50%;
+  background: var(--color-acento);
+  color: var(--color-sobre-acento);
+  font-weight: 700;
+}
+
+.nombre {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.fecha {
+  color: var(--color-texto-secundario);
+  font-size: var(--tamano-sm);
+}
+
+.logoGoogle {
+  flex-shrink: 0;
+}
+
+.texto {
+  margin: 0;
+  line-height: var(--interlineado-texto);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.verTodas {
+  display: inline-flex;
+  justify-self: center;
+  align-items: center;
+  gap: var(--espacio-1);
+  color: var(--color-acento);
+  font-weight: var(--peso-seminegrita);
+}

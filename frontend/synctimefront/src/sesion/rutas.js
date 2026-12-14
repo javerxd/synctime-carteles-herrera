@@ -13,12 +13,13 @@ export function rutaInterna(destino, porDefecto) {
 /**
  * Fase 18 (I): adónde volver tras el ingreso único, según el tipo de cuenta con la que se entró. Lo que pidió la guarda, si es
  * de ese lado del sitio (el panel para el personal; lo demás para el cliente) y no viene de una salida, que es otra persona;
- * si no, el inicio de ese tipo: /panel o /cuenta.
+ * si no, el inicio de ese tipo. Fase 20: el cliente llega a «Mis solicitudes»; el personal, a /panel (el Dashboard para
+ * dueño y administrador, el inicio de su panel para el operario).
  */
 export function destinoTrasIngresar(estado, tipo) {
   const desde = estado?.motivo !== 'salida' ? estado?.desde : null;
   const ruta = desde?.pathname ? `${desde.pathname}${desde.search ?? ''}` : null;
   const delPanel = typeof ruta === 'string' && /^\/panel(?:[/?#]|$)/.test(ruta);
   if (tipo === 'empleado') return rutaInterna(delPanel ? ruta : null, '/panel');
-  return rutaInterna(delPanel ? null : ruta, '/cuenta');
+  return rutaInterna(delPanel ? null : ruta, '/cuenta/solicitudes');
 }

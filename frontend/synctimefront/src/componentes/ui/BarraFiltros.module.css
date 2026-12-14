@@ -7,11 +7,13 @@
   background: var(--color-fondo-alterno);
 }
 
-/* Los filtros se acomodan solos: uno por fila en el teléfono, varios por fila en el escritorio */
+/* Los filtros se acomodan solos: uno por fila en el teléfono, varios por fila en el escritorio.
+   Fase 20 (cierre): alineados arriba, para que la etiqueta y el cuadro de cada filtro queden a la misma altura aunque un
+   vecino lleve una ayuda debajo («N.º, nombre, teléfono o RUT»); alineados abajo, la ayuda empujaba su etiqueta hacia arriba. */
 .controles {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
-  align-items: end;
+  align-items: start;
   gap: var(--espacio-3) var(--espacio-4);
 }
 

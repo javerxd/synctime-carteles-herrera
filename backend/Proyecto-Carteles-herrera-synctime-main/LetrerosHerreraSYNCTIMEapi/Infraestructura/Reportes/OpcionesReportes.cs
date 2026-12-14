@@ -1,7 +1,8 @@
 namespace LetrerosHerreraSYNCTIMEapi.Infraestructura.Reportes;
 
 // Fase 13A (RNFP18): la configuracion de las exportaciones de reportes (seccion «Reportes» de appsettings). Valores por omision
-// = los del plan aprobado: archivos que vencen a las 24 horas, tope de 50.000 filas y dos trabajos a la vez.
+// = los del plan aprobado: archivos que vencen a las 24 horas y dos trabajos a la vez. Fase 20 (Fase 11): sin tope de filas: lo
+// unico que se exporta es el dashboard, que tiene unas decenas.
 public sealed class OpcionesReportes
 {
     public const string Seccion = "Reportes";
@@ -12,12 +13,6 @@ public sealed class OpcionesReportes
 
     // Cuanto dura el archivo despues de terminar; pasado ese plazo se borra y la descarga responde 410.
     public int HorasDeVigencia { get; set; } = 24;
-
-    // Un reporte con mas filas que esto se rechaza («acota el rango»); nunca se genera a medias.
-    public int MaximoDeFilas { get; set; } = 50_000;
-
-    // El PDF tiene un tope propio, mas bajo: generarlo con 50.000 filas pasa de los 120 segundos y de 1 GB de memoria.
-    public int MaximoDeFilasPdf { get; set; } = 10_000;
 
     // Trabajos que se generan a la vez, y el tiempo maximo de cada uno.
     public int MaximoSimultaneos { get; set; } = 2;

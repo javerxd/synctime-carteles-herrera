@@ -166,6 +166,8 @@ public static class GoogleApi
                 });
             case ResultadoGoogle.CuentaExistente:
                 return ErrorApi.Crear(StatusCodes.Status409Conflict, "cuenta_existente", ServicioGoogle.MensajeCuentaExistente);
+            case ResultadoGoogle.CuentaDeshabilitada:
+                return AuthApi.CuentaDeshabilitadaResultado();
             case ResultadoGoogle.TokenInvalido:
                 return ErrorApi.Crear(anonimo ? StatusCodes.Status401Unauthorized : StatusCodes.Status400BadRequest, "google_token_invalido", ServicioGoogle.MensajeTokenInvalido);
             case ResultadoGoogle.PaseInvalido:

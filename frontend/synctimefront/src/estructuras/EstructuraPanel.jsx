@@ -3,7 +3,7 @@ import { useSesion } from '../sesion/sesion';
 import { EstructuraLateral } from './EstructuraLateral';
 import { menuPara } from './navegacion';
 
-const NOMBRE_ROL = { 'dueño': 'Dueño', administrador: 'Administrador', 'diseñador': 'Diseñador', operario: 'Operario' };
+const NOMBRE_ROL = { 'dueño': 'Dueño', administrador: 'Administrador', operario: 'Operario' };
 
 /**
  * Estructura del panel interno: menú lateral azul (fijo en escritorio, cajón en el teléfono) con «Volver a la
@@ -14,11 +14,11 @@ export function EstructuraPanel() {
   const { usuario, tieneRol, salir } = useSesion();
   const navegar = useNavigate();
 
+  // Fase 20: al salir se vuelve a la portada (la sesión vencida sigue llevando a /ingresar con su aviso, desde la guarda).
   function cerrarSesion() {
-    const destino = '/ingresar';
-    navegar(destino, { replace: true, state: { motivo: 'salida' } });
-    // Si la API no cerró la sesión, el acceso del personal lo explica.
-    salir().catch((error) => navegar(destino, { replace: true, state: { motivo: 'salida', errorSalida: error.message } }));
+    navegar('/', { replace: true });
+    // Si la API no cerró la sesión, el ingreso lo explica.
+    salir().catch((error) => navegar('/ingresar', { replace: true, state: { motivo: 'salida', errorSalida: error.message } }));
   }
 
   return (

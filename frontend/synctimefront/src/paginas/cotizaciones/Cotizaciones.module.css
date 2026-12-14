@@ -324,6 +324,12 @@
     grid-template-columns: minmax(0, 2fr) minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1.2fr);
     align-items: start;
   }
+
+  /* Fase 20 (Fase 5): sin «Medida», el material, la cantidad y el costo unitario ocupan la fila con dos columnas iguales,
+     así las casillas de cantidad y de costo quedan del mismo ancho y a la misma altura. */
+  .camposSimples {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr);
+  }
 }
 
 .pieLinea {
@@ -360,14 +366,24 @@
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
   gap: var(--espacio-3);
-  align-items: end;
+  align-items: start;
+}
+
+/* Fase 20 (Fase 8): el descuento, con su selector $ / %. Fase 20 (cierre): en su propia fila, con el selector y el monto lado
+   a lado y alineados arriba; encima del monto, el selector bajaba al monto respecto de los demás montos de la fila. */
+.descuento {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: var(--espacio-3);
+  align-items: start;
 }
 
 .dosMontos {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
   gap: var(--espacio-3);
-  align-items: end;
+  align-items: start;
 }
 
 /* El pie del editor: el total a la izquierda y las acciones a la derecha. */

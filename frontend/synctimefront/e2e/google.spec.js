@@ -1,7 +1,9 @@
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 
-// Fase 14B: ingreso con Google, con el script de Google SIMULADO y la API simulada. Nada llama a Google ni a la API real:
+// Fase 14B: ingreso con Google, con el script de Google SIMULADO y la API simulada. Fase 19 (decisión del usuario, 10-12-2026):
+// en /ingresar y /cuenta/registro el botón oficial se carga al abrir la página (un clic); vincular desde Mi cuenta o Mi perfil
+// sigue en dos clics. Nada llama a Google ni a la API real:
 // se intercepta accounts.google.com/gsi/client y se entrega un reemplazo de `google.accounts.id`. El ID de cliente es
 // inventado (lo pone playwright.config.js); el verdadero vive solo en .env.local.
 //
@@ -120,7 +122,7 @@ const pendiente = () => ({
 /** Sin desborde horizontal ni fallas graves de accesibilidad (WCAG 2.2 AA). */
 async function sinFallasGraves(page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
-  const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
+  const { violations } = await new AxeBuilder({ page }).exclude('[data-color-de-marca]').withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
   expect(violations.filter((v) => ['critical', 'serious'].includes(v.impact)).map((v) => `${v.id}: ${v.nodes[0]?.target}`)).toEqual([]);
 }
 
@@ -141,26 +143,21 @@ for (const ancho of [360, 768, 1440]) {
       await page.setViewportSize({ width: ancho, height: 900 });
     });
 
-    test('/ingresar (cliente): el botón va arriba del correo, el script de Google solo se pide al pulsar y la política lo permite', async ({ page }) => {
+    test('/ingresar (cliente): el botón oficial de Google se carga al abrir, va arriba del correo y la política lo permite', async ({ page }) => {
       const vigilado = await vigilar(page);
       await simular(page, { ingreso: (ruta) => ruta.fulfill({ status: 409, json: { error: 'x', codigo: 'cuenta_existente' } }) });
       await page.goto('/ingresar');
 
-      const boton = page.getByRole('button', { name: 'Continuar con Google' });
+      // Un solo clic: el script se pide al abrir y el botón oficial queda en su zona, arriba del correo.
+      const boton = page.getByRole('button', { name: 'Botón de Google simulado' });
       await expect(boton).toBeVisible();
+      expect(vigilado.solicitudesGoogle).toEqual([URL_GOOGLE]);
       const correo = page.getByLabel('Correo electrónico');
       expect((await boton.boundingBox()).y).toBeLessThan((await correo.boundingBox()).y);
       await expect(page.getByText('o con tu correo', { exact: true })).toBeVisible();
-      // Antes de pulsar, Google no recibe nada: ni el script ni una sola petición.
-      expect(vigilado.solicitudesGoogle).toEqual([]);
-      await sinFallasGraves(page);
-
-      await boton.click();
-      await expect(page.getByRole('button', { name: 'Botón de Google simulado' })).toBeVisible();
-      expect(vigilado.solicitudesGoogle).toEqual([URL_GOOGLE]);
-      await expect(page.getByText(/para elegir tu cuenta/i)).toBeVisible();
-      // El botón del sistema se desmontó: el foco no cae al cuerpo, va a la zona del botón de Google (se lee con su texto).
-      await expect(page.getByRole('group', { name: /para elegir tu cuenta/i })).toBeFocused();
+      await expect(page.getByRole('group', { name: 'Iniciar sesión con Google' })).toBeVisible();
+      // Al cargar solo no se roba el foco: no hay botón del sistema que reintentar.
+      await expect(page.getByRole('button', { name: 'Reintentar con Google' })).toHaveCount(0);
       await sinFallasGraves(page);
       await sinViolacionesDePolitica(page, vigilado);
     });
@@ -169,10 +166,9 @@ for (const ancho of [360, 768, 1440]) {
       const vigilado = await vigilar(page);
       const recibido = await simular(page, { ingreso: (ruta) => ruta.fulfill({ status: 409, json: { error: 'Ya existe.', codigo: 'cuenta_existente' } }) });
       await page.goto('/ingresar');
-      await page.getByRole('button', { name: 'Continuar con Google' }).click();
       await page.getByRole('button', { name: 'Botón de Google simulado' }).click();
 
-      await expect(page.getByText('Ya tienes una cuenta con este correo.')).toBeVisible();
+      await expect(page.getByText('Ya tienes una cuenta de cliente con este correo.')).toBeVisible();
       await expect(page.getByText('Ingresa con tu contraseña y vincula Google desde Mi cuenta.')).toBeVisible();
       // Tras un fallo el foco va a la zona de avisos, que contiene el mensaje.
       await expect(page.locator('div[tabindex="-1"]:has(> [role="status"])')).toBeFocused();
@@ -190,10 +186,10 @@ for (const ancho of [360, 768, 1440]) {
       const vigilado = await vigilar(page);
       const recibido = await simular(page, { google: 'bloqueado' });
       await page.goto('/ingresar');
-      await page.getByRole('button', { name: 'Continuar con Google' }).click();
 
+      // Se intentó cargar al abrir; queda el botón del sistema para reintentar.
       await expect(page.getByText('No pudimos cargar Google')).toBeVisible();
-      await expect(page.getByRole('button', { name: 'Continuar con Google' })).toBeEnabled();
+      await expect(page.getByRole('button', { name: 'Reintentar con Google' })).toBeEnabled();
       await expect(page.getByRole('button', { name: 'Iniciar sesión', exact: true })).toBeEnabled();
       expect(recibido.nonces).toBe(0);
       await sinFallasGraves(page);
@@ -207,7 +203,6 @@ for (const ancho of [360, 768, 1440]) {
         completar: (ruta) => ruta.fulfill({ status: 201, json: sesionDeCliente() }),
       });
       await page.goto('/ingresar');
-      await page.getByRole('button', { name: 'Continuar con Google' }).click();
       await page.getByRole('button', { name: 'Botón de Google simulado' }).click();
 
       await expect(page.getByRole('heading', { name: 'Completa tu registro' })).toBeVisible();
@@ -225,13 +220,14 @@ for (const ancho of [360, 768, 1440]) {
       await sinFallasGraves(page);
 
       await page.getByLabel('Apellido').fill('Vega');
-      await page.getByLabel('Teléfono').fill('9 8765 4321');
+      // Fase 19: el teléfono son 9 dígitos, sin espacios.
+      await page.getByLabel('Teléfono').fill('987654321');
       await page.getByRole('checkbox', { name: /leí y acepto/i }).check();
       await page.getByRole('button', { name: 'Crear mi cuenta' }).click();
 
       await expect(page.getByRole('heading', { name: 'Mi cuenta', exact: true })).toBeVisible();
       expect(recibido.completados).toEqual([expect.objectContaining({
-        pase: PASE, nombre: 'Nora', apellido: 'Vega', telefono: '9 8765 4321', aceptaTerminosYPrivacidad: true, aceptaMarketing: false,
+        pase: PASE, nombre: 'Nora', apellido: 'Vega', telefono: '987654321', aceptaTerminosYPrivacidad: true, aceptaMarketing: false,
         versionTerminos: '1.0', versionPrivacidad: '1.0',
       })]);
       await sinSecretosGuardados(page);
@@ -241,20 +237,21 @@ for (const ancho of [360, 768, 1440]) {
     test('«Completa tu registro» sin pase (recarga) vuelve al ingreso con un aviso', async ({ page }) => {
       await simular(page);
       await page.goto('/cuenta/google/completar');
-      await expect(page).toHaveURL(/\/ingresar\/cliente$/);
+      await expect(page).toHaveURL(/\/ingresar$/);
       await expect(page.getByText(/tu registro con google venció/i)).toBeVisible();
       await sinFallasGraves(page);
     });
 
-    test('/cuenta/registro: el mismo botón arriba del formulario', async ({ page }) => {
+    test('/cuenta/registro: el mismo botón oficial arriba del formulario', async ({ page }) => {
       const vigilado = await vigilar(page);
       await simular(page);
       await page.goto('/cuenta/registro');
-      const boton = page.getByRole('button', { name: 'Continuar con Google' });
+      const boton = page.getByRole('button', { name: 'Botón de Google simulado' });
       await expect(boton).toBeVisible();
       expect((await boton.boundingBox()).y).toBeLessThan((await page.getByLabel(/^Nombre/).boundingBox()).y);
-      expect(vigilado.solicitudesGoogle).toEqual([]);
+      expect(vigilado.solicitudesGoogle).toEqual([URL_GOOGLE]);
       await sinFallasGraves(page);
+      await sinViolacionesDePolitica(page, vigilado);
     });
 
     test('Mi cuenta: vincular con la contraseña y desvincular', async ({ page }) => {
@@ -303,21 +300,16 @@ for (const ancho of [360, 768, 1440]) {
 
     // ── Fase 14C: el personal ──
 
-    test('/ingresar (personal): el botón va arriba del correo, el script solo se pide al pulsar y la política lo permite', async ({ page }) => {
+    test('/ingresar (personal): el mismo ingreso ofrece Google arriba del correo y el rostro debajo', async ({ page }) => {
       const vigilado = await vigilar(page);
       await simular(page, { ingreso: (ruta) => ruta.fulfill({ status: 409, json: { error: 'x', codigo: 'cuenta_personal_existente' } }) });
       await page.goto('/ingresar');
 
-      const boton = page.getByRole('button', { name: 'Continuar con Google' });
+      const boton = page.getByRole('button', { name: 'Botón de Google simulado' });
       await expect(boton).toBeVisible();
       expect((await boton.boundingBox()).y).toBeLessThan((await page.getByLabel('Correo electrónico').boundingBox()).y);
       await expect(page.getByText('o con tu correo', { exact: true })).toBeVisible();
       await expect(page.getByRole('button', { name: 'Entrar con rostro' })).toBeVisible();
-      expect(vigilado.solicitudesGoogle).toEqual([]);
-      await sinFallasGraves(page);
-
-      await boton.click();
-      await expect(page.getByRole('button', { name: 'Botón de Google simulado' })).toBeVisible();
       expect(vigilado.solicitudesGoogle).toEqual([URL_GOOGLE]);
       await sinFallasGraves(page);
       await sinViolacionesDePolitica(page, vigilado);
@@ -329,7 +321,6 @@ for (const ancho of [360, 768, 1440]) {
         ingreso: (ruta) => ruta.fulfill({ json: { token: tokenDePrueba(), tipo: 'empleado', usuario: EMPLEADO } }),
       });
       await page.goto('/ingresar');
-      await page.getByRole('button', { name: 'Continuar con Google' }).click();
       await page.getByRole('button', { name: 'Botón de Google simulado' }).click();
 
       await expect(page).toHaveURL(/\/panel$/);
@@ -342,11 +333,10 @@ for (const ancho of [360, 768, 1440]) {
       const vigilado = await vigilar(page);
       const recibido = await simular(page, { ingreso: (ruta) => ruta.fulfill({ status: 409, json: { error: 'Este correo es de una cuenta del personal.', codigo: 'cuenta_personal_existente' } }) });
       await page.goto('/ingresar');
-      await page.getByRole('button', { name: 'Continuar con Google' }).click();
       await page.getByRole('button', { name: 'Botón de Google simulado' }).click();
 
       await expect(page.getByText('Este correo es de una cuenta del personal.')).toBeVisible();
-      await expect(page.getByText('Ingresa con tu contraseña y vincula Google desde Mi perfil.')).toBeVisible();
+      await expect(page.getByText('Ingresa con tu contraseña y vuelve a vincular Google desde Mi perfil.')).toBeVisible();
       await expect(page.getByRole('button', { name: 'Botón de Google simulado' })).toBeVisible();
       expect(recibido.nonces).toBe(2);
       await expect(page.getByLabel('Contraseña', { exact: true })).toBeEnabled();

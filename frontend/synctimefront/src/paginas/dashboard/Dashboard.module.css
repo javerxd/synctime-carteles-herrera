@@ -1,0 +1,648 @@
+/* Fase 20 (revisión de la profesora Morelia, Fase 4): dashboard con storytelling. Blancos y grises; el color va solo en
+   los datos (rampa azul para los estados, paleta categórica para las categorías) y el texto siempre en las tintas de texto. */
+.pagina {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--espacio-6);
+  max-width: 76rem;
+  margin: 0 auto;
+}
+
+.cabecera {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--espacio-4);
+}
+
+.titulo {
+  font-size: var(--tamano-2xl);
+}
+
+.bajada {
+  margin-top: var(--espacio-1);
+  color: var(--color-texto-secundario);
+  font-size: var(--tamano-sm);
+}
+
+.subtitulo {
+  font-size: var(--tamano-lg);
+}
+
+/* ── Barra del período: listas compactas, sin botones ── */
+.barra {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--espacio-2) var(--espacio-3);
+}
+
+.lista {
+  display: grid;
+  gap: var(--espacio-1);
+}
+
+.etiquetaLista {
+  color: var(--color-texto-secundario);
+  font-size: var(--tamano-xs);
+  font-weight: var(--peso-seminegrita);
+}
+
+.marcoControl {
+  position: relative;
+  display: block;
+}
+
+.control {
+  min-width: 7.5rem;
+  min-height: 2.75rem;
+  padding: 0 var(--espacio-8) 0 var(--espacio-3);
+  border: 1px solid var(--color-borde-control);
+  border-radius: var(--radio-md);
+  background: var(--color-superficie);
+  color: var(--color-texto);
+  font-size: var(--tamano-sm);
+  appearance: none;
+  cursor: pointer;
+}
+
+.control:focus-visible {
+  border-color: var(--color-foco);
+  outline: 2px solid var(--color-foco);
+  outline-offset: 1px;
+}
+
+.flecha {
+  position: absolute;
+  top: 50%;
+  right: var(--espacio-2-5);
+  color: var(--color-texto-secundario);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+/* ── Resultados: una rejilla alineada, de arriba abajo y de izquierda a derecha ── */
+.resultados {
+  display: grid;
+  gap: var(--espacio-4);
+  container-type: inline-size;
+}
+
+.rejilla {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--espacio-5);
+  transition: opacity var(--duracion-estado) var(--curva-estandar);
+}
+
+/* Dos columnas según el ancho del contenido (sin el menú lateral), no el de la ventana: con el menú abierto a 1024 px,
+   dos tarjetas de 330 px no alcanzan para las tablas. */
+@container (min-width: 50rem) {
+  .rejilla {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .completo {
+    grid-column: 1 / -1;
+  }
+}
+
+.recargando {
+  opacity: 0.6;
+}
+
+.mitad,
+.completo {
+  min-width: 0;
+}
+
+.bloque {
+  display: grid;
+  align-content: start;
+  gap: var(--espacio-4);
+  padding: var(--espacio-5);
+  border: 1px solid var(--tarjeta-borde);
+  border-radius: var(--tarjeta-radio);
+  background: var(--tarjeta-fondo);
+  box-shadow: var(--tarjeta-sombra);
+}
+
+.tituloBloque {
+  font-size: var(--tamano-md);
+}
+
+.cabeceraBloque {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--espacio-3);
+}
+
+.descripcionBloque {
+  color: var(--color-texto-secundario);
+  font-size: var(--tamano-sm);
+}
+
+.nota {
+  color: var(--color-texto-secundario);
+  font-size: var(--tamano-xs);
+}
+
+.vacio {
+  padding: var(--espacio-4) 0;
+  color: var(--color-texto-secundario);
+  font-size: var(--tamano-sm);
+}
+
+/* ── Cifras: nombre completo, qué mide, valor y variación ── */
+.cifra {
+  display: grid;
+  align-content: start;
+  gap: var(--espacio-1);
+  min-width: 0;
+}
+
+.nombreCifra {
+  font-size: var(--tamano-sm);
+  font-weight: var(--peso-seminegrita);
+}
+
+.descripcionCifra {
+  color: var(--color-texto-secundario);
+  font-size: var(--tamano-xs);
+}
+
+.valorCifra {
+  margin-top: var(--espacio-1);
+  font-size: var(--tamano-2xl);
+  font-weight: var(--peso-negrita);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+
+.variacion {
+  display: flex;
+  align-items: center;
+  gap: var(--espacio-1);
+  color: var(--color-texto-secundario);
+  font-size: var(--tamano-sm);
+}
+
+.iconoVariacion {
+  flex: none;
+}
+
+.detalleCifra {
+  color: var(--color-texto-secundario);
+  font-size: var(--tamano-sm);
+}
+
+.enlacesCifra {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--espacio-1) var(--espacio-4);
+}
+
+.enlaceCifra {
+  justify-self: start;
+  font-size: var(--tamano-sm);
+  font-weight: var(--peso-seminegrita);
+}
+
+.cifras3 {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: var(--espacio-5) var(--espacio-6);
+}
+
+.medidor {
+  display: block;
+  height: 0.5rem;
+  margin-top: var(--espacio-1);
+  overflow: hidden;
+  border-radius: var(--radio-pildora);
+  background: var(--color-fondo-hundido);
+}
+
+.medidor span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: #1b64be;
+}
+
+/* ── Trabajos: una barra alta repartida por estado y su leyenda ── */
+.barraEstados {
+  display: flex;
+  gap: 2px;
+  height: 1.5rem;
+  overflow: hidden;
+  border-radius: 4px;
+}
+
+.barraEstados span {
+  min-width: 4px;
+  flex-basis: 0;
+}
+
+.barraVacia {
+  flex: 1;
+  background: var(--color-fondo-hundido);
+}
+
+.leyendaEstados {
+  display: grid;
+  gap: var(--espacio-2-5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.leyendaEstados li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: var(--espacio-2);
+}
+
+.nombreEstado {
+  font-size: var(--tamano-sm);
+  font-weight: var(--peso-medio);
+}
+
+.cantidadEstado {
+  font-size: var(--tamano-sm);
+  font-weight: var(--peso-seminegrita);
+}
+
+.descripcionEstado {
+  grid-column: 2 / -1;
+  color: var(--color-texto-secundario);
+  font-size: var(--tamano-xs);
+}
+
+.muestra {
+  display: inline-block;
+  flex: none;
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: 3px;
+}
+
+/* ── Tablas con barra ── */
+.marcoTabla {
+  overflow-x: auto;
+}
+
+.marcoTabla:focus-visible {
+  outline: 2px solid var(--color-foco);
+  outline-offset: 2px;
+}
+
+.tabla {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--tamano-sm);
+}
+
+.tabla th,
+.tabla td {
+  padding: var(--espacio-2);
+  border-bottom: 1px solid var(--color-borde);
+  text-align: left;
+  vertical-align: middle;
+}
+
+.tabla thead th {
+  color: var(--color-texto-secundario);
+  font-size: var(--tamano-xs);
+  font-weight: var(--peso-seminegrita);
+}
+
+.tabla tbody th {
+  font-weight: var(--peso-medio);
+}
+
+.tabla tfoot th,
+.tabla tfoot td {
+  border-bottom: none;
+  font-weight: var(--peso-seminegrita);
+}
+
+.tabla .numero {
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* Los encabezados sí se parten («Pasaron a / pedido»): las cifras no. */
+.tabla thead .numero {
+  white-space: normal;
+}
+
+.columnaBarra {
+  width: 45%;
+}
+
+.celdaBarra {
+  display: flex;
+  align-items: center;
+  gap: var(--espacio-2);
+}
+
+.celdaBarra > .cifras {
+  min-width: 5.5rem;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.totalBarra {
+  display: block;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.pista {
+  display: block;
+  flex: 1;
+  min-width: 3rem;
+  height: 0.75rem;
+}
+
+/* En el teléfono la barra va bajo la cifra: así la tabla cabe en la tarjeta sin desplazarse de lado. */
+@media (max-width: 30rem) {
+  .celdaBarra {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--espacio-1);
+  }
+
+  .celdaBarra > .cifras {
+    min-width: 0;
+  }
+
+  .pista {
+    flex: none;
+    min-width: 0;
+  }
+
+  .columnaBarra {
+    width: auto;
+  }
+
+  .tabla th,
+  .tabla td {
+    padding-inline: var(--espacio-1);
+  }
+}
+
+.relleno,
+.rellenoTinta {
+  display: block;
+  min-width: 2px;
+  height: 100%;
+  border-radius: 0 4px 4px 0;
+}
+
+.rellenoTinta {
+  background: #1b64be;
+}
+
+.conMuestra {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--espacio-2);
+}
+
+/* ── Tendencia: columnas apiladas por mes ── */
+.leyendaCategorias {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--espacio-2) var(--espacio-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--tamano-sm);
+}
+
+.leyendaCategorias li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--espacio-2);
+}
+
+.lienzo {
+  position: relative;
+  height: 15rem;
+  border-radius: var(--radio-sm);
+}
+
+.lienzo:focus-visible {
+  outline: 2px solid var(--color-foco);
+  outline-offset: 4px;
+}
+
+.guias,
+.trazado {
+  position: absolute;
+  inset: var(--espacio-3) 0 0 4.25rem;
+}
+
+.guias {
+  bottom: 1.75rem;
+  pointer-events: none;
+}
+
+.guias > span {
+  position: absolute;
+  right: 0;
+  left: 0;
+  border-top: 1px dashed var(--color-borde);
+}
+
+.guias em {
+  position: absolute;
+  right: 100%;
+  padding-right: var(--espacio-2);
+  color: var(--color-texto-secundario);
+  font-size: var(--tamano-xs);
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  transform: translateY(-50%);
+}
+
+.guias > .base {
+  border-top: 1px solid var(--color-borde-fuerte);
+}
+
+.columnas {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.columna {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) 1.75rem;
+  min-width: 0;
+  border-radius: var(--radio-sm) var(--radio-sm) 0 0;
+}
+
+.area {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  min-height: 0;
+  padding: 0 12%;
+}
+
+.pila {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 2px;
+  width: 100%;
+  max-width: 1.5rem;
+  min-height: 2px;
+  overflow: hidden;
+  border-radius: 4px 4px 0 0;
+}
+
+.pila > span {
+  min-height: 1px;
+  flex-basis: 0;
+}
+
+.etiquetaMes {
+  align-self: center;
+  color: var(--color-texto-secundario);
+  font-size: var(--tamano-xs);
+  text-align: center;
+}
+
+.destacada {
+  background: var(--color-fondo-hundido);
+}
+
+.destacada .etiquetaMes {
+  color: var(--color-texto);
+  font-weight: var(--peso-seminegrita);
+}
+
+.activa {
+  box-shadow: inset 0 0 0 1px var(--color-borde-fuerte);
+}
+
+.futura .etiquetaMes {
+  color: var(--color-texto-tenue);
+}
+
+/* En el teléfono no caben doce «ene, feb…»: queda la inicial (el nombre completo sigue en el globo y en la tabla). */
+.mesCorto {
+  display: none;
+}
+
+@media (max-width: 30rem) {
+  .mesLargo {
+    display: none;
+  }
+
+  .mesCorto {
+    display: inline;
+  }
+}
+
+/* El globo va sobre el gráfico, para no tapar la columna que se mira. */
+.globo {
+  position: absolute;
+  bottom: calc(100% + var(--espacio-1));
+  z-index: 2;
+  display: grid;
+  gap: 2px;
+  padding: var(--espacio-2) var(--espacio-3);
+  border: 1px solid var(--color-borde);
+  border-radius: var(--radio-md);
+  background: var(--color-superficie);
+  box-shadow: var(--sombra-elevada);
+  color: var(--color-texto);
+  font-size: var(--tamano-xs);
+  white-space: nowrap;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.globoInicio {
+  transform: translateX(-15%);
+}
+
+.globoFin {
+  transform: translateX(-85%);
+}
+
+.lineaGlobo {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--espacio-1-5);
+}
+
+.totalGlobo {
+  font-weight: var(--peso-seminegrita);
+}
+
+/* ── Origen y conversión ── */
+.origen {
+  display: grid;
+  gap: var(--espacio-5);
+}
+
+.origen > div:last-child {
+  display: grid;
+  gap: var(--espacio-3);
+  min-width: 0;
+}
+
+@media (min-width: 48rem) {
+  .origen {
+    grid-template-columns: minmax(12rem, 1fr) minmax(0, 3fr);
+  }
+}
+
+/* ── Hoy en el taller ── */
+.hoy {
+  display: grid;
+  gap: var(--espacio-5);
+}
+
+.dosColumnas {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--espacio-6);
+  align-items: start;
+}
+
+@media (min-width: 75rem) {
+  .dosColumnas {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 30rem) {
+  .bloque {
+    padding: var(--espacio-4);
+  }
+
+  .guias,
+  .trazado {
+    left: 3.75rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rejilla {
+    transition: none;
+  }
+}

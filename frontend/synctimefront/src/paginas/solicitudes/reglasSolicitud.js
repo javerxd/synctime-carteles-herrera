@@ -6,16 +6,18 @@ export const LIMITES_SOLICITUD = {
   cmMaximo: 5000, // 50 000 mm
   cantidadMaxima: 999,
   descripcionItem: 500,
-  descripcionMinima: 10,
   descripcionMaxima: 2000,
   motivoMinimo: 10,
   motivoMaximo: 500,
 };
 
 let siguiente = 1;
-/** Un letrero vacío del formulario. `clave` solo sirve a React para seguirle la pista. */
+/**
+ * Un letrero vacío del formulario. `clave` solo sirve a React para seguirle la pista. Fase 20, fase 7 (revisión de usuarios):
+ * sin valores predeterminados; la cantidad también empieza vacía.
+ */
 export function itemVacio(idProducto = '') {
-  return { clave: `i${siguiente++}`, idProducto: idProducto ? String(idProducto) : '', ancho: '', alto: '', cantidad: '1', descripcion: '', opciones: {} };
+  return { clave: `i${siguiente++}`, idProducto: idProducto ? String(idProducto) : '', ancho: '', alto: '', cantidad: '', descripcion: '', opciones: {} };
 }
 
 /** «120,5» → 120.5; vacío → null; texto que no es número → NaN. */
@@ -53,6 +55,41 @@ export function medidasCm(anchoMm, altoMm) {
   return `${formatoCm.format(anchoMm / 10)} × ${formatoCm.format(altoMm / 10)} cm`;
 }
 
+/** El grupo de opciones que la revisión de la fase 20 hace obligatorio en el formulario del cliente y en el público. */
+export const GRUPO_DISENO = 'Diseño';
+
+/**
+ * Fase 20 (revisión): qué medidas pide un tipo de letrero, según sus datos (no una lista escrita aquí).
+ * - 'variable': tiene rango de ancho y alto: se escriben ancho y alto en cm.
+ * - 'fija': tiene medidas fijas: se elige una (o se completa sola si hay una).
+ * - 'ninguna': no tiene ni rango ni medidas (Señalizaciones, Estampados): no se piden medidas.
+ * - null: todavía no se elige el tipo.
+ */
+export function modoMedidas(producto) {
+  if (!producto) return null;
+  if (producto.medidasFijas?.length) return 'fija';
+  if (producto.anchoMinMm != null && producto.anchoMaxMm != null) return 'variable';
+  return 'ninguna';
+}
+
+/** true si el producto ofrece el grupo «Diseño». */
+/**
+ * Fase 20, fase 7: el diseño que queda elegido al escoger el tipo (el del cliente: «Del cliente» o «Tipografía del cliente»),
+ * o '' si el tipo no ofrece diseño.
+ */
+export function disenoPorDefecto(producto) {
+  const valores = gruposDeOpciones(producto).find((g) => g.grupo === GRUPO_DISENO)?.valores ?? [];
+  return valores.find((v) => /cliente/i.test(v)) ?? '';
+}
+
+/** Fase 20, fase 7: cómo se lee cada diseño en el formulario del cliente. */
+const ETIQUETAS_DISENO = { 'Del cliente': 'Diseño del cliente', 'Desarrollado por la oficina': 'Desarrollado por nosotros' };
+export const etiquetaDiseno = (valor) => ETIQUETAS_DISENO[valor] ?? valor;
+
+export const ofreceDiseno = (producto) => (producto?.opciones ?? []).some((o) => o.grupo === GRUPO_DISENO);
+
+const productoDe = (productos, item) => (productos ?? []).find((p) => String(p.idProducto) === String(item.idProducto));
+
 /** Nombre del campo de un letrero: detalles.0.ancho. */
 export const campoItem = (indice, campo) => `detalles.${indice}.${campo}`;
 
@@ -60,50 +97,66 @@ export const campoItem = (indice, campo) => `detalles.${indice}.${campo}`;
  * Errores del formulario: { 'detalles.0.idProducto': '…', descripcionGeneral: '…' }. Los mensajes dicen
  * qué pasó y cómo seguir.
  */
-export function validarSolicitud({ items, descripcionGeneral }) {
+export function validarSolicitud({ items, descripcionGeneral }, { productos = null, exigirDiseno = false } = {}) {
   const errores = {};
   items.forEach((item, i) => {
     const nombre = (campo) => campoItem(i, campo);
     if (!item.idProducto) errores[nombre('idProducto')] = 'Elige el tipo de letrero.';
+    const producto = productoDe(productos, item);
+    const modo = modoMedidas(producto);
     const ancho = numero(item.ancho);
     const alto = numero(item.alto);
-    for (const [campo, valor, texto] of [['ancho', ancho, 'el ancho'], ['alto', alto, 'el alto']]) {
-      if (valor !== null && (!Number.isFinite(valor) || valor <= 0 || valor > LIMITES_SOLICITUD.cmMaximo || cmAMm(valor) < 1)) {
-        errores[nombre(campo)] = `Escribe ${texto} en centímetros, entre 0,1 y 5.000.`;
+    if (modo === 'fija') {
+      // Fase 20: las medidas fijas se eligen de la lista (una sola se completa sola).
+      const elegida = producto.medidasFijas.some((m) => ancho !== null && alto !== null && cmAMm(ancho) === m.anchoMm && cmAMm(alto) === m.altoMm);
+      if (!elegida) errores[nombre('medida')] = 'Elige una de las medidas disponibles.';
+    } else if (modo !== 'ninguna') {
+      for (const [campo, valor, texto] of [['ancho', ancho, 'el ancho'], ['alto', alto, 'el alto']]) {
+        if (valor !== null && (!Number.isFinite(valor) || valor <= 0 || valor > LIMITES_SOLICITUD.cmMaximo || cmAMm(valor) < 1)) {
+          errores[nombre(campo)] = `Escribe ${texto} en centímetros, entre 0,1 y 5.000.`;
+        }
+      }
+      if (ancho !== null && alto === null && !errores[nombre('ancho')]) errores[nombre('alto')] = 'Escribe también el alto, o deja las dos medidas en blanco.';
+      if (alto !== null && ancho === null && !errores[nombre('alto')]) errores[nombre('ancho')] = 'Escribe también el ancho, o deja las dos medidas en blanco.';
+      // Fase 20: dentro del rango del tipo elegido (el mismo que valida la API).
+      if (modo === 'variable') {
+        for (const [campo, valor, min, max, texto] of [
+          ['ancho', ancho, producto.anchoMinMm, producto.anchoMaxMm, 'El ancho'], ['alto', alto, producto.altoMinMm, producto.altoMaxMm, 'El alto']]) {
+          if (Number.isFinite(valor) && valor !== null && !errores[nombre(campo)] && (cmAMm(valor) < min || cmAMm(valor) > max)) {
+            errores[nombre(campo)] = `${texto} de «${producto.nombre}» va de ${cmTexto(min)} a ${cmTexto(max)} cm.`;
+          }
+        }
       }
     }
-    if (ancho !== null && alto === null && !errores[nombre('ancho')]) errores[nombre('alto')] = 'Escribe también el alto, o deja las dos medidas en blanco.';
-    if (alto !== null && ancho === null && !errores[nombre('alto')]) errores[nombre('ancho')] = 'Escribe también el ancho, o deja las dos medidas en blanco.';
+    if (exigirDiseno && ofreceDiseno(producto) && !item.opciones?.[GRUPO_DISENO]) errores[nombre('diseno')] = 'Elige el diseño.';
     const cantidad = numero(item.cantidad);
     if (!Number.isInteger(cantidad) || cantidad < 1 || cantidad > LIMITES_SOLICITUD.cantidadMaxima) {
       errores[nombre('cantidad')] = 'La cantidad va de 1 a 999.';
     }
     if (item.descripcion.length > LIMITES_SOLICITUD.descripcionItem) errores[nombre('descripcion')] = 'Usa hasta 500 caracteres.';
   });
-  const largo = descripcionGeneral.trim().length;
-  if (largo < LIMITES_SOLICITUD.descripcionMinima) {
-    errores.descripcionGeneral = 'Cuéntanos un poco más: al menos 10 letras sobre lo que necesitas.';
-  } else if (largo > LIMITES_SOLICITUD.descripcionMaxima) {
-    errores.descripcionGeneral = 'Usa hasta 2.000 caracteres.';
-  }
+  // Fase 20, fase 7: la descripción general es opcional (el detalle va en cada letrero).
+  if ((descripcionGeneral ?? '').trim().length > LIMITES_SOLICITUD.descripcionMaxima) errores.descripcionGeneral = 'Usa hasta 2.000 caracteres.';
   return errores;
 }
 
 /** El orden visual de los campos, para llevar el foco al primer error. */
 export function ordenCampos(items) {
   return [
-    ...items.flatMap((_, i) => ['idProducto', 'ancho', 'alto', 'cantidad', 'descripcion', 'opciones'].map((c) => campoItem(i, c))),
+    ...items.flatMap((_, i) => ['idProducto', 'medida', 'ancho', 'alto', 'cantidad', 'opciones', 'diseno', 'descripcion'].map((c) => campoItem(i, c))),
     'descripcionGeneral',
     'adjuntos',
   ];
 }
 
 /** Los letreros del formulario como los pide la API (medidas en mm). */
-export function detallesParaApi(items) {
+export function detallesParaApi(items, productos = null) {
   return items.map((item) => {
     const ancho = numero(item.ancho);
     const alto = numero(item.alto);
-    const conMedidas = ancho !== null && alto !== null;
+    // Fase 20: un tipo sin medidas (Señalizaciones, Estampados) no las envía aunque quedaran de otro tipo.
+    const sinMedidas = modoMedidas(productoDe(productos, item)) === 'ninguna';
+    const conMedidas = !sinMedidas && ancho !== null && alto !== null;
     return {
       idProducto: Number(item.idProducto),
       descripcion: item.descripcion.trim() || null,
@@ -197,3 +250,16 @@ export function telefonoVisible(telefono) {
 }
 
 export const MENSAJE_CONTACTO_DIRECTO = 'Escríbenos por WhatsApp o llámanos y te ayudamos con lo que necesitas. Lo que escribiste sigue aquí.';
+
+/**
+ * Fase 20, fase 7: los archivos agrupados por el letrero al que acompañan (los demás, «De la solicitud»). Sin ningún archivo
+ * por letrero, un solo grupo sin título, como antes.
+ */
+export function gruposDeAdjuntos(adjuntos, detalles) {
+  if (!adjuntos.some((a) => a.letrero)) return [{ clave: 'todos', titulo: null, adjuntos }];
+  const grupos = detalles.map((d, i) => ({
+    clave: `l${i + 1}`, titulo: `Letrero ${i + 1}: ${d.producto?.nombre ?? d.producto ?? 'Letrero'}`, adjuntos: adjuntos.filter((a) => a.letrero === i + 1),
+  }));
+  const generales = adjuntos.filter((a) => !a.letrero || a.letrero > detalles.length);
+  return [...grupos, { clave: 'general', titulo: 'De la solicitud', adjuntos: generales }].filter((g) => g.adjuntos.length);
+}

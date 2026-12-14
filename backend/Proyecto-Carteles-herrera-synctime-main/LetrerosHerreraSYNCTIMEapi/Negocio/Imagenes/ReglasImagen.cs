@@ -1,6 +1,6 @@
 namespace LetrerosHerreraSYNCTIMEapi.Negocio.Imagenes;
 
-public enum FormatoImagen { Desconocido, Jpeg, Png, Webp }
+public enum FormatoImagen { Desconocido, Jpeg, Png, Webp, Gif, Bmp }
 
 // Reglas de las imagenes que sube el taller (RNFP22). El tipo se decide por los primeros bytes del
 // archivo, nunca por su nombre ni por el tipo que declara el navegador: un SVG (que puede llevar
@@ -24,8 +24,15 @@ public static class ReglasImagen
     public const string MensajeDemasiadoGrande = "La imagen es demasiado grande: admite hasta 50 megapíxeles (16 en PNG).";
     public const string MensajeDanada = "La imagen está dañada o incompleta. Pruebe con otro archivo.";
 
-    public static FormatoImagen Detectar(ReadOnlySpan<byte> datos)
+    // Fase 20 (revisión): los adjuntos de las solicitudes aceptan además GIF y BMP (`ampliado`). Las imágenes del taller no.
+    public static FormatoImagen Detectar(ReadOnlySpan<byte> datos, bool ampliado = false)
     {
+        if (ampliado && datos.Length >= 6 && (datos[..6].SequenceEqual("GIF87a"u8) || datos[..6].SequenceEqual("GIF89a"u8)))
+            return FormatoImagen.Gif;
+        // BMP: «BM» y un encabezado de información de 12, 40, 52, 56, 64, 108 o 124 bytes.
+        if (ampliado && datos.Length >= 18 && datos[0] == (byte)'B' && datos[1] == (byte)'M'
+            && BitConverter.ToUInt32(datos[14..18]) is 12 or 40 or 52 or 56 or 64 or 108 or 124)
+            return FormatoImagen.Bmp;
         if (datos.Length >= 3 && datos[0] == 0xFF && datos[1] == 0xD8 && datos[2] == 0xFF)
             return FormatoImagen.Jpeg;
         if (datos.StartsWith((ReadOnlySpan<byte>)[0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]))

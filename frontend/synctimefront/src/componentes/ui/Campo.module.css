@@ -2,6 +2,7 @@
   display: grid;
   gap: var(--espacio-1-5);
   min-width: 0;
+  align-content: start;
 }
 
 .etiqueta {
@@ -29,6 +30,39 @@
 
 .marco {
   position: relative;
+}
+
+/* Fase 20: el ojo de la contraseña, dentro del campo a la derecha y centrado en alto. El área táctil mide 44 px. */
+.marcoConOjo .control {
+  padding-inline-end: 2.75rem;
+}
+
+.ojo {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0;
+  display: grid;
+  place-items: center;
+  inline-size: 2.75rem;
+  min-block-size: 2.75rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--campo-radio);
+  background: transparent;
+  color: var(--campo-ayuda);
+  cursor: pointer;
+}
+
+.ojo:hover:not(:disabled) {
+  color: var(--campo-texto);
+}
+
+.ojo:focus-visible {
+  outline-offset: -3px;
+}
+
+.ojo:disabled {
+  cursor: not-allowed;
 }
 
 .control {

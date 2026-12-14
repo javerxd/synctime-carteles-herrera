@@ -103,8 +103,8 @@ describe('menú por rol (fase 11)', () => {
     return menuPara(result.current.tieneRol).flatMap((g) => g.entradas.map((e) => e.ruta));
   }
 
-  it('operario y diseñador no ven auditoría ni correos no enviados', () => {
-    for (const rol of ['operario', 'diseñador']) {
+  it('el operario no ve auditoría ni correos no enviados', () => {
+    for (const rol of ['operario']) {
       const rutas = rutasDe(rol);
       expect(rutas).not.toContain('/panel/auditoria');
       expect(rutas).not.toContain('/panel/correos-no-enviados');

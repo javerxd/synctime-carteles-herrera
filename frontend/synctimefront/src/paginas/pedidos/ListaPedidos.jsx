@@ -108,7 +108,7 @@ export default function ListaPedidos() {
           <h1 ref={refTitulo} tabIndex={-1} className={estilosPanel.titulo}>{cobranza ? 'Pedidos por cobrar' : 'Pedidos'}</h1>
           <p className={estilosPanel.bajada}>Cada pedido tiene su estado de fabricación y su estado de pago, por separado.</p>
         </div>
-        <Boton como={Link} to="/panel/pedidos/directo" iconoInicio={Plus}>Pedido directo en el taller</Boton>
+        <Boton variante="crear" como={Link} to="/panel/pedidos/directo" iconoInicio={Plus}>Pedido directo en el taller</Boton>
       </div>
 
       <BarraFiltros titulo="Filtros de pedidos" hayFiltros={hayFiltros} alLimpiar={limpiar} resumen={textoResumen}>

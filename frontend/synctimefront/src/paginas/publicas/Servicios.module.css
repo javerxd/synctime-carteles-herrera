@@ -1,3 +1,4 @@
+/* Fase 20: «Nuestros servicios» en tarjetas (las categorías activas, con su imagen y «Cotizar este servicio»). */
 .seccion {
   padding: var(--espacio-16) 0;
   scroll-margin-top: var(--altura-barra);
@@ -18,108 +19,130 @@
   justify-items: center;
 }
 
-.lema {
-  font-size: clamp(1.6rem, 1.1rem + 2vw, 2.5rem);
-  font-weight: 300;
-  line-height: 1.15;
-  letter-spacing: -0.02em;
-  color: var(--color-texto);
-  text-wrap: balance;
-}
-
-.bajada {
-  max-width: 48rem;
-  font-size: var(--tamano-lg);
-  color: var(--color-texto-secundario);
-  text-wrap: pretty;
-}
-
-.cuerpo {
-  display: grid;
-  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
-  gap: var(--espacio-10);
-  align-items: center;
-}
-
-@media (max-width: 56rem) {
-  .cuerpo {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
 .titulo {
-  margin-bottom: var(--espacio-8);
   font-size: clamp(1.75rem, 1.3rem + 1.5vw, 2.25rem);
   font-weight: 400;
+  text-wrap: balance;
 }
 
 .titulo strong {
   font-weight: 800;
 }
 
+.bajada {
+  max-width: 44rem;
+  font-size: var(--tamano-lg);
+  color: var(--color-texto-secundario);
+  text-wrap: pretty;
+}
+
 .lista {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
-  gap: var(--espacio-6) var(--espacio-8);
+  /* Fase 20 (auditoría final): tarjetas de 17 a 22 rem, centradas; con pocas categorías no queda un hueco a un lado. */
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--espacio-6);
   padding: 0;
   margin: 0;
   list-style: none;
 }
 
+.lista > li {
+  flex: 1 1 min(100%, 17rem);
+  max-width: 22rem;
+}
+
 .servicio {
-  position: relative;
-  padding-inline-start: var(--espacio-8);
-}
-
-/* El punto de color es decoración (la referencia los usa así); el nombre es el que se lee. */
-.servicio::before {
-  content: '';
-  position: absolute;
-  inset-block-start: 0.45em;
-  inset-inline-start: 0;
-  inline-size: 0.7rem;
-  block-size: 0.7rem;
-  border-radius: 50%;
-  background: var(--color-acento);
-}
-
-.nombre {
-  font-size: var(--tamano-lg);
-  font-weight: 600;
-  color: var(--color-acento-hover);
-}
-
-.texto {
-  margin-top: var(--espacio-1);
-  font-size: var(--tamano-sm);
-  line-height: var(--interlineado-texto);
-  color: var(--color-texto-secundario);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--color-borde);
+  border-radius: var(--radio-lg);
+  background: var(--color-superficie);
+  box-shadow: var(--sombra-reposo);
 }
 
 .foto {
-  position: relative;
-  margin: 0;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 4 / 3;
   overflow: hidden;
-  border-radius: var(--radio-xl);
-  border: 1px solid var(--color-borde);
-  background: var(--color-fondo-hundido);
+  background: var(--color-acento-suave);
 }
 
 .foto img {
   display: block;
   inline-size: 100%;
-  block-size: auto;
-  aspect-ratio: 1 / 1;
+  block-size: 100%;
   object-fit: cover;
 }
 
-.marca {
-  position: absolute;
-  inset-block-end: var(--espacio-2);
-  inset-inline-start: var(--espacio-2);
-  padding: 2px var(--espacio-2);
-  border-radius: var(--radio-sm, 4px);
-  background: rgb(15 23 42 / 0.7);
-  color: #fff;
-  font-size: var(--tamano-xs);
+.iconoSinFoto {
+  color: var(--color-acento);
+}
+
+.cuerpo {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--espacio-2);
+  padding: var(--espacio-5);
+}
+
+.nombre {
+  font-size: var(--tamano-lg);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.texto {
+  font-size: var(--tamano-sm);
+  line-height: var(--interlineado-texto);
+  color: var(--color-texto-secundario);
+}
+
+/* El enlace queda al pie de la tarjeta aunque las descripciones tengan largos distintos. */
+.cotizar {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: var(--espacio-2);
+  min-block-size: 44px;
+  margin-top: auto;
+  padding-top: var(--espacio-2);
+  font-weight: var(--peso-seminegrita);
+  color: var(--color-acento-hover);
+  text-decoration: none;
+}
+
+.cotizar:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.cotizar svg {
+  flex-shrink: 0;
+  transition: transform var(--duracion-estado) ease-out;
+}
+
+.cotizar:hover svg {
+  transform: translateX(3px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cotizar svg {
+    transition: none;
+  }
+
+  .cotizar:hover svg {
+    transform: none;
+  }
+}
+
+/* Sin categorías activas: una frase con el camino para cotizar, en vez de una sección vacía. */
+.vacio {
+  max-width: 40rem;
+  margin: 0 auto;
+  color: var(--color-texto-secundario);
+  text-align: center;
 }

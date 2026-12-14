@@ -12,9 +12,15 @@ namespace LetrerosHerreraSYNCTIMEapi.Infraestructura.Correo;
 //   Permanente: no tiene sentido reintentar (el buzon no existe).
 //   DetieneLote: el problema es del servidor o de la cuenta, no de este correo; insistir con los demas
 //                ahora solo sumaria intentos fallidos (y Gmail desconfia de una cuenta que falla seguido).
-public sealed record FalloCorreo(string Categoria, string Mensaje, bool Permanente, bool DetieneLote, int? Codigo = null)
+public sealed record FalloCorreo(string Categoria, string Mensaje, bool Permanente, bool DetieneLote, int? Codigo = null, string? CodigoProveedor = null)
 {
-    public string Texto => Codigo is null ? $"{Categoria}: {Mensaje}" : $"{Categoria}: {Mensaje} (código {Codigo})";
+    public string Texto => (Codigo, CodigoProveedor) switch
+    {
+        (null, null) => $"{Categoria}: {Mensaje}",
+        (null, { } proveedor) => $"{Categoria}: {Mensaje} (código {proveedor})",
+        ({ } codigo, null) => $"{Categoria}: {Mensaje} (código {codigo})",
+        ({ } codigo, { } proveedor) => $"{Categoria}: {Mensaje} (código {codigo}, {proveedor})",
+    };
 }
 
 public static class ClasificadorFallos
@@ -42,16 +48,16 @@ public static class ClasificadorFallos
 
         // Fase 16C-1: la API HTTPS del proveedor. Solo cuenta el codigo HTTP (el cuerpo del error nunca se conserva).
         FalloApiCorreoException { Estado: 401 or 403 } e =>
-            new("autenticacion", "El proveedor de correo rechazó la clave de la cuenta.", false, true, e.Estado),
+            new("autenticacion", "El proveedor de correo rechazó la clave de la cuenta o la IP desde la que se envía (revise Brevo → Seguridad).", false, true, e.Estado, e.CodigoProveedor),
 
         FalloApiCorreoException { Estado: 429 or >= 500 } e =>
-            new("servidor", "El proveedor de correo no aceptó el envío por ahora.", false, true, e.Estado),
+            new("servidor", "El proveedor de correo no aceptó el envío por ahora.", false, true, e.Estado, e.CodigoProveedor),
 
         FalloApiCorreoException { Estado: 400 or 422 } e =>
-            new("mensaje", "El proveedor de correo rechazó el mensaje.", false, false, e.Estado),
+            new("mensaje", "El proveedor de correo rechazó el mensaje.", false, false, e.Estado, e.CodigoProveedor),
 
         FalloApiCorreoException e =>
-            new("servidor", "El proveedor de correo respondió de forma inesperada.", false, true, e.Estado),
+            new("servidor", "El proveedor de correo respondió de forma inesperada.", false, true, e.Estado, e.CodigoProveedor),
 
         HttpRequestException =>
             new("conexion", "No se pudo conectar con el proveedor de correo.", false, true),

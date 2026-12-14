@@ -76,6 +76,14 @@ export function registradaPor(s) {
 // Fase 19: el inicio muestra las 5 solicitudes agregadas más recientes, de cualquier estado.
 export const FILTRO_PENDIENTES = { orden: 'fecha_desc', pagina: 1, tamano: 5 };
 
+/**
+ * Fase 20 (revisión): «Solicitudes por atender» son las que aún no se cotizan (estado «Solicitada»). El número del inicio
+ * y la bandeja a la que lleva usan el mismo filtro, para que muestre exactamente esas N.
+ */
+export const ESTADO_POR_ATENDER = 'solicitado';
+export const RUTA_POR_ATENDER = `/panel/solicitudes?estado=${ESTADO_POR_ATENDER}`;
+export const FILTRO_POR_ATENDER = { estado: ESTADO_POR_ATENDER, orden: 'fecha_desc', pagina: 1, tamano: 1 };
+
 /** «Banners», o «Banners y 2 más» cuando la solicitud trae varios letreros (fila corta de «Solicitudes por atender»). */
 export function resumenProducto(solicitud) {
   const cantidad = solicitud.cantidadItems ?? 0;

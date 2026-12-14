@@ -25,14 +25,14 @@ import { numeroSolicitud, telefonoVisible } from '../solicitudes/reglasSolicitud
 import { Seguimiento } from '../solicitudes/Seguimiento';
 import { CamposPedido } from './CamposPedido';
 import {
-  DialogoAbono, DialogoAnularAbono, DialogoAnularPedido, DialogoEntrega,
-} from './DialogosPedido';
-import {
-  datosDesdePedido, datosPedidoParaApi, MEDIOS_PAGO, MODALIDADES, montoFinal, nombreDe, numeroPedido, ORDEN_DATOS_PEDIDO,
-  ordenarTransiciones, ORIGENES_PEDIDO, validarDatosPedido,
+  datosDesdePedido, datosPedidoParaApi, MODALIDADES, montoFinal, nombreDe, numeroPedido, ORDEN_DATOS_PEDIDO,
+  lineaAbono, montoBaseBloqueado, ordenarTransiciones, ORIGENES_PEDIDO, validarDatosPedido,
 } from './reglasPedido';
 import estilosPanel from '../panel/Panel.module.css';
 import estilosSolicitud from '../solicitudes/Solicitudes.module.css';
+import {
+  DialogoAbono, DialogoAnularAbono, DialogoAnularPedido, DialogoEntrega,
+} from './DialogosPedido';
 import estilos from './Pedidos.module.css';
 
 const ICONOS_TRANSICION = { avanzar: ArrowRight, entregar: Truck, volver: Undo2, anular: Ban };
@@ -83,16 +83,12 @@ function Abonos({ pagos = [], alAnular }) {
       {filas.map((p) => (
         <li key={p.idPago} className={unirClases(estilos.abono, p.anulado && estilos.abonoAnulado)}>
           <div className={estilos.abonoDetalle}>
+            {/* Fase 20 (Fase 8): fecha, hora y medio arriba; quién lo registró abajo. */}
             <p className={estilos.abonoTitulo}>
-              <span className={unirClases('cifras', p.anulado && estilos.tachado)}>{formatearFecha(p.fechaPago)}</span>
-              {' · '}
-              <span className={p.anulado ? estilos.tachado : undefined}>{MEDIOS_PAGO[p.medioPago] ?? p.medioPago}</span>
+              <span className={unirClases('cifras', p.anulado && estilos.tachado)}>{lineaAbono(p).principal}</span>
               {p.anulado && <span className={estilos.insigniaEnLinea}><Insignia tono="peligro" icono={Ban}>Anulado</Insignia></span>}
             </p>
-            <p className={estilos.abonoMeta}>
-              Registrado por {nombreDe(p.registradoPor)}
-              {p.fechaRegistroChile && <> el <span className="cifras">{formatearFechaHora(p.fechaRegistroChile)}</span></>}
-            </p>
+            <p className={estilos.abonoMeta}>{lineaAbono(p).registradoPor}</p>
             {p.observacion && <p className={unirClases(estilos.abonoMeta, p.anulado && estilos.tachado)}>{p.observacion}</p>}
             {p.anulado && (
               <p className={estilos.abonoMotivo}>
@@ -108,7 +104,7 @@ function Abonos({ pagos = [], alAnular }) {
               : <strong className="cifras">{formatearPesos(p.monto)}</strong>}
           </p>
           {!p.anulado && p.puedeAnular && (
-            <Boton variante="fantasma" tamano="compacto" iconoInicio={Undo2} className={estilos.abonoAccion} onClick={() => alAnular(p)}>
+            <Boton variante="peligro" tamano="compacto" iconoInicio={Undo2} className={estilos.abonoAccion} onClick={() => alAnular(p)}>
               Anular<span className="solo-lectores"> el abono de {formatearPesos(p.monto)} del {formatearFecha(p.fechaPago)}</span>
             </Boton>
           )}
@@ -126,13 +122,15 @@ function Abonos({ pagos = [], alAnular }) {
  */
 function EdicionPedido({ pedido, hoy, esGestion, alCancelar, alGuardar, alDescartar }) {
   const soloFactura = pedido.estadoPedido === 'entregado';
+  // Fase 20 (Fase 8): el monto del trabajo de un pedido que nace de una cotización aceptada no se cambia.
+  const montoBloqueado = montoBaseBloqueado(pedido);
   const inicial = datosDesdePedido(pedido);
   const abonado = Number(pedido.montoAbonado ?? 0);
   const costoOriginal = Number(pedido.costoInstalacionAdicional ?? 0);
   const form = useFormulario({
     inicial,
     validar: (d) => {
-      const e = validarDatosPedido(d, { hoy, fechaVigente: inicial.fechaEntregaEstimada, conMontoBase: !soloFactura && esGestion, abonado });
+      const e = validarDatosPedido(d, { hoy, fechaVigente: inicial.fechaEntregaEstimada, conMontoBase: !soloFactura && esGestion && !montoBloqueado, abonado });
       if (!esGestion && !d.requiereInstalacion && costoOriginal > 0) {
         e.requiereInstalacion = 'Quitar la instalación cambia los montos: solo el dueño o el administrador pueden hacerlo.';
       }
@@ -150,6 +148,7 @@ function EdicionPedido({ pedido, hoy, esGestion, alCancelar, alGuardar, alDescar
   function cuerpo() {
     const datos = soloFactura ? { ...inicial, numeroFactura: form.datos.numeroFactura } : form.datos;
     const base = datosPedidoParaApi(datos, { conMontoBase: true });
+    if (montoBloqueado) base.montoBaseTrabajo = Number(pedido.montoBaseTrabajo ?? 0);
     if (esGestion) return base;
     return {
       ...base,
@@ -194,7 +193,7 @@ function EdicionPedido({ pedido, hoy, esGestion, alCancelar, alGuardar, alDescar
       {/* Un error común se anuncia solo (role="alert"); el foco no se mueve. */}
       {estado.error && <Aviso tono="peligro" titulo={estado.error} />}
       <CamposPedido form={form} empleados={empleados} hoy={hoy} deshabilitado={estado.guardando} soloFactura={soloFactura}
-        conMontoBase montosSoloLectura={!esGestion} fechaVigente={inicial.fechaEntregaEstimada} />
+        conMontoBase montosSoloLectura={!esGestion} montoBaseBloqueado={montoBloqueado} fechaVigente={inicial.fechaEntregaEstimada} />
       {!soloFactura && (
         <p className={estilosSolicitud.nota}>
           Monto final con estos datos: <strong className="cifras">{formatearPesos(esGestion ? montoFinal(form.datos) : Number(pedido.montoTotalFinal ?? 0))}</strong>
@@ -202,7 +201,7 @@ function EdicionPedido({ pedido, hoy, esGestion, alCancelar, alGuardar, alDescar
         </p>
       )}
       <div className={estilosPanel.pieFormulario}>
-        <Boton variante="secundario" onClick={alCancelar} disabled={estado.guardando}>Cancelar</Boton>
+        <Boton variante="fantasma" onClick={alCancelar} disabled={estado.guardando}>Cancelar</Boton>
         <Boton type="submit" iconoInicio={Save} cargando={estado.guardando} textoCargando="Guardando…"
           aria-disabled={version.conflicto ? 'true' : undefined}>
           Guardar cambios
@@ -430,7 +429,7 @@ function Ficha({ id }) {
                   const sinAbono = faltaAbono && t.destino === 'en_proceso';
                   return (
                   <Boton key={t.destino} iconoInicio={ICONOS_TRANSICION[t.tipo]}
-                    variante={t === principal && !editando && !sinAbono ? 'primario' : t.tipo === 'anular' ? 'fantasma' : 'secundario'}
+                    variante={t === principal && !editando && !sinAbono ? 'primario' : t.tipo === 'anular' ? 'peligro' : 'secundario'}
                     cargando={avance.destino === t.destino}
                     aria-disabled={sinAbono || actualizando || (avance.destino && avance.destino !== t.destino) ? 'true' : undefined}
                     aria-describedby={sinAbono ? 'nota-sin-abono' : undefined}
@@ -463,7 +462,7 @@ function Ficha({ id }) {
               <p className={estilosSolicitud.nota}>Tiene o tuvo abonos: solo el dueño o el administrador pueden anularlo.</p>
             )}
             {esGestion && anulado && abonado === 0 && (
-              <div><Boton variante="fantasma" iconoInicio={Trash2} onClick={eliminar}>Eliminar pedido</Boton></div>
+              <div><Boton variante="peligro" iconoInicio={Trash2} onClick={eliminar}>Eliminar pedido</Boton></div>
             )}
           </Tarjeta>
           <Tarjeta como="section" aria-labelledby="titulo-montos" className={estilosSolicitud.seccion}>

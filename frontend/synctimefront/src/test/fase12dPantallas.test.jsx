@@ -31,7 +31,8 @@ vi.mock('../paginas/solicitudes/panel/SolicitudesPorAtender', () => ({
   SolicitudesPorAtender: () => <section aria-label="Solicitudes por atender">solicitudes</section>,
 
 }));
-vi.mock('../paginas/indicadores/MetricasInicio', () => ({ MetricasInicio: () => <section aria-label="Indicadores del mes">indicadores</section> }));
+// Fase 20: la gestión llega al dashboard (sus pruebas están en fase20Dashboard.test.jsx); aquí basta su título.
+vi.mock('../paginas/dashboard/Dashboard', () => ({ default: () => <h1>Dashboard</h1> }));
 vi.mock('../paginas/pedidos/AlertasGestion', () => ({ AlertasGestion: () => null }));
 vi.mock('../paginas/correos/AvisoCorreosNoEnviados', () => ({ AvisoCorreosNoEnviados: () => null }));
 vi.mock('../api/pedidos', () => ({ pedidos: { listar: vi.fn(() => Promise.resolve({ total: 0 })) } }));
@@ -49,7 +50,7 @@ afterEach(() => act(() => almacenSesion.cerrar()));
 const etiquetas = (menu) => menu.flatMap((g) => g.entradas.map((e) => e.etiqueta));
 
 describe('menú del panel del taller por rol', () => {
-  it.each([['dueño', true], ['administrador', true], ['diseñador', false], ['operario', false]])('%s ve «Empleados»: %s', (rol, ve) => {
+  it.each([['dueño', true], ['administrador', true], ['operario', false]])('%s ve «Empleados»: %s', (rol, ve) => {
     const tieneRol = (roles) => roles.includes(rol);
     expect(etiquetas(menuPara(tieneRol)).includes('Empleados')).toBe(ve);
   });
@@ -102,13 +103,14 @@ describe('estructura del panel del taller', () => {
     expect(within(screen.getAllByRole('navigation', { name: 'Panel del taller' })[0]).queryByRole('link', { name: 'Empleados' })).not.toBeInTheDocument();
   });
 
-  it('«Cerrar sesión» cierra la sesión y lleva al ingreso del personal', async () => {
+  // Fase 20: al salir (cualquier rol) se vuelve a la portada.
+  it('«Cerrar sesión» cierra la sesión y lleva a la portada', async () => {
     entrarComoPersonal('dueño');
     panel();
 
     fireEvent.click(screen.getAllByRole('button', { name: 'Cerrar sesión' })[0]);
 
-    expect(await screen.findByText('Ingreso del personal')).toBeInTheDocument();
+    expect(await screen.findByText('Página principal')).toBeInTheDocument();
     await waitFor(() => expect(authService.salir).toHaveBeenCalled());
   });
 
@@ -196,39 +198,41 @@ describe('fila corta de «Solicitudes por atender»', () => {
   });
 });
 
-describe('inicio del panel: dos columnas', () => {
+describe('inicio del panel por rol (fase 20)', () => {
   const inicio = () => montar(<Route path="/panel" element={<InicioPanel />} />, '/panel');
 
-  it('la gestión ve las solicitudes y los indicadores en la misma sección, con las solicitudes primero', async () => {
-    entrarComoPersonal('dueño');
+  it.each(['dueño', 'administrador'])('%s llega al dashboard, no al resumen', async (rol) => {
+    entrarComoPersonal(rol);
     inicio();
 
-    const solicitudes = await screen.findByLabelText('Solicitudes por atender');
-    const indicadores = screen.getByLabelText('Indicadores del mes');
-    expect(solicitudes.parentElement).toBe(indicadores.parentElement);
-    expect(solicitudes.compareDocumentPosition(indicadores) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Dashboard' })).toBeInTheDocument();
+    expect(screen.queryByText('Resumen del taller.')).not.toBeInTheDocument();
   });
 
-  it('el diseñador y el operario ven solo las solicitudes, a todo el ancho', async () => {
-    entrarComoPersonal('diseñador');
+  it('el operario ve las solicitudes, sin cifras de gestión', async () => {
+    entrarComoPersonal('operario');
     inicio();
 
     await screen.findByLabelText('Solicitudes por atender');
-    expect(screen.queryByLabelText('Indicadores del mes')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Indicadores del mes/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Dashboard' })).not.toBeInTheDocument();
   });
 
   // 16C-3 (3-12-2026): en la nube el panel lee la base real; la bajada no debe hablar de la base de demostración.
   it('la bajada no menciona la base de demostración', async () => {
-    entrarComoPersonal('administrador');
+    entrarComoPersonal('operario');
     inicio();
     expect(await screen.findByText('Resumen del taller.')).toBeInTheDocument();
     expect(screen.queryByText(/demostración/i)).not.toBeInTheDocument();
   });
 
-  it('el menú general ofrece la tarjeta «Empleados» solo a la gestión', async () => {
-    entrarComoPersonal('administrador');
+  it('el menú general del operario no ofrece las tarjetas de gestión', async () => {
+    entrarComoPersonal('operario');
     inicio();
-    expect(await screen.findByRole('link', { name: 'Empleados' })).toHaveAttribute('href', '/panel/empleados');
+    // Fase 20 (Fase 11): ya no hay un apartado de reportes.
+    expect(await screen.findByRole('link', { name: 'Clientes' })).toHaveAttribute('href', '/panel/clientes');
+    expect(screen.queryByRole('link', { name: 'Reportes' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Empleados' })).not.toBeInTheDocument();
   });
 });
 

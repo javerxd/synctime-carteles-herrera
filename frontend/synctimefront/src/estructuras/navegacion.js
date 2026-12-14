@@ -1,10 +1,11 @@
 import {
-  BarChart3, CalendarDays, ClipboardList, FilePlus2, FileSpreadsheet, FileText, House, MailWarning, Package, ScanFace, ScrollText, Settings2, Store,
+  CalendarDays, ClipboardList, FilePlus2, FileText, House, LayoutDashboard, MailWarning, Package, ScanFace, ScrollText, Settings2, Store,
   UserCog, UserRound, Users,
 } from 'lucide-react';
 
 export const GESTION = ['dueño', 'administrador'];
-export const PERSONAL = ['dueño', 'administrador', 'diseñador', 'operario'];
+// Fase 20 (Personal): sin el rol diseñador; los que había pasaron a operario.
+export const PERSONAL = ['dueño', 'administrador', 'operario'];
 
 /**
  * Menú del panel, filtrado por rol (docs/api/permisos.md). `fase` marca las secciones que aún no
@@ -14,21 +15,20 @@ export const MENU_PANEL = [
   {
     grupo: 'Taller',
     entradas: [
-      { ruta: '/panel', etiqueta: 'Inicio', icono: House, roles: PERSONAL, exacta: true },
+      // Fase 20: el dashboard es la primera vista del dueño y del administrador; el operario llega al inicio.
+      { ruta: '/panel', etiqueta: 'Dashboard', icono: LayoutDashboard, roles: GESTION, exacta: true },
+      { ruta: '/panel', etiqueta: 'Inicio', icono: House, roles: ['operario'], exacta: true },
       { ruta: '/panel/solicitudes', etiqueta: 'Solicitudes', icono: ClipboardList, roles: PERSONAL },
       { ruta: '/panel/cotizaciones', etiqueta: 'Cotizaciones', icono: FileText, roles: PERSONAL },
       { ruta: '/panel/pedidos', etiqueta: 'Pedidos', icono: Package, roles: PERSONAL },
       { ruta: '/panel/calendario', etiqueta: 'Calendario', icono: CalendarDays, roles: PERSONAL },
       { ruta: '/panel/clientes', etiqueta: 'Clientes', icono: Users, roles: PERSONAL },
-      // Fase 13B: todo el personal ve el reporte operativo; el gerencial y el parametrizable, solo dueño y administrador (pestañas).
-      { ruta: '/panel/reportes', etiqueta: 'Reportes', icono: FileSpreadsheet, roles: PERSONAL },
       { ruta: '/panel/local', etiqueta: 'Estado del local', icono: Store, roles: PERSONAL },
     ],
   },
   {
     grupo: 'Gestión',
     entradas: [
-      { ruta: '/panel/indicadores', etiqueta: 'Indicadores', icono: BarChart3, roles: GESTION },
       { ruta: '/panel/mantenedores', etiqueta: 'Catálogo y mantenedores', icono: Settings2, roles: GESTION },
       // Fase 12D: administrar al personal (alta, datos, rol y desactivar). Solo dueño y administrador.
       { ruta: '/panel/empleados', etiqueta: 'Empleados', icono: UserCog, roles: GESTION },
@@ -67,17 +67,18 @@ export function menuPara(tieneRol) {
 }
 
 /**
- * Adónde lleva «Solicitar cotización» (fase 7): al formulario del cliente, /cuenta/solicitud, que exige
- * sesión con correo confirmado (sin sesión, la guarda pasa por /ingresar y vuelve). El personal registra
- * la solicitud presencial desde el panel. Con un trabajo de la vitrina («Cotizar uno similar»), el tipo de
- * letrero llega elegido y el trabajo queda como referencia.
+ * Adónde lleva «Solicitar cotización». Fase 20: a /cotizar, que no exige sesión (con sesión de cliente es su formulario de
+ * siempre). El personal registra la solicitud presencial desde el panel. Con un trabajo de la vitrina («Cotizar uno similar»)
+ * o un servicio («Cotizar este servicio»), el tipo de letrero llega elegido y el trabajo queda como referencia.
  */
 export function destinoSolicitud({ esPersonal = false, trabajo = null } = {}) {
   if (esPersonal) return '/panel/solicitudes/nueva';
-  if (!trabajo) return '/cuenta/solicitud';
+  if (!trabajo) return '/cotizar';
   const parametros = new URLSearchParams();
   if (trabajo.idProducto) parametros.set('producto', String(trabajo.idProducto));
   if (trabajo.titulo) parametros.set('referencia', trabajo.titulo);
+  // Fase 20: «Cotizar este servicio» en la portada lleva el nombre de la categoría (y su tipo de letrero, si tiene uno solo).
+  if (trabajo.servicio) parametros.set('servicio', trabajo.servicio);
   const texto = parametros.toString();
-  return `/cuenta/solicitud${texto ? `?${texto}` : ''}`;
+  return `/cotizar${texto ? `?${texto}` : ''}`;
 }

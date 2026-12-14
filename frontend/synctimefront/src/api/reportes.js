@@ -1,15 +1,11 @@
 import { api } from './cliente';
-import { parametrosReporte } from '../paginas/reportes/reglasReportes';
 
-// Reportes y exportaciones (fase 13): GET /api/v1/reportes/* y su exportación en segundo plano. Contrato en
-// docs/api/openapi.json. El operativo lo ve todo el personal; el gerencial y el parametrizable, solo dueño y administrador (la
-// API lo exige también al pedir y al descargar el archivo).
+// Exportación del dashboard (fase 13; fase 20, Fase 11: ya no hay reportes aparte): POST /api/v1/reportes/dashboard/exportaciones
+// en segundo plano, en Excel o PDF. Contrato en docs/api/openapi.json. Solo la gestión (dueño y administrador) tiene el
+// dashboard, y la API exige su rol al pedir el archivo.
 
 export const reportes = {
-  /** Un reporte como documento (título, filtros aplicados, tablas con sus totales, gráficos y notas): el mismo que se exporta. */
-  leer: (reporte, filtros, { senal } = {}) => api.get(`/reportes/${reporte}`, { parametros: parametrosReporte(reporte, filtros), senal }),
-
-  /** Pide un archivo: responde 202 con el trabajo ({ id, estado: 'pendiente', … }), sin esperarlo. `filtros` ya son los de ese reporte. */
+  /** Pide un archivo: responde 202 con el trabajo ({ id, estado: 'pendiente', … }), sin esperarlo. `filtros` es el período del dashboard. */
   pedirExportacion: (reporte, formato, filtros) => api.post(`/reportes/${reporte}/exportaciones`, { formato, filtros }),
 
   /** El estado de un trabajo: pendiente, procesando, listo (con nombreArchivo) o fallido (con su motivo en `error`). */

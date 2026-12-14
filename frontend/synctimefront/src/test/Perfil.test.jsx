@@ -77,7 +77,7 @@ describe('Mi perfil: rostro con tres muestras (solo gestión)', () => {
     vi.useRealTimers();
   });
 
-  it.each(['diseñador', 'operario'])('un %s no ve la sección ni consulta su estado', async (rol) => {
+  it.each(['operario'])('un %s no ve la sección ni consulta su estado', async (rol) => {
     authService.estadoRostro.mockResolvedValue(inactivo);
     renderPerfil(rol);
     await avanzar(10);

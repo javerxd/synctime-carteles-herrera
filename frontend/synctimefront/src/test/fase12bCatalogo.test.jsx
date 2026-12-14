@@ -59,21 +59,26 @@ describe('editor de letreros con el catálogo real', () => {
     expect(screen.getByLabelText('Diseño')).toBeInTheDocument();
   });
 
-  it('una medida única se completa sola', () => {
+  // Fase 20: los tipos de medida fija no muestran ancho ni alto; la medida única se completa sola (se ve en el área).
+  it('una medida única se completa sola, sin campos de ancho y alto', () => {
     render(<Editor />);
     fireEvent.change(screen.getByLabelText(/Tipo de letrero/), { target: { value: '6' } });
 
-    expect(screen.getByLabelText('Ancho (cm)')).toHaveValue('80');
-    expect(screen.getByLabelText('Alto (cm)')).toHaveValue('200');
+    expect(screen.queryByLabelText('Ancho (cm)')).toBeNull();
+    expect(screen.getByText('Medida única: 80 × 200 cm.')).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText(/^Cantidad/), { target: { value: '1' } });   // fase 20, fase 7: empieza vacía
+    expect(screen.getByText(/Área estimada/)).toHaveTextContent('1,60 m²');
   });
 
-  it('con varias medidas disponibles se elige una y completa ancho y alto', () => {
+  it('con varias medidas disponibles se elige una de la lista', () => {
     render(<Editor />);
     fireEvent.change(screen.getByLabelText(/Tipo de letrero/), { target: { value: '12' } });
-    fireEvent.change(screen.getByLabelText('Medida disponible'), { target: { value: '1' } });
+    expect(screen.queryByLabelText('Ancho (cm)')).toBeNull();
+    fireEvent.change(screen.getByLabelText(/^Medida/), { target: { value: '1' } });
 
-    expect(screen.getByLabelText('Ancho (cm)')).toHaveValue('120');
-    expect(screen.getByLabelText('Alto (cm)')).toHaveValue('60');
+    expect(screen.getByLabelText(/^Medida/)).toHaveValue('1');
+    fireEvent.change(screen.getByLabelText(/^Cantidad/), { target: { value: '1' } });   // fase 20, fase 7: empieza vacía
+    expect(screen.getByText(/Área estimada/)).toHaveTextContent('0,72 m²');
   });
 
   it('lo elegido se borra al cambiar de producto, porque era de otro', () => {

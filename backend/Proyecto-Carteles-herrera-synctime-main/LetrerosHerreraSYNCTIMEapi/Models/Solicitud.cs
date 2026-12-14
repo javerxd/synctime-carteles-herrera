@@ -21,6 +21,19 @@ public class Solicitud
     [JsonIgnore]
     public string? HuellaIp { get; set; }
 
+    // Fase 20: lo que escribió quien solicitó sin sesión (null en las demás). La solicitud se une a un cliente que ya existe sin
+    // cambiar sus datos; si el correo o el teléfono escritos no coinciden con su ficha, el panel lo avisa. «Mis solicitudes»
+    // no muestra las que llegaron con otro correo (CorreoDistinto): no las envió esa cuenta.
+    public string? SolicitanteNombre { get; set; }
+    public string? SolicitanteCorreo { get; set; }
+    // Fase 20, fase 2: el correo escrito sin alias (ReglaContraSolicitudesFalsas.ClaveCorreo). El tope por correo y la regla
+    // de una pendiente por correo buscan por esta clave, con índice: los alias del mismo buzón cuentan juntos.
+    [JsonIgnore]
+    public string? SolicitanteCorreoClave { get; set; }
+    public string? SolicitanteTelefono { get; set; }
+    public bool CorreoDistinto { get; set; }
+    public bool TelefonoDistinto { get; set; }
+
     public virtual Cliente? Cliente { get; set; }
     public virtual Empleado? EmpleadoRegistra { get; set; }
     public virtual ICollection<SolicitudDetalle> Detalles { get; set; } = new List<SolicitudDetalle>();

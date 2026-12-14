@@ -35,9 +35,13 @@ function leerGuardado(clave) {
  * - `guardarEn`: clave de sessionStorage donde se guarda el texto mientras se escribe (sin adjuntos);
  *   al volver se restaura. `olvidar()` lo borra (tras enviar con éxito).
  */
-export function useSolicitudEditable({ productoInicial = '', descripcionInicial = '', itemsIniciales = null, guardarEn = null } = {}) {
+export function useSolicitudEditable({
+  productoInicial = '', descripcionInicial = '', detalleInicial = '', itemsIniciales = null, guardarEn = null, productos = null, exigirDiseno = false,
+} = {}) {
   const [inicio] = useState(() => (productoInicial ? null : leerGuardado(guardarEn)));
-  const [items, setItems] = useState(() => inicio?.items ?? (itemsIniciales?.length ? itemsIniciales : [itemVacio(productoInicial)]));
+  // Fase 20, fase 7: lo que llega de «Cotizar uno similar» o «Cotizar este servicio» va a los detalles del primer letrero.
+  const [items, setItems] = useState(() => inicio?.items ?? (itemsIniciales?.length ? itemsIniciales
+    : [{ ...itemVacio(productoInicial), descripcion: detalleInicial }]));
   const [descripcionGeneral, setDescripcionGeneral] = useState(() => inicio?.descripcionGeneral ?? descripcionInicial);
   const [tocados, setTocados] = useState({});
   const [intento, setIntento] = useState(false);
@@ -87,7 +91,9 @@ export function useSolicitudEditable({ productoInicial = '', descripcionInicial 
     return !(m && nuevos.has(items[Number(m[1])]?.clave));
   }
 
-  const errores = { ...validarSolicitud({ items, descripcionGeneral }), ...erroresApi };
+  // Fase 20: las medidas y el diseño se validan según el tipo elegido (sus datos llegan en `productos`).
+  const reglas = { productos, exigirDiseno };
+  const errores = { ...validarSolicitud({ items, descripcionGeneral }, reglas), ...erroresApi };
   const visibles = Object.fromEntries(Object.entries(errores).filter(([campo]) => esVisible(campo)));
 
   const limpiarErrorApi = (campo) => setErroresApi((actuales) => {
@@ -99,10 +105,18 @@ export function useSolicitudEditable({ productoInicial = '', descripcionInicial 
   function cambiarItem(indice, campo, valor) {
     setItems((lista) => lista.map((item, i) => (i === indice ? { ...item, [campo]: valor } : item)));
     limpiarErrorApi(`detalles.${indice}.${campo}`);
+    // El diseño vive entre las opciones; las medidas fijas se eligen en «medida».
+    if (campo === 'opciones') limpiarErrorApi(`detalles.${indice}.diseno`);
+    if (campo === 'ancho' || campo === 'alto') limpiarErrorApi(`detalles.${indice}.medida`);
   }
 
-  function agregarItem() {
-    const nuevo = itemVacio();
+  /**
+   * Agrega un letrero vacío. Fase 20, fase 7: con `copiaDe` (su índice) agrega una copia editable de ese letrero, para no
+   * llenar todo de nuevo (sin sus archivos).
+   */
+  function agregarItem(copiaDe = null) {
+    const base = copiaDe === null ? null : items[copiaDe];
+    const nuevo = base ? { ...base, clave: itemVacio().clave, opciones: { ...base.opciones } } : itemVacio();
     setItems((lista) => [...lista, nuevo]);
     setNuevos((actuales) => new Set(actuales).add(nuevo.clave));
   }
@@ -124,7 +138,7 @@ export function useSolicitudEditable({ productoInicial = '', descripcionInicial 
   function comprobar() {
     setIntento(true);
     setNuevos(new Set());
-    const encontrados = { ...validarSolicitud({ items, descripcionGeneral }), ...erroresApi };
+    const encontrados = { ...validarSolicitud({ items, descripcionGeneral }, reglas), ...erroresApi };
     const primero = ordenCampos(items).find((c) => encontrados[c]);
     if (primero) enfocar(primero);
     return !primero;
@@ -159,7 +173,14 @@ export function useSolicitudEditable({ productoInicial = '', descripcionInicial 
     }
   }
 
-  const paraApi = () => ({ descripcionGeneral: descripcionGeneral.trim(), detalles: detallesParaApi(items) });
+  /**
+   * El cuerpo para la API. Fase 20, fase 7: la descripción general es opcional (vacía, la API la guarda sin texto; en la
+   * edición del personal así se puede borrar) y `adjuntosDe(clave)` da los archivos de cada letrero.
+   */
+  const paraApi = (adjuntosDe = null) => ({
+    descripcionGeneral: descripcionGeneral.trim(),
+    detalles: detallesParaApi(items, productos).map((d, i) => (adjuntosDe ? { ...d, adjuntos: adjuntosDe(items[i].clave) } : d)),
+  });
 
   const propiedades = (campo) => ({
     name: campo,

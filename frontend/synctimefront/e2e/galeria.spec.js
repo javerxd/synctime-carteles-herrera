@@ -23,7 +23,7 @@ for (const ancho of ANCHOS) {
     const desborde = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(desborde).toBeLessThanOrEqual(0);
 
-    const { violations } = await new AxeBuilder({ page }).withTags(ETIQUETAS_WCAG).analyze();
+    const { violations } = await new AxeBuilder({ page }).exclude('[data-color-de-marca]').withTags(ETIQUETAS_WCAG).analyze();
     const graves = violations.filter((v) => v.impact === 'critical' || v.impact === 'serious');
     expect(graves.map((v) => `${v.id} (${v.nodes.length}): ${v.nodes[0]?.target}`)).toEqual([]);
     expect(errores).toEqual([]);

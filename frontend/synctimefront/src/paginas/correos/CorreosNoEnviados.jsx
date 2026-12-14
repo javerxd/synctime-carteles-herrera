@@ -86,7 +86,7 @@ function DialogoReenviar({ correo, alCerrar, alReenviado, alCambio }) {
       descripcion={correo ? `${textoTipo(correo)} · ${textoReferencia(correo.referencia)}` : ''}
       pie={(
         <>
-          <Boton ref={refCancelar} variante="secundario" onClick={alCerrar} disabled={estado.enviando}>Cancelar</Boton>
+          <Boton ref={refCancelar} variante="fantasma" onClick={alCerrar} disabled={estado.enviando}>Cancelar</Boton>
           {!estado.error || !Object.values(MENSAJES_REENVIO).includes(estado.error) ? (
             <Boton iconoInicio={Send} onClick={reenviar} cargando={estado.enviando} textoCargando="Reenviando…">Reenviar correo</Boton>
           ) : null}

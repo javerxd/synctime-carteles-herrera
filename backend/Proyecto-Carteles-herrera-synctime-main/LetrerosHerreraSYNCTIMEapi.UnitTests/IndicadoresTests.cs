@@ -248,15 +248,6 @@ public class IndicadoresTests
         Assert.Null(ReglasIndicadores.VariacionPorcentual(5, 0));
         Assert.Null(ReglasIndicadores.VariacionPorcentual(5, null));
         Assert.Null(ReglasIndicadores.VariacionPorcentual(null, 5));
-        Assert.Null(ReglasIndicadores.VariacionPuntos(null, 50));
-        Assert.Null(ReglasIndicadores.VariacionPuntos(50, null));
-    }
-
-    [Fact]
-    public void LosPorcentajes_VarianEnPuntos()
-    {
-        Assert.Equal(-25m, ReglasIndicadores.VariacionPuntos(25m, 50m));
-        Assert.Equal(27.8m, ReglasIndicadores.VariacionPuntos(50m, 22.2m));
     }
 
     [Theory]
@@ -273,13 +264,5 @@ public class IndicadoresTests
     {
         Assert.Null(ReglasIndicadores.Porcentaje(0, 0));
         Assert.Null(ReglasIndicadores.Porcentaje(3, 0));
-    }
-
-    [Fact]
-    public void ElTicketPromedio_EsIngresosSobreEntregados_RedondeadoAlPeso_YNuloSinEntregas()
-    {
-        Assert.Equal(60000, ReglasIndicadores.TicketPromedio(180000, 3));
-        Assert.Equal(33333, ReglasIndicadores.TicketPromedio(100000, 3));
-        Assert.Null(ReglasIndicadores.TicketPromedio(0, 0));
     }
 }

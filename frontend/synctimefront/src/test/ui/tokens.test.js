@@ -98,13 +98,13 @@ describe('tokens del sistema de diseño', () => {
 
   // Fase 13B: los tres botones de exportación. Parten de los colores de las imágenes de referencia (docs/image) y se
   // oscurecen lo justo para que el texto blanco se lea (las de referencia, más claras, no llegan a 4,5:1).
-  it('botones de exportación: Excel verde, CSV azul y PDF rojo con letras blancas ≥ 4,5:1, también al pasar el cursor', () => {
-    for (const formato of ['excel', 'csv', 'pdf']) {
+  it('botones de exportación: Excel verde y PDF rojo con letras blancas ≥ 4,5:1, también al pasar el cursor (sin CSV)', () => {
+    expect(() => resolver('--color-exportar-csv')).toThrow('Falta el token');
+    for (const formato of ['excel', 'pdf']) {
       expect(contraste('--color-sobre-exportar', `--color-exportar-${formato}`), formato).toBeGreaterThanOrEqual(4.5);
       expect(contraste('--color-sobre-exportar', `--color-exportar-${formato}-hover`), `${formato} hover`).toBeGreaterThanOrEqual(4.5);
     }
     expect(resolver('--color-exportar-excel').toLowerCase()).toBe('#15803d');
-    expect(resolver('--color-exportar-csv').toLowerCase()).toBe('#1d4ed8');
     expect(resolver('--color-exportar-pdf').toLowerCase()).toBe('#b91c1c');
   });
 

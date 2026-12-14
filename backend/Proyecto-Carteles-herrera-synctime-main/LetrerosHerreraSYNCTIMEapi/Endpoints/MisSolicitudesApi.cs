@@ -25,8 +25,8 @@ public static class MisSolicitudesApi
         mis.MapGet("/solicitudes/{id}", async (int id, ClaimsPrincipal user, ServicioSolicitudes servicio, CancellationToken ct) =>
             await servicio.MiSolicitudAsync(id, user.IdUsuario(), ct) is { } solicitud ? Results.Ok(solicitud) : Results.NotFound());
 
-        // Exige correo confirmado (403 correo_sin_confirmar) y pasa la regla contra solicitudes falsas
-        // (409 contacto_directo, sin escribir nada). La huella de la IP se calcula con la clave del servidor.
+        // Pasa la regla contra solicitudes falsas (409 contacto_directo, sin escribir nada). Fase 20: ya no exige el
+        // correo confirmado. La huella de la IP se calcula con la clave del servidor.
         mis.MapPost("/solicitudes", async (CrearMiSolicitudRequest req, ClaimsPrincipal user, HttpContext http, ServicioSolicitudes servicio, CancellationToken ct) =>
         {
             var entrada = new EntradaSolicitud(req.DescripcionGeneral, RespuestasSolicitud.Detalles(req.Detalles), req.Adjuntos);
@@ -45,7 +45,6 @@ public static class MisSolicitudesApi
                 return leido.Error;
             return ArchivoSubido.Responder(await adjuntos.SubirBorradorAsync(user.IdUsuario(), leido.Datos!, leido.Nombre, ct));
         })
-        .DisableAntiforgery()
         .RequireRateLimiting(ArchivoSubido.PoliticaDeLimite);
 
         // Los borradores propios, con la misma forma que la respuesta de la subida.
@@ -55,7 +54,59 @@ public static class MisSolicitudesApi
 
         mis.MapDelete("/adjuntos/{id}", async (int id, ClaimsPrincipal user, ServicioAdjuntos adjuntos, CancellationToken ct) =>
             await adjuntos.BorrarBorradorAsync(user.IdUsuario(), id, ct) ? Results.NoContent() : Results.NotFound());
+
+        // Fase 20 (revisión de la profesora Morelia): cualquiera solicita una cotización sin cuenta. Responde 202 sin el
+        // comprobante: si la solicitud se unió a otro cliente por el teléfono, la respuesta no debe mostrar sus datos. Nunca
+        // lleva precios. Campo trampa (sitioWeb): la misma respuesta, sin guardar nada.
+        app.MapPost("/api/v1/publico/solicitudes", (SolicitudPublicaRequest req, HttpContext http, ServicioSolicitudes servicio,
+                ILogger<SolicitudPublicaRequest> logger, CancellationToken ct) =>
+            CrearPublicaAsync(req, archivos: null, http, servicio, logger, ct))
+        .WithTags("Portal cliente")
+        .AllowAnonymous()
+        .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(TamanoMaximoSolicitudPublica))
+        .RequireRateLimiting(PoliticaSolicitudPublica);
+
+        // Fase 20 (revisión): la misma solicitud con archivos opcionales (hasta 3), en un formulario multipart: el campo «solicitud»
+        // lleva el JSON de arriba y «archivos», los archivos. Se revisan por su contenido como los de la cuenta y se guardan solo
+        // si la solicitud se guarda (no hay borradores sin cuenta). Mismo límite por IP, mismo campo trampa.
+        app.MapPost("/api/v1/publico/solicitudes/con-adjuntos", async (HttpContext http, ServicioSolicitudes servicio,
+            ILogger<SolicitudPublicaRequest> logger, CancellationToken ct) =>
+        {
+            var leido = await ArchivoSubido.LeerSolicitudConArchivosAsync<SolicitudPublicaRequest>(http, ServicioAdjuntos.MaxPublicos, ct);
+            return leido.Error ?? await CrearPublicaAsync(leido.Solicitud!, leido.Archivos, http, servicio, logger, ct);
+        })
+        .WithTags("Portal cliente")
+        .AllowAnonymous()
+        .Accepts<SolicitudPublicaRequest>("multipart/form-data")
+        .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(ArchivoSubido.MaximoSolicitudConArchivos(ServicioAdjuntos.MaxPublicos)))
+        .RequireRateLimiting(PoliticaSolicitudPublica);
     }
+
+    private static async Task<IResult> CrearPublicaAsync(SolicitudPublicaRequest req, IReadOnlyList<ArchivoEntrante>? archivos, HttpContext http,
+        ServicioSolicitudes servicio, ILogger logger, CancellationToken ct)
+    {
+        if (!string.IsNullOrWhiteSpace(req.SitioWeb))
+        {
+            logger.LogInformation("Solicitud sin cuenta descartada por el campo trampa.");
+            return Results.Accepted(value: new { Recibida = true, Mensaje = MensajeSolicitudRecibida });
+        }
+
+        var acepta = req.AceptaTerminosYPrivacidad == true;
+        var entrada = new EntradaSolicitudPublica(
+            new ContactoSolicitudPublica(req.Nombre, req.Apellido, req.Telefono, req.Correo, acepta, acepta),
+            new EntradaSolicitud(req.DescripcionGeneral, RespuestasSolicitud.Detalles(req.Detalles), Adjuntos: null),
+            req.VersionTerminos, req.VersionPrivacidad);
+        var resultado = await servicio.CrearPublicaAsync(entrada, Ip(http), ct, archivos);
+        return resultado is ResultadoSolicitud.Correcta
+            ? Results.Accepted(value: new { Recibida = true, Mensaje = MensajeSolicitudRecibida })
+            : RespuestasSolicitud.Responder(resultado, http, _ => Results.NoContent());
+    }
+
+    public const string PoliticaSolicitudPublica = "SolicitudPublica";
+    public const string MensajeSolicitudRecibida =
+        "Recibimos tu solicitud. Te enviamos el número a tu correo y te contactaremos por teléfono o WhatsApp para conversar tu cotización.";
+    // Datos de contacto, la descripción (2000) y hasta 20 letreros con su detalle: sobra con 64 KB.
+    private const long TamanoMaximoSolicitudPublica = 64 * 1024;
 
     // IPv4 escrita como IPv6 (::ffff:1.2.3.4) cuenta como la misma IPv4.
     private static string? Ip(HttpContext http)
@@ -66,6 +117,9 @@ public static class MisSolicitudesApi
         return (ip.IsIPv4MappedToIPv6 ? ip.MapToIPv4() : ip).ToString();
     }
 }
+
+public record SolicitudPublicaRequest(string? Nombre, string? Apellido, string? Telefono, string? Correo, string? DescripcionGeneral,
+    List<CrearSolicitudDetalleRequest>? Detalles, bool? AceptaTerminosYPrivacidad, string? VersionTerminos, string? VersionPrivacidad, string? SitioWeb);
 
 public record CrearMiSolicitudRequest(string? DescripcionGeneral, List<CrearSolicitudDetalleRequest>? Detalles, List<int>? Adjuntos);
 
@@ -94,6 +148,8 @@ public static class AdjuntoApi
         var archivo = await servicio.AbrirAsync(id, lector, version, ct);
         http.Response.Headers.CacheControl = "private, no-store";
         http.Response.Headers.XContentTypeOptions = "nosniff";
+        // Fase 20: aunque alguien abriera la dirección directamente, nada del archivo se ejecuta (SVG, EPS…).
+        http.Response.Headers.ContentSecurityPolicy = "default-src 'none'; sandbox";
         if (archivo is null)
             return Results.NotFound();
         // Fase 16C-1: el archivo sale como flujo (en la nube vive en Blob, no hay ruta de disco). ASP.NET cierra el flujo al terminar.

@@ -132,6 +132,27 @@
   right: var(--espacio-3);
 }
 
+/* Fase 20, fase 7: los archivos del comprobante, agrupados por letrero. */
+.grupoAdjuntos {
+  display: grid;
+  gap: var(--espacio-2);
+}
+
+.grupoAdjuntos + .grupoAdjuntos {
+  margin-top: var(--espacio-3);
+}
+
+.tituloGrupoAdjuntos {
+  margin: 0;
+  font-weight: 600;
+  font-size: var(--tamano-sm);
+}
+
+/* Fase 20, fase 7: «Duplicar» cierra el letrero, a la izquierda. */
+.duplicarItem {
+  justify-self: start;
+}
+
 .medidas {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.5rem), 1fr));
@@ -806,10 +827,59 @@
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
   gap: var(--espacio-3) var(--espacio-4);
-  align-items: end;
+  /* Fase 20 (cierre): arriba, para que «Teléfono» y «Correo» (o «Dirección» y «RUN») queden parejos aunque uno lleve ayuda. */
+  align-items: start;
 }
 
 /* Fase 19: «Ver detalles» en una sola línea */
 .sinCorte {
   white-space: nowrap;
+}
+
+/* Fase 20: «Solicitudes por atender: N» en el inicio del panel, con enlace a la bandeja filtrada. */
+.porAtender {
+  margin: 0 0 var(--espacio-3);
+  font-weight: var(--peso-seminegrita);
+}
+
+/* Fase 20 (Fase 10): «¿Estás satisfecho? ¡Valóranos!» en la fila del pedido entregado, con el enlace a Google. Sobre el enlace
+   que cubre la tarjeta, para que se pueda pulsar. */
+.valorar {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--espacio-2) var(--espacio-3);
+  margin-top: var(--espacio-1);
+}
+
+.gracias {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--espacio-2);
+  margin: 0;
+  color: var(--color-texto-secundario);
+  font-size: var(--tamano-sm);
+}
+
+.estrellaLlena {
+  flex-shrink: 0;
+  color: var(--color-acento);
+  fill: currentColor;
+}
+
+/* Fase 20 (Personal): el RUN o RUT completo (xx.xxx.xxx-x) en una sola línea en /panel/clientes. */
+.rutColumna {
+  display: inline-block;
+  min-width: 12ch;
+  white-space: nowrap;
+}
+
+.enlaceFacebook {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--espacio-2);
+  color: inherit;
+  font-weight: 600;
 }

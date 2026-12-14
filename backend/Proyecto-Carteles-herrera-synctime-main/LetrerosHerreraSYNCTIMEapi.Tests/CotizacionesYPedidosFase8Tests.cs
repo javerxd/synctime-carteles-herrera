@@ -34,8 +34,13 @@ public sealed class CotizacionesYPedidosFase8Tests(ApiFixture api)
     private static async Task<JsonElement> AvanzarAsync(HttpClient cliente, JsonElement pedido, params string[] estados)
     {
         foreach (var estado in estados)
+        {
+            // Fase 20: un pedido se entrega pagado; el ayudante paga el saldo antes de entregarlo.
+            if (estado == "entregado" && pedido.GetProperty("saldoPendiente").GetDecimal() > 0)
+                pedido = await ConAbonoAsync(cliente, pedido, pedido.GetProperty("saldoPendiente").GetDecimal());
             pedido = await ConVersion(cliente, HttpMethod.Patch, $"/api/v1/pedidos/{pedido.GetProperty("idPedido").GetInt32()}/estado", Version(pedido),
                 new { estado }).EsperarAsync(HttpStatusCode.OK);
+        }
         return pedido;
     }
 
@@ -97,7 +102,7 @@ public sealed class CotizacionesYPedidosFase8Tests(ApiFixture api)
         Assert.Equal(["solicitado", "cotizado", "aceptado"], solicitud.GetProperty("historial").EnumerateArray().Select(h => h.GetProperty("estadoNuevo").GetString()));
 
         // RFU13: el diseñador crea el pedido con el total redondeado de la cotizacion.
-        var disenador = api.Cliente(await api.TokenEmpleadoAsync(Roles.Disenador));
+        var disenador = api.Cliente(await api.TokenEmpleadoAsync(Roles.Operario));
         // Fase 18 (H3): con el abono inicial, para poder empezar la fabricacion.
         var pedido = await disenador.PostAsJsonAsync($"/api/v1/cotizaciones/{idCotizacion}/pedido",
                 ApiFixture.DatosPedido(await api.IdAdminAsync(), new { monto = 1_000, medioPago = "efectivo" }))
@@ -132,7 +137,8 @@ public sealed class CotizacionesYPedidosFase8Tests(ApiFixture api)
         var fila = Assert.Single(lista.GetProperty("elementos").EnumerateArray());
         Assert.Equal("aprobada", fila.GetProperty("cotizacion").GetProperty("estado").GetString());
         Assert.Equal(idPedido, fila.GetProperty("pedido").GetProperty("idPedido").GetInt32());
-        Assert.Equal("abonado", fila.GetProperty("pedido").GetProperty("estadoPago").GetString());
+        // Fase 20: se entrega con el total pagado.
+        Assert.Equal("pagado_total", fila.GetProperty("pedido").GetProperty("estadoPago").GetString());
     }
 
     // ── Pedido directo (RFU35, E26) ──
@@ -190,7 +196,7 @@ public sealed class CotizacionesYPedidosFase8Tests(ApiFixture api)
         var cotizacion = await (await AdminAsync()).GetAsync($"/api/v1/cotizaciones/{idCotizacion}").EsperarAsync(HttpStatusCode.OK);
         Assert.Equal("aprobada", cotizacion.GetProperty("estado").GetString());
         Assert.Equal("presencial", cotizacion.GetProperty("respuesta").GetProperty("via").GetString());
-        Assert.Equal(50_249.75m, cotizacion.GetProperty("total").GetDecimal());
+        Assert.Equal(50_250m, cotizacion.GetProperty("total").GetDecimal()); // fase 20 (Fase 5): cada línea ya va redondeada al peso
 
         // Una solicitud, una cotizacion, un pedido, un abono y ningun correo (tampoco «cotizacion lista»).
         Assert.Equal(antes with { Solicitudes = antes.Solicitudes + 1, Cotizaciones = antes.Cotizaciones + 1, Pedidos = antes.Pedidos + 1, Pagos = antes.Pagos + 1 },
@@ -211,7 +217,7 @@ public sealed class CotizacionesYPedidosFase8Tests(ApiFixture api)
             .EsperarAsync(HttpStatusCode.Conflict);
         Assert.Equal("abono_excede_saldo", Codigo(excede));
         // Un item invalido: 400 por campo.
-        var invalido = await api.Cliente(token).PostAsJsonAsync("/api/v1/pedidos/directo", new { idCliente = cliente.Id, descripcionGeneral = "corta" })
+        var invalido = await api.Cliente(token).PostAsJsonAsync("/api/v1/pedidos/directo", new { idCliente = cliente.Id, descripcionGeneral = new string('x', 2001) })   // fase 20, fase 7: opcional, con máximo
             .EsperarAsync(HttpStatusCode.BadRequest);
         Assert.True(invalido.GetProperty("errores").TryGetProperty("descripcionGeneral", out _));
         // La base rechaza el abono cuando ya se escribieron la solicitud, la cotizacion y el pedido: se revierte todo.
@@ -522,7 +528,11 @@ public sealed class CotizacionesYPedidosFase8Tests(ApiFixture api)
         var pedido = await api.CrearPedidoAsync(80_000, idSolicitud: await SolicitudEnLineaAsync(cliente.Token));
         var id = pedido.GetProperty("idPedido").GetInt32();
 
-        var entregado = await AvanzarAsync(admin, await ConAbonoAsync(admin, pedido, 30_000), "en_proceso", "terminado", "entregado");
+        // Desde la Fase 20 la API no entrega con saldo; un pedido asi queda de antes, y se arma directo en la base.
+        await AvanzarAsync(admin, await ConAbonoAsync(admin, pedido, 30_000), "en_proceso", "terminado");
+        await api.ConsultarAsync(db => db.Pedidos.Where(p => p.IdPedido == id)
+            .ExecuteUpdateAsync(s => s.SetProperty(p => p.EstadoPedido, "entregado").SetProperty(p => p.FechaEntregaReal, HoraChile.Convertir(DateTimeOffset.UtcNow))));
+        var entregado = await admin.GetAsync($"/api/v1/pedidos/{id}").EsperarAsync(HttpStatusCode.OK);
         Assert.False(entregado.GetProperty("cicloCerrado").GetBoolean());
         var pagado = await Abonar(admin, id, 50_000).EsperarAsync(HttpStatusCode.Created);
 
@@ -554,7 +564,12 @@ public sealed class CotizacionesYPedidosFase8Tests(ApiFixture api)
         var conAbono = await Abonar(admin, anulado.GetProperty("idPedido").GetInt32(), 10_000).EsperarAsync(HttpStatusCode.Created);
         await ConVersion(admin, HttpMethod.Patch, $"/api/v1/pedidos/{anulado.GetProperty("idPedido").GetInt32()}/estado", Version(conAbono),
             new { estado = "anulado", motivo = "El cliente desistió del trabajo" }).EsperarAsync(HttpStatusCode.OK);
-        var entregadoSinPagar = await AvanzarAsync(admin, await ConAbonoAsync(admin, await PedidoAsync(40_000), 10_000), "en_proceso", "terminado", "entregado");
+        // Desde la Fase 20 la API no entrega con saldo; un pedido asi solo queda de antes, y se arma directo en la base.
+        var terminado = await AvanzarAsync(admin, await ConAbonoAsync(admin, await PedidoAsync(40_000), 10_000), "en_proceso", "terminado");
+        var idEntregado = terminado.GetProperty("idPedido").GetInt32();
+        await api.ConsultarAsync(db => db.Pedidos.Where(p => p.IdPedido == idEntregado)
+            .ExecuteUpdateAsync(s => s.SetProperty(p => p.EstadoPedido, "entregado").SetProperty(p => p.FechaEntregaReal, HoraChile.Convertir(DateTimeOffset.UtcNow))));
+        var entregadoSinPagar = await admin.GetAsync($"/api/v1/pedidos/{idEntregado}").EsperarAsync(HttpStatusCode.OK);
 
         // El resumen cubre todo el filtro, aunque la pagina traiga una sola fila.
         var cobranza = await admin.GetAsync($"/api/v1/pedidos?idCliente={idCliente}&cobranza=true&tamano=1&orden=saldo_desc").EsperarAsync(HttpStatusCode.OK);
@@ -679,7 +694,7 @@ public sealed class CotizacionesYPedidosFase8Tests(ApiFixture api)
     public async Task ElOperarioYElDisenador_CotizanRespondenYCreanPedidos()
     {
         var operario = api.Cliente(await api.TokenEmpleadoAsync(Roles.Operario));
-        var (idDisenador, _, tokenDisenador) = await api.CrearEmpleadoAsync(Roles.Disenador);
+        var (idDisenador, _, tokenDisenador) = await api.CrearEmpleadoAsync(Roles.Operario);
         var disenador = api.Cliente(tokenDisenador);
 
         var emitida = await operario.PostAsJsonAsync($"/api/v1/solicitudes/{await api.CrearSolicitudAsync()}/cotizaciones", ApiFixture.CuerpoCotizacion())
@@ -817,8 +832,12 @@ public sealed class CotizacionesYPedidosFase8Tests(ApiFixture api)
     {
         var admin = await AdminAsync();
         var operario = api.Cliente(await api.TokenEmpleadoAsync(Roles.Operario));
-        var pedido = await api.CrearPedidoAsync(100_000);
-        var url = $"/api/v1/pedidos/{pedido.GetProperty("idPedido").GetInt32()}";
+        var creado = await api.CrearPedidoAsync(100_000);
+        var url = $"/api/v1/pedidos/{creado.GetProperty("idPedido").GetInt32()}";
+        // Fase 20: el monto de un pedido de cotizacion queda bloqueado; esta prueba usa uno directo.
+        await api.ConsultarAsync(db => db.Pedidos.Where(p => p.IdPedido == creado.GetProperty("idPedido").GetInt32())
+            .ExecuteUpdateAsync(s => s.SetProperty(p => p.Origen, "directo")));
+        var pedido = await admin.GetAsync(url).EsperarAsync(HttpStatusCode.OK);
         var idResponsable = pedido.GetProperty("responsable").GetProperty("idEmpleado").GetInt32();
         object Cuerpo(decimal montoBase, object fecha, string modalidad = "retiro_local", string? factura = null) => new
         {

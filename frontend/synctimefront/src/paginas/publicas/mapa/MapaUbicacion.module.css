@@ -8,6 +8,9 @@
 
 .marco {
   position: relative;
+  /* El marco y su botón quedan bajo la barra fija al hacer scroll. */
+  isolation: isolate;
+  z-index: 0;
   /* Fase 19: el mapa acompaña la altura de la tarjeta de datos, con un mínimo cómodo. */
   min-block-size: 26rem;
   overflow: hidden;
@@ -27,14 +30,14 @@
   object-fit: cover;
 }
 
-/* Sobre los controles de Leaflet (z-index 1000), abajo a la izquierda: la atribución va a la derecha. */
+/* «Ver la fachada», arriba a la derecha: Google deja su ficha arriba a la izquierda y el zoom y el logo abajo. */
 .activar {
   position: absolute;
-  z-index: 1001;
-  inset-block-end: var(--espacio-3);
-  inset-inline-start: var(--espacio-3);
+  z-index: 1;
+  inset-block-start: var(--espacio-3);
   inset-inline-end: var(--espacio-3);
   display: flex;
+  justify-content: flex-end;
   flex-wrap: wrap;
   gap: var(--espacio-2);
   pointer-events: none;
@@ -52,92 +55,5 @@
 @media (max-width: 30rem) {
   .marco {
     min-block-size: 20rem;
-  }
-}
-
-/* Fase 17: recuadro propio con la dirección, en lugar de la imagen hecha con teselas de OpenStreetMap. */
-.recuadro {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: var(--espacio-1);
-  block-size: 100%;
-  padding: var(--espacio-4);
-  text-align: center;
-  color: var(--color-texto-secundario);
-}
-
-.pin {
-  inline-size: 2.5rem;
-  block-size: 2.5rem;
-  color: var(--color-acento);
-}
-
-.direccion {
-  font-size: var(--tamano-lg);
-  font-weight: 600;
-  color: var(--color-texto);
-}
-
-.acciones {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: var(--espacio-2);
-  margin-block-start: var(--espacio-3);
-}
-
-.recuadro {
-  position: absolute;
-  inset: 0;
-}
-
-/* Fase 19: pin del taller dibujado con CSS, en el color de acento, con borde blanco. */
-:global(.leaflet-div-icon).pinMapa {
-  background: none;
-  border: 0;
-}
-
-.pinMapa > span {
-  position: relative;
-  display: block;
-  inline-size: 2.25rem;
-  block-size: 2.25rem;
-  border: 3px solid #fff;
-  border-radius: 50% 50% 50% 0;
-  background: var(--color-acento);
-  box-shadow: 0 2px 6px rgb(15 23 42 / 0.35);
-  transform: rotate(-45deg);
-}
-
-.pinMapa > span::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  margin: auto;
-  inline-size: 0.7rem;
-  block-size: 0.7rem;
-  border-radius: 50%;
-  background: #fff;
-}
-
-.ventanaMapa {
-  display: grid;
-  gap: 2px;
-  font-family: var(--fuente-base, inherit);
-  font-size: var(--tamano-sm);
-  line-height: 1.35;
-  color: var(--color-texto);
-}
-
-.ventanaMapa strong {
-  font-size: var(--tamano-base, 1rem);
-}
-
-@media (forced-colors: active) {
-  .pinMapa > span {
-    border-color: CanvasText;
-    background: Highlight;
   }
 }

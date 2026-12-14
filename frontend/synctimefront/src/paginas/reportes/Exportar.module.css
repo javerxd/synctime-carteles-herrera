@@ -1,0 +1,123 @@
+/* La exportación del dashboard a Excel y PDF (RFU26; fase 20, Fase 11: sin CSV ni impresión). */
+.exportar {
+  display: grid;
+  gap: var(--espacio-3);
+  padding: var(--espacio-4);
+  border: 1px solid var(--color-borde);
+  border-radius: var(--radio-lg);
+  background: var(--color-superficie);
+}
+
+.filaExportar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--espacio-3) var(--espacio-4);
+}
+
+.rotuloExportar {
+  margin: 0;
+  font-size: var(--tamano-md);
+  font-weight: var(--peso-negrita);
+}
+
+.botonesExportar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--espacio-2) var(--espacio-3);
+}
+
+/* Un botón por formato: color liso con borde fino, esquinas redondeadas, el icono con su insignia y el texto completo. En el
+   teléfono mide al menos 44 px de alto. */
+.botonExportar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--espacio-2);
+  min-height: 2.75rem;
+  padding: 0 var(--espacio-4);
+  border: 1px solid var(--_borde);
+  border-radius: var(--radio-md);
+  background: var(--_fondo);
+  color: var(--color-sobre-exportar);
+  font: inherit;
+  font-size: var(--tamano-base);
+  font-weight: var(--peso-seminegrita);
+  line-height: 1.2;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background-color var(--duracion-estado) var(--curva-estandar);
+}
+
+.exportar-xlsx {
+  --_fondo: var(--color-exportar-excel);
+  --_fondo-hover: var(--color-exportar-excel-hover);
+  --_borde: var(--color-exportar-excel-hover);
+}
+
+.exportar-pdf {
+  --_fondo: var(--color-exportar-pdf);
+  --_fondo-hover: var(--color-exportar-pdf-hover);
+  --_borde: var(--color-exportar-pdf-hover);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .botonExportar:hover:not([aria-disabled='true']) {
+    background: var(--_fondo-hover);
+  }
+}
+
+.botonExportar:focus-visible {
+  outline: var(--foco-ancho) solid var(--color-foco);
+  outline-offset: var(--foco-separacion);
+}
+
+/* Inactivo: enfocable pero sin la mano de «puedes pulsarme». El que se está preparando no se apaga (tiene su giro y su
+   texto); los otros quedan tenues, pero su texto se sigue leyendo. */
+.botonExportar[aria-disabled='true'] {
+  cursor: default;
+}
+
+.botonExportar[aria-disabled='true']:not([aria-busy='true']) {
+  opacity: 0.7;
+}
+
+.giro {
+  animation: girar 1s linear infinite;
+}
+
+@keyframes girar {
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .giro { animation-duration: 3s; }
+}
+
+.anuncio {
+  margin: 0;
+  font-weight: var(--peso-seminegrita);
+}
+
+.listo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--espacio-2) var(--espacio-3);
+  padding: var(--espacio-2) var(--espacio-3);
+  border-radius: var(--radio-md);
+  background: var(--tono-exito-fondo);
+  color: var(--tono-exito-texto);
+  font-size: var(--tamano-sm);
+  overflow-wrap: anywhere;
+}
+
+.leyenda {
+  margin: 0;
+  color: var(--color-texto-secundario);
+  font-size: var(--tamano-sm);
+}
+
+.deQue {
+  font-weight: var(--peso-negrita);
+}

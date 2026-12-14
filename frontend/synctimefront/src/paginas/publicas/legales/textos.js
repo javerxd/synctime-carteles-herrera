@@ -76,8 +76,8 @@ export const PRIVACIDAD = {
       ],
       lista: [
         'Google (Gmail): envía los correos automáticos del sitio desde una casilla que no se revisa. Recibe la dirección de destino y el contenido del correo. Para escribirnos, usa siempre contacto.letrerosherrera@gmail.com.',
-        'OpenStreetMap: el mapa interactivo del taller solo se carga si tú lo activas. Al hacerlo, tu navegador pide las imágenes del mapa a los servidores de OpenStreetMap, que reciben datos técnicos como tu dirección IP. Si no lo activas, no se conecta.',
-        'Google Maps y Street View: la vista de la fachada solo se carga si pulsas «Ver la fachada», y el enlace «Abrir en Google Maps» te lleva a su sitio. En ambos casos Google recibe datos técnicos como tu dirección IP y aplica su propia política de privacidad. Si no los usas, no se conecta.',
+        'Google Maps: la portada muestra el mapa oficial de Google Maps con la ubicación del taller. Se carga cuando llegas a esa parte de la página; al hacerlo, tu navegador se conecta a Google, que recibe datos técnicos como tu dirección IP y puede usar sus propias cookies, según su política de privacidad. Los botones «Abrir con Google Maps», Waze y Apple Maps, y los enlaces de las reseñas, abren esas apps o el perfil del taller solo si los tocas.',
+        'Google Street View: la vista de la fachada solo se carga si pulsas «Ver la fachada»; Google recibe los mismos datos técnicos y aplica su propia política de privacidad.',
         'Alojamiento: el sitio y la base de datos funcionan en un servidor virtual privado (VPS) en Chile, con la aplicación en contenedores (ASP.NET Core sobre .NET 10) y la base de datos en SQL Server. Toda la comunicación con el sitio viaja cifrada por HTTPS/TLS.',
       ],
     },

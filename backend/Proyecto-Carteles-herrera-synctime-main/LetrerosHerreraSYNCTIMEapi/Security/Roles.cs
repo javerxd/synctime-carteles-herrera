@@ -8,11 +8,11 @@ public static class Roles
 {
     public const string Administrador = "administrador";
     public const string Dueno = "dueño";
-    public const string Disenador = "diseñador";
     public const string Operario = "operario";
     public const string Cliente = "cliente";
 
-    public static readonly string[] Empleados = [Administrador, Dueno, Disenador, Operario];
+    // Fase 20: sin diseñador (pasaron a operario) y con un solo dueño, el primero que se crea.
+    public static readonly string[] Empleados = [Administrador, Dueno, Operario];
 }
 
 public static class Politicas

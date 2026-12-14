@@ -59,7 +59,8 @@ function dibujar(entrada, elemento, ruta) {
         <Routes>
           <Route path={ruta} element={elemento} />
           <Route path="/panel" element={<Destino nombre="Panel del personal" />} />
-          <Route path="/cuenta" element={<Destino nombre="Mi cuenta (cliente)" />} />
+          {/* Fase 20: el cliente llega a «Mis solicitudes». */}
+          <Route path="/cuenta/solicitudes" element={<Destino nombre="Mi cuenta (cliente)" />} />
           <Route path="/cuenta/google/completar" element={<Destino nombre="Completa tu registro (destino)" />} />
         </Routes>
       </MemoryRouter>
@@ -243,7 +244,7 @@ describe('Mi perfil → «Ingreso con Google»', () => {
     await screen.findByRole('button', { name: /^(vincular|desvincular) google$/i });
   }
 
-  it.each(['dueño', 'administrador', 'diseñador', 'operario'])('el rol %s ve la sección y puede vincular (sin explicación de «sin contraseña»)', async (rol) => {
+  it.each(['dueño', 'administrador', 'operario'])('el rol %s ve la sección y puede vincular (sin explicación de «sin contraseña»)', async (rol) => {
     await abrir(rol);
     expect(within(seccion()).getByRole('button', { name: 'Vincular Google' })).toBeInTheDocument();
     expect(within(seccion()).getByText(/google no está vinculado/i)).toBeInTheDocument();
@@ -271,7 +272,7 @@ describe('Mi perfil → «Ingreso con Google»', () => {
 
   it('vincula: manda token, nonce y contraseña a /mi-perfil/google y muestra el estado vinculado', async () => {
     google.perfil.vincular.mockResolvedValue({ vinculado: true, correo: EMPLEADO.email });
-    await abrir('diseñador');
+    await abrir('operario');
     fireEvent.change(within(seccion()).getByLabelText(/contraseña actual/i), { target: { value: 'clave-de-prueba' } });
     fireEvent.click(within(seccion()).getByRole('button', { name: 'Vincular Google' }));
     const estado = await entregarScript();

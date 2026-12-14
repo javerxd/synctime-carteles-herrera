@@ -1,45 +1,37 @@
-using System.Globalization;
+﻿using System.Globalization;
 using LetrerosHerreraSYNCTIMEapi.Negocio.Indicadores;
 using LetrerosHerreraSYNCTIMEapi.Security;
 
 namespace LetrerosHerreraSYNCTIMEapi.Negocio.Reportes;
 
-// Fase 13A (RFS10, RFU24 a RFU26, RFU36, RNFP18, E16, S18, S24): reglas puras de los reportes. Reutilizan las del dashboard
-// (ReglasIndicadores) para que los mismos filtros signifiquen lo mismo en las dos pantallas.
+// Fase 13A (RFS10, RNFP18, E16, S24): reglas puras de las exportaciones. Fase 20 (Fase 11): lo unico que se exporta es el
+// dashboard, con sus mismos filtros (ReglasTablero), para que el archivo lleve exactamente lo que el dashboard muestra. Los
+// reportes operativo, gerencial y parametrizable, y el CSV, se eliminaron.
 
 public static class TiposReporte
 {
-    public const string Operativo = "operativo";
-    public const string Gerencial = "gerencial";
-    public const string Parametrizable = "parametrizable";
+    public const string Dashboard = "dashboard";
 
-    public static readonly string[] Todos = [Operativo, Gerencial, Parametrizable];
+    public static readonly string[] Todos = [Dashboard];
 
     public static bool Existe(string? reporte) => reporte is not null && Todos.Contains(reporte);
 
-    /// <summary>El operativo lo ve todo el personal (RFU24, RFU26); el gerencial y el parametrizable, solo el dueño y el administrador (RFU25).</summary>
-    public static bool PuedeVer(string? reporte, string? rol) => reporte switch
-    {
-        Operativo => rol is not null && Roles.Empleados.Contains(rol),
-        Gerencial or Parametrizable => rol is Roles.Dueno or Roles.Administrador,
-        _ => false
-    };
+    /// <summary>Como el dashboard, solo lo exportan el dueño y el administrador.</summary>
+    public static bool PuedeVer(string? reporte, string? rol) => reporte == Dashboard && rol is Roles.Dueno or Roles.Administrador;
 }
 
 public static class FormatosReporte
 {
     public const string Xlsx = "xlsx";
-    public const string Csv = "csv";
     public const string Pdf = "pdf";
 
-    public static readonly string[] Todos = [Xlsx, Csv, Pdf];
+    public static readonly string[] Todos = [Xlsx, Pdf];
 
     public static bool Existe(string? formato) => formato is not null && Todos.Contains(formato);
 
     public static string TipoMime(string formato) => formato switch
     {
         Xlsx => "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        Csv => "text/csv; charset=utf-8",
         Pdf => "application/pdf",
         _ => throw new ArgumentOutOfRangeException(nameof(formato), formato, "Formato desconocido.")
     };
@@ -47,102 +39,80 @@ public static class FormatosReporte
 
 /// <summary>
 /// Los filtros ya validados. <paramref name="Canonico"/> es lo que se guarda en el trabajo y en la bitacora: solo lo que la persona
-/// pidio, recortado y en orden fijo; nunca datos personales (el cliente va por su numero).
+/// pidio, recortado y en orden fijo.
 /// </summary>
-public sealed record FiltroReporte(string Reporte, FiltroIndicadores Indicadores, IReadOnlyDictionary<string, string> Canonico);
+public sealed record FiltroReporte(string Reporte, FiltroTablero Tablero, IReadOnlyDictionary<string, string> Canonico);
 
 public static class ReglasReportes
 {
-    public const int MaximoDeFilasPorOmision = 50_000;
-
-    // Un PDF con mas filas que esto tarda minutos y usa gigas de memoria (medido: 10.000 filas, 9,5 s; 50.000, 232 s y 1,3 GB): Excel y CSV si llegan a 50.000.
-    public const int MaximoDeFilasPdfPorOmision = 10_000;
-
-    private static readonly string[] Comunes = ["periodo", "desde", "hasta", "anio", "mes", "estadoPedido", "estadoPago", "cliente"];
-
-    // El orden en que se guardan los filtros, igual para cualquier orden de llegada.
-    private static readonly string[] Orden = ["periodo", "desde", "hasta", "anio", "mes", "comparar", "estadoPedido", "estadoPago", "cliente", "alcanceSaldo"];
-
-    private static string[] Permitidos(string reporte) => reporte switch
-    {
-        TiposReporte.Gerencial => [.. Comunes, "comparar"],
-        TiposReporte.Parametrizable => [.. Comunes, "alcanceSaldo"],
-        _ => Comunes
-    };
+    // Los filtros del dashboard, en el orden en que se guardan (igual para cualquier orden de llegada).
+    private static readonly string[] Orden = ["periodo", "anio", "mes", "semana", "meses", "desde", "hasta"];
 
     /// <summary>
-    /// Valida los filtros de un reporte (los vacios cuentan como ausentes). Un filtro que el reporte no tiene se rechaza con su nombre:
-    /// nada se ignora en silencio. Devuelve los errores por campo, o el filtro con sus valores por omision.
+    /// Valida los filtros de la exportacion (los vacios cuentan como ausentes): los mismos del dashboard, con sus mismas reglas. Un
+    /// filtro que el dashboard no tiene se rechaza con su nombre: nada se ignora en silencio.
     /// </summary>
     public static (FiltroReporte? Filtro, Dictionary<string, string[]> Errores) Validar(string reporte, IReadOnlyDictionary<string, string?> consulta)
     {
         if (!TiposReporte.Existe(reporte))
-            return (null, new Dictionary<string, string[]> { ["reporte"] = ["El reporte no existe. Valores: operativo, gerencial, parametrizable."] });
+            return (null, new Dictionary<string, string[]> { ["reporte"] = [$"El reporte no existe. Valores: {string.Join(", ", TiposReporte.Todos)}."] });
 
-        var permitidos = Permitidos(reporte);
         var presentes = consulta.Where(p => !string.IsNullOrWhiteSpace(p.Value)).ToDictionary(p => p.Key, p => p.Value!.Trim(), StringComparer.Ordinal);
 
         var errores = new Dictionary<string, string[]>();
-        foreach (var clave in presentes.Keys.Where(k => !permitidos.Contains(k)))
-            errores[clave] = [$"El filtro «{clave}» no existe en el reporte {reporte}."];
+        foreach (var clave in presentes.Keys.Where(k => !Orden.Contains(k)))
+            errores[clave] = [$"El filtro «{clave}» no existe en el dashboard."];
 
-        var (indicadores, erroresIndicadores) = ReglasIndicadores.Validar(
-            presentes.Where(p => permitidos.Contains(p.Key)).ToDictionary(p => p.Key, p => (string?)p.Value, StringComparer.Ordinal));
-        foreach (var (campo, mensajes) in erroresIndicadores)
+        var (tablero, erroresTablero) = ReglasTablero.Validar(
+            presentes.Where(p => Orden.Contains(p.Key)).ToDictionary(p => p.Key, p => (string?)p.Value, StringComparer.Ordinal));
+        foreach (var (campo, mensajes) in erroresTablero)
             errores[campo] = mensajes;
-        if (errores.Count > 0 || indicadores is null)
+        if (errores.Count > 0 || tablero is null)
             return (null, errores);
 
         var canonico = new Dictionary<string, string>();
         // Lo guardado es el valor ya normalizado (sin espacios ni ceros a la izquierda), no el texto crudo: asi cabe siempre en la columna.
         foreach (var clave in Orden.Where(presentes.ContainsKey))
             canonico[clave] = Normalizar(clave, presentes[clave]);
-        return (new FiltroReporte(reporte, indicadores, canonico), errores);
+        return (new FiltroReporte(reporte, tablero, canonico), errores);
     }
 
     private static string Normalizar(string clave, string valor) => clave switch
     {
-        "anio" or "mes" or "cliente" => int.Parse(valor, System.Globalization.NumberStyles.None, CultureInfo.InvariantCulture).ToString(CultureInfo.InvariantCulture),
-        "estadoPedido" or "estadoPago" => string.Join(',', valor.Split(',', StringSplitOptions.TrimEntries)),
+        "anio" or "mes" => int.Parse(valor, NumberStyles.None, CultureInfo.InvariantCulture).ToString(CultureInfo.InvariantCulture),
+        "meses" => string.Join(',', valor.Split(',', StringSplitOptions.TrimEntries).Select(m => int.Parse(m, CultureInfo.InvariantCulture)).Order()),
         _ => valor
     };
 
-    /// <summary>Los filtros como se le muestran a la persona, en el encabezado del PDF y en la hoja «Filtros» del Excel.</summary>
-    public static IReadOnlyList<FiltroAplicado> DescribirFiltros(FiltroReporte filtro, Periodo periodo, Periodo? comparacion)
-    {
-        var f = filtro.Indicadores;
-        var lista = new List<FiltroAplicado> { new("periodo", "Período", periodo.Etiqueta) };
-        if (comparacion is not null && filtro.Reporte == TiposReporte.Gerencial)
-            lista.Add(new("comparar", "Comparado con", comparacion.Etiqueta));
-        if (f.EstadosPedido.Count > 0)
-            lista.Add(new("estadoPedido", "Estado del pedido", string.Join(", ", f.EstadosPedido.Select(EtiquetasDeEstado.Pedido))));
-        if (f.EstadosPago.Count > 0)
-            lista.Add(new("estadoPago", "Estado de pago", f.EstadosPago.SequenceEqual(ReglasIndicadores.PorCobrar) ? "Por cobrar" : string.Join(", ", f.EstadosPago.Select(EtiquetasDeEstado.Pago))));
-        if (f.Cliente is int cliente)
-            lista.Add(new("cliente", "Cliente", $"N.º {cliente}"));
-        if (filtro.Reporte == TiposReporte.Parametrizable)
-            lista.Add(new("alcanceSaldo", "Alcance del saldo", f.AlcanceSaldo == "vigente" ? "Toda la deuda vigente" : "Pedidos del período"));
-        return lista;
-    }
-
-    /// <summary>Nombre del archivo que se descarga: el tipo de reporte y la fecha de emision; nunca texto de la persona.</summary>
+    /// <summary>Nombre del archivo que se descarga: el dashboard y la fecha de emision; nunca texto de la persona.</summary>
     public static string NombreArchivo(string reporte, string formato, DateOnly emision)
     {
         if (!TiposReporte.Existe(reporte) || !FormatosReporte.Existe(formato))
             throw new ArgumentException("Reporte o formato desconocido.");
-        return $"reporte-{reporte}-{emision.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}.{formato}";
+        return $"{reporte}-{emision.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}.{formato}";
     }
 
-    public static bool ExcedeElTope(int filas, int maximo) => filas > maximo;
-
-    public static string MensajeDelTopePdf(int maximo) =>
-        $"Un PDF admite hasta {FormatoReporte.Miles(maximo)} filas. Acota el rango de fechas o agrega filtros, o descarga el reporte en Excel o CSV.";
-
-    public static string MensajeDelTope(int maximo) =>
-        $"El reporte tiene más de {FormatoReporte.Miles(maximo)} filas. Acota el rango de fechas o agrega filtros y vuelve a intentarlo.";
+    /// <summary>
+    /// Fase 20 (cierre): el nombre con el periodo elegido y la fecha de emision («dashboard-2026-10-emitido-2026-11-20.pdf»), para
+    /// distinguir dos archivos bajados el mismo dia. El periodo sale de fechas, nunca de texto de la persona.
+    /// </summary>
+    public static string NombreArchivo(string reporte, string formato, DateOnly emision, Periodo periodo)
+    {
+        if (!TiposReporte.Existe(reporte) || !FormatosReporte.Existe(formato))
+            throw new ArgumentException("Reporte o formato desconocido.");
+        ArgumentNullException.ThrowIfNull(periodo);
+        static string Dia(DateOnly d) => d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        var tramo = periodo.Tipo switch
+        {
+            "anio" => periodo.Desde.ToString("yyyy", CultureInfo.InvariantCulture),
+            "mes" => periodo.Desde.ToString("yyyy-MM", CultureInfo.InvariantCulture),
+            "semana" => $"semana-{Dia(periodo.Desde)}",
+            _ => $"{Dia(periodo.Desde)}-al-{Dia(periodo.Hasta)}"
+        };
+        return $"{reporte}-{tramo}-emitido-{Dia(emision)}.{formato}";
+    }
 }
 
-/// <summary>Como se escriben los estados en las tablas (los mismos textos que ve la persona en la pantalla).</summary>
 public static class EtiquetasDeEstado
 {
     public static string Pedido(string estado) => estado switch
@@ -154,53 +124,6 @@ public static class EtiquetasDeEstado
         "anulado" => "Anulado",
         _ => estado
     };
-
-    public static string Pago(string estado) => estado switch
-    {
-        "no_pagado" => "No pagado",
-        "abonado" => "Abonado",
-        "pagado_total" => "Pagado total",
-        _ => estado
-    };
-
-    public static string Origen(string origen) => origen switch
-    {
-        "online" => "En línea",
-        "presencial" => "Presencial",
-        _ => origen
-    };
-
-    public static string Solicitud(string estado) => estado switch
-    {
-        "solicitado" => "Solicitado",
-        "cotizado" => "Cotizado",
-        "aceptado" => "Aceptado",
-        "rechazado" => "Rechazado",
-        "cancelado" => "Cancelado",
-        _ => estado.Length == 0 ? estado : char.ToUpperInvariant(estado[0]) + estado[1..].Replace('_', ' ')
-    };
-}
-
-public sealed record CostoPedido(decimal Materiales, decimal ManoObra, decimal Otros)
-{
-    public decimal Total => Materiales + ManoObra + Otros;
-}
-
-/// <summary>
-/// El costo y el margen del reporte gerencial. El costo de un pedido es el de su cotizacion aceptada (materiales, mano de obra y
-/// otros costos); un pedido sin cotizacion no tiene costo registrado y NO se inventa uno: el margen solo mira los pedidos con costo.
-/// </summary>
-public static class ReglasGerencial
-{
-    public static CostoPedido? CostoDe(bool tieneCotizacion, decimal materiales, decimal manoObra, decimal otros) =>
-        tieneCotizacion ? new CostoPedido(materiales, manoObra, otros) : null;
-
-    /// <summary>Ganancia bruta: los ingresos de los pedidos con costo menos su costo de materiales y sus otros costos (decision del usuario, 21-11-2026). Los otros costos son opcionales: sin ellos (cero) el margen no cambia. La mano de obra se muestra, pero no se descuenta.</summary>
-    public static decimal Margen(decimal ingresosConCosto, decimal materiales, decimal otros = 0) => ingresosConCosto - materiales - otros;
-
-    /// <summary>Margen ÷ ingresos con costo × 100, con un decimal; sin ingresos con costo, nulo (nunca una division por cero).</summary>
-    public static decimal? MargenPorcentaje(decimal ingresosConCosto, decimal materiales, decimal otros = 0) =>
-        ingresosConCosto == 0 ? null : Math.Round(Margen(ingresosConCosto, materiales, otros) / ingresosConCosto * 100, 1, MidpointRounding.AwayFromZero);
 }
 
 /// <summary>Como se muestra lo que se escribe a mano en un archivo (el PDF y la hoja de filtros). Sin depender de la cultura del equipo.</summary>

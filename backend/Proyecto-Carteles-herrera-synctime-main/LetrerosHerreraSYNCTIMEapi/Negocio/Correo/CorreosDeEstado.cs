@@ -91,6 +91,13 @@ public static class EnlaceBaja
 // Fase 11 (RFS08, S09): los avisos de estado al cliente y el comprobante de la baja de la cuenta. Llevan el numero,
 // el estado nuevo en palabras, un mensaje breve (el motivo, si lo hay) y la fecha. Los de estado son opcionales y
 // llevan el enlace de baja; el comprobante es esencial. Todo texto se escapa al componer.
+// Fase 20 (Fase 8): el perfil del taller en Google, donde el cliente deja su reseña (el mismo de «Cómo llegar»).
+public static class ResenaGoogle
+{
+    public const string Url = "https://maps.app.goo.gl/qRvKiXbEUMYFhKiy5";
+    public const string TextoBoton = "¿Estás satisfecho? ¡Valóranos!";
+}
+
 public static class CorreosDeEstado
 {
     public static string TextoEstadoSolicitud(string estado) => estado switch
@@ -122,7 +129,7 @@ public static class CorreosDeEstado
     private static string MensajePedido(string estado) => estado switch
     {
         "en_proceso" => "Comenzamos a trabajar en tu pedido.",
-        "terminado" => "Tu pedido está terminado. Te contactaremos para la entrega o instalación.",
+        "terminado" => "Tu pedido está listo para retiro o envío. Te contactaremos para coordinar la entrega.",
         "entregado" => "Tu pedido fue entregado. ¡Gracias por preferirnos!",
         "anulado" => "Tu pedido fue anulado.",
         _ => "Tu pedido cambió de estado."
@@ -146,6 +153,9 @@ public static class CorreosDeEstado
         var numero = $"#{idPedido}";
         var texto = TextoEstadoPedido(estado);
         var cuerpo = Cuerpo(nombre, $"Tu pedido {numero} ahora está: {texto}.", MensajePedido(estado), "Pedido", numero, texto, motivo, fechaChile);
+        // Fase 20 (Fase 8): al entregar, la invitación a dejar una reseña en Google.
+        if (estado == "entregado")
+            cuerpo.Boton(ResenaGoogle.TextoBoton, ResenaGoogle.Url);
         if (Url(urlPublica, "/cuenta/pedidos") is { } url)
             cuerpo.Boton("Ver mis pedidos", url);
         return CorreoParaCliente.Componer(TiposCorreo.EstadoPedido, para, $"Tu pedido {numero}: {texto}", $"Tu pedido está {texto.ToLowerInvariant()}",

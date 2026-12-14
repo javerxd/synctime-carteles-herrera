@@ -33,6 +33,8 @@ public static class RespuestasGestion
                 return ErrorApi.NoDisponible(mensaje);
             case ResultadoGestion<T>.ReautenticacionFallida:
                 return ReautenticacionFallida();
+            case ResultadoGestion<T>.Prohibido { Codigo: var codigo, Mensaje: var mensaje }:
+                return ErrorApi.Crear(StatusCodes.Status403Forbidden, codigo, mensaje);
             default:
                 return Results.NotFound();
         }

@@ -136,12 +136,12 @@ function SeccionBotones() {
     <Seccion id="botones" titulo="Botones" descripcion="El primario es la acción principal de cada pantalla; hay uno solo por vista. Al presionar se comprimen apenas. Miden 44 px de alto; el compacto baja a 36 px solo con puntero fino.">
       <div className={estilos.grupo}>
         <Boton iconoInicio={Send}>Enviar solicitud</Boton>
-        <Boton variante="secundario">Cancelar</Boton>
+        <Boton variante="fantasma">Cancelar</Boton>
         <Boton variante="fantasma" iconoFin={ArrowRight}>Ver detalle</Boton>
         <Boton variante="peligro">Anular pedido</Boton>
       </div>
       <div className={estilos.grupo}>
-        <Boton tamano="compacto" iconoInicio={Plus}>Nuevo pedido</Boton>
+        <Boton variante="crear" tamano="compacto" iconoInicio={Plus}>Nuevo pedido</Boton>
         <Boton tamano="compacto" variante="secundario">Exportar</Boton>
         <Boton cargando={cargando} textoCargando="Guardando…" onClick={simular}>Guardar (simula carga)</Boton>
         <Boton disabled>Deshabilitado</Boton>
@@ -409,7 +409,7 @@ function SeccionDialogo() {
         enfoqueInicial={refPrimerCampo}
         pie={(
           <>
-            <Boton variante="secundario" onClick={cerrar}>Cancelar</Boton>
+            <Boton variante="fantasma" onClick={cerrar}>Cancelar</Boton>
             <Boton type="submit" form="formulario-solicitud" cargando={enviando} textoCargando="Enviando…" iconoInicio={Send}>
               Enviar solicitud
             </Boton>

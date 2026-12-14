@@ -125,14 +125,14 @@ describe('destinoTrasIngresar', () => {
   });
 
   it('no manda al cliente al panel ni al personal a Mi cuenta', () => {
-    expect(destinoTrasIngresar({ desde: { pathname: '/panel/pedidos' } }, 'cliente')).toBe('/cuenta');
+    expect(destinoTrasIngresar({ desde: { pathname: '/panel/pedidos' } }, 'cliente')).toBe('/cuenta/solicitudes');
     expect(destinoTrasIngresar({ desde: { pathname: '/cuenta' } }, 'empleado')).toBe('/panel');
     expect(destinoTrasIngresar({ desde: { pathname: '/panelfalso' } }, 'empleado')).toBe('/panel');
   });
 
   it('tras una salida (otra persona) o con una ruta externa, parte en el inicio', () => {
     expect(destinoTrasIngresar({ motivo: 'salida', desde: { pathname: '/panel/pedidos' } }, 'empleado')).toBe('/panel');
-    expect(destinoTrasIngresar({ desde: { pathname: '//malicioso.test' } }, 'cliente')).toBe('/cuenta');
-    expect(destinoTrasIngresar(null, 'cliente')).toBe('/cuenta');
+    expect(destinoTrasIngresar({ desde: { pathname: '//malicioso.test' } }, 'cliente')).toBe('/cuenta/solicitudes');
+    expect(destinoTrasIngresar(null, 'cliente')).toBe('/cuenta/solicitudes');
   });
 });

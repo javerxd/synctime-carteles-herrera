@@ -1,5 +1,5 @@
-import { useId } from 'react';
-import { ChevronDown, CircleAlert } from 'lucide-react';
+import { useId, useState } from 'react';
+import { ChevronDown, CircleAlert, Eye, EyeOff } from 'lucide-react';
 import { unirClases } from './clases';
 import estilos from './Campo.module.css';
 
@@ -11,6 +11,8 @@ const QUITAR_NO_LETRAS = /[^\p{L}\p{M} '’´-]/gu;
  * (por defecto), `select` (las opciones van como hijos) o `textarea`.
  * El error se asocia al control (aria-invalid y aria-describedby) y vive en una región que el
  * lector de pantalla anuncia cuando aparece o cambia.
+ * Fase 20: `verClave` en un campo de contraseña agrega el botón del ojo, dentro del campo a la derecha, para mostrarla u
+ * ocultarla (aria-pressed dice si se está mostrando).
  */
 export function Campo({
   etiqueta,
@@ -23,9 +25,12 @@ export function Campo({
   children,
   'aria-describedby': describeExterno,
   soloLetras = false,
+  verClave = false,
   ...resto
 }) {
   const generado = useId();
+  const [claveVisible, setClaveVisible] = useState(false);
+  const conOjo = verClave && resto.type === 'password';
   const idCampo = id ?? `campo${generado}`;
   const idAyuda = `${idCampo}-ayuda`;
   const idError = `${idCampo}-error`;
@@ -53,16 +58,12 @@ export function Campo({
           </span>
         )}
       </label>
-      {ayuda && (
-        <p id={idAyuda} className={estilos.ayuda}>
-          {ayuda}
-        </p>
-      )}
-      <div className={unirClases(estilos.marco, esLista && estilos.marcoLista)}>
+      <div className={unirClases(estilos.marco, esLista && estilos.marcoLista, conOjo && estilos.marcoConOjo)}>
         <Control
           maxLength={largoPorOmision}
           {...resto}
           {...(resto.type === 'tel' ? { inputMode: 'numeric' } : null)}
+          {...(conOjo && claveVisible ? { type: 'text' } : null)}
           onChange={alCambiar}
           id={idCampo}
           required={requerido || resto.required || undefined}
@@ -73,7 +74,28 @@ export function Campo({
           {children}
         </Control>
         {esLista && <ChevronDown size={18} strokeWidth={1.75} aria-hidden="true" className={estilos.flecha} />}
+        {conOjo && (
+          <button
+            type="button"
+            className={estilos.ojo}
+            aria-label="Mostrar contraseña"
+            aria-pressed={claveVisible}
+            aria-controls={idCampo}
+            disabled={resto.disabled}
+            onClick={() => setClaveVisible((v) => !v)}
+          >
+            {claveVisible
+              ? <EyeOff size={18} strokeWidth={1.75} aria-hidden="true" />
+              : <Eye size={18} strokeWidth={1.75} aria-hidden="true" />}
+          </button>
+        )}
       </div>
+      {/* Fase 20 (Fase 10): la ayuda va bajo el control, para que en una fila los controles queden a la misma altura, tengan o no ayuda. */}
+      {ayuda && (
+        <p id={idAyuda} className={estilos.ayuda}>
+          {ayuda}
+        </p>
+      )}
       <p id={idError} className={estilos.error} aria-live="polite">
         {error && (
           <>

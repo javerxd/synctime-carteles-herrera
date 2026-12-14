@@ -60,7 +60,7 @@ Crea un usuario por rol (`dueno`, `admin`, `disenador` y `operario`, todos `@let
 
 ## Primer administrador
 
-Si la tabla `empleados` está vacía, la API crea el primero con `Bootstrap:Admin` (`Rut`, `Nombre`, `Apellido`, `Telefono`, `Email`, `Password` y, opcional, `Rol`), configurado con User Secrets. Después del primer arranque hay que borrar la contraseña:
+Si la tabla `empleados` está vacía, la API crea el primero, que es el dueño (fase 20: hay uno solo), con `Bootstrap:Admin` (`Rut`, `Nombre`, `Apellido`, `Telefono`, `Email`, `Password`), configurado con User Secrets. Después del primer arranque hay que borrar la contraseña:
 
 ```powershell
 dotnet user-secrets remove "Bootstrap:Admin:Password" --project .\LetrerosHerreraSYNCTIMEapi

@@ -2,8 +2,8 @@ using System.Text.Json.Serialization;
 
 namespace LetrerosHerreraSYNCTIMEapi.Negocio.Reportes;
 
-// Fase 13A (RFS10, RFU24 a RFU26, S18): el documento que describe un reporte. Es UNO solo para la pantalla (JSON), el Excel, el
-// CSV y el PDF: «lo que ves es lo que sale». Sin base de datos ni HTTP; los generadores de archivos lo leen tal cual.
+// Fase 13A (RFS10, RFU24 a RFU26, S18): el documento que describe un reporte. Fase 20 (Fase 11): el unico es el dashboard, y es
+// UNO solo para el Excel y el PDF: «lo que ves es lo que sale». Sin base de datos ni HTTP; los generadores de archivos lo leen tal cual.
 
 /// <summary>Como se muestra y se escribe cada columna. Texto simple para que viaje en el JSON sin conversiones.</summary>
 public static class TiposColumna
@@ -24,7 +24,7 @@ public sealed record ExclusionDeTotales(int Columna, string Valor);
 
 /// <summary>
 /// Una tabla: columnas, filas (cada celda es texto, numero, <see cref="DateOnly"/> o nula) y, si alguna columna suma, sus totales.
-/// <paramref name="Principal"/> es la unica tabla que lleva el CSV, que no admite varias (decision 5 del plan).
+/// <paramref name="Principal"/> marca la tabla principal del documento (en el dashboard, la de los trabajos).
 /// </summary>
 public sealed record TablaReporte(
     string Clave, string Titulo, IReadOnlyList<ColumnaReporte> Columnas, IReadOnlyList<object?[]> Filas,
@@ -65,7 +65,4 @@ public sealed record DocumentoReporte(
     [JsonIgnore]
     public int TotalDeFilas => Tablas.Sum(t => t.Filas.Count);
 
-    /// <summary>La tabla que exporta el CSV: la marcada como principal, o la primera.</summary>
-    [JsonIgnore]
-    public TablaReporte Principal => Tablas.FirstOrDefault(t => t.Principal) ?? Tablas[0];
 }

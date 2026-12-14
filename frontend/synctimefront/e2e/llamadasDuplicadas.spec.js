@@ -1,8 +1,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { test, expect } from '@playwright/test';
 import {
-  CLIENTE, COMPROBANTE, FICHA_PEDIDO, MI_CUENTA, RESPUESTAS, cotizacionDe, destinoDe, entrarComo, entrarComoCliente, tokenDePrueba,
-} from './apiSimulada.js';
+  CLIENTE, COMPROBANTE, FICHA_PEDIDO, MI_CUENTA, RESPUESTAS, cotizacionDe, destinoDe, entrarComo, entrarComoCliente, tokenDePrueba, simularGoogle } from './apiSimulada.js';
 import { llamadasDuplicadas, registrarLlamadas, resumirLlamadas } from './llamadas.js';
 import { PANTALLAS, prepararApi } from './rutas.js';
 
@@ -18,7 +17,7 @@ const PRINCIPALES = [
   '/', '/ingresar', '/consultas', '/cuenta/registro', '/cuenta/recuperar',
   '/cuenta', '/cuenta/solicitud', '/cuenta/solicitudes', '/cuenta/solicitudes/123',
   '/panel', '/panel/pedidos', '/panel/pedidos/1', '/panel/solicitudes', '/panel/solicitudes/123', '/panel/clientes', '/panel/clientes/9',
-  '/panel/cotizaciones', '/panel/cotizaciones/45', '/panel/calendario', '/panel/local', '/panel/indicadores', '/panel/reportes',
+  '/panel/cotizaciones', '/panel/cotizaciones/45', '/panel/calendario', '/panel/local',
   '/panel/perfil', '/panel/empleados', '/panel/mantenedores/categorias', '/panel/auditoria', '/panel/correos-no-enviados',
 ];
 const titulos = new Map(PANTALLAS);
@@ -74,11 +73,13 @@ test.describe('formularios: cada envío sale una sola vez', () => {
       return ruta.fulfill({ json: RESPUESTAS[destino] ?? [] });
     });
     await page.addInitScript(() => localStorage.setItem('synctime_cookies', JSON.stringify({ analitica: false })));
+    await simularGoogle(page);
     await page.goto('/ingresar');
     await page.getByRole('textbox', { name: 'Correo electrónico' }).fill('rosa@correo.test');
     await page.getByLabel(/^Contraseña/).fill('clave-de-prueba');
     await page.getByRole('button', { name: 'Iniciar sesión' }).click();
-    await expect(page.getByRole('heading', { level: 1, name: 'Mi cuenta' })).toBeVisible();
+    // Fase 19: el cliente entra a «Mis solicitudes».
+    await expect(page.getByRole('heading', { level: 1, name: 'Mis solicitudes' })).toBeVisible();
     await asentar(page);
     expect(llamadas.filter((l) => l.metodo === 'POST' && l.url.endsWith('/auth/ingresar'))).toHaveLength(1);
     const duplicadas = llamadasDuplicadas(llamadas, { permitidas: PERMITIDAS });
@@ -95,12 +96,13 @@ test.describe('formularios: cada envío sale una sola vez', () => {
       return ruta.fulfill({ json: RESPUESTAS[destino] ?? [] });
     });
     await page.addInitScript(() => localStorage.setItem('synctime_cookies', JSON.stringify({ analitica: false })));
+    await simularGoogle(page);
     await page.goto('/cuenta/registro');
     await page.getByRole('textbox', { name: /^Nombre/ }).fill('Rosa');
     await page.getByRole('textbox', { name: /^Apellido/ }).fill('Pino');
-    await page.getByRole('textbox', { name: /^Teléfono/ }).fill('+56 9 1234 5678');
+    await page.getByRole('textbox', { name: /^Teléfono/ }).fill('912345678');
     await page.getByRole('textbox', { name: /^Correo electrónico/ }).fill('rosa@correo.test');
-    await page.getByLabel(/^Contraseña/).fill('una-clave-larga');
+    await page.getByLabel(/^Contraseña/).fill('una-clave-larga-1');
     await page.getByRole('checkbox', { name: 'Leí y acepto los términos y condiciones y la política de privacidad' }).check();
     await page.getByRole('button', { name: 'Crear cuenta' }).click();
     await expect(page.getByRole('heading', { level: 1, name: 'Mi cuenta' })).toBeVisible();
@@ -123,7 +125,7 @@ test.describe('formularios: cada envío sale una sola vez', () => {
     await page.getByRole('textbox', { name: /^Ancho/ }).fill('120');
     await page.getByRole('textbox', { name: /^Alto/ }).fill('60');
     await page.getByRole('textbox', { name: /^Cantidad/ }).fill('2');
-    await page.getByRole('textbox', { name: /^Descripción/ }).fill('Letrero para la fachada de la panadería, con el horario abajo.');
+    await page.getByRole('textbox', { name: /^Detalles/ }).fill('Letrero para la fachada de la panadería, con el horario abajo.');
     await page.getByRole('button', { name: 'Enviar solicitud' }).click();
     await expect(page.getByRole('heading', { level: 1, name: 'Recibimos tu solicitud #123' })).toBeVisible();
     await asentar(page);
@@ -142,8 +144,8 @@ test.describe('formularios: cada envío sale una sola vez', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Cotizar la solicitud #123' })).toBeVisible();
     await page.getByRole('button', { name: 'Agregar material' }).click();
     await page.getByRole('combobox', { name: /^Material/ }).selectOption('1');
-    await page.getByRole('textbox', { name: /^Cantidad \(m2\)/ }).fill('1,5');
-    await page.getByRole('textbox', { name: /^Medida/ }).fill('120 × 60 cm');
+    await page.getByRole('textbox', { name: /^Ancho/ }).fill('125');
+    await page.getByRole('textbox', { name: /^Alto/ }).fill('120');
     await page.getByRole('textbox', { name: /^Mano de obra/ }).fill('30.000');
     await page.getByRole('button', { name: 'Emitir cotización' }).click();
     await expect(page.getByRole('heading', { level: 1, name: 'Cotización #90' })).toBeVisible();

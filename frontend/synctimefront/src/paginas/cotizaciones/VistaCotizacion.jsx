@@ -2,7 +2,7 @@ import { EstadoCotizacion } from '../../componentes/ui';
 import { unirClases } from '../../componentes/ui/clases';
 import { formatearFechaHora, formatearPesos } from '../../utilidades/formato';
 import { formatearArea, medidasCm, nombreCompleto, numeroSolicitud } from '../solicitudes/reglasSolicitud';
-import { desgloseIva, formatearCantidad, montoOSinCosto, numeroCotizacion, VIAS_RESPUESTA } from './reglasCotizacion';
+import { desgloseIva, formatearCantidad, textoDescuento, montoOSinCosto, numeroCotizacion, VIAS_RESPUESTA } from './reglasCotizacion';
 import estilos from './Cotizaciones.module.css';
 
 const nombreProducto = (item) => item.producto?.nombre ?? item.producto ?? 'Letrero';
@@ -40,14 +40,15 @@ export function VistaCotizacion({ cotizacion, nivel = 2, paraCliente = false, bo
   const items = cotizacion.items ?? [];
   const materiales = (cotizacion.materiales ?? []).map((m, indice) => ({ ...m, indice }));
   const total = totalVisible(cotizacion);
-  const conCentavos = materiales.some((m) => Math.round(Number(m.subtotal) * 100) % 100 !== 0);
 
   return (
     <div className={unirClases(estilos.vista, className)}>
       {!sinEncabezado && (
         <div className={estilos.encabezadoVista}>
           <p className={estilos.numeroVista}>
-            {borrador && !cotizacion.numero ? 'Cotización (borrador)' : <>Cotización <span className="cifras">{numeroCotizacion(cotizacion)}</span></>}
+            {/* Fase 20, fase 7: el cliente no ve números internos. */}
+            {paraCliente ? 'Cotización'
+              : borrador && !cotizacion.numero ? 'Cotización (borrador)' : <>Cotización <span className="cifras">{numeroCotizacion(cotizacion)}</span></>}
           </p>
           {cotizacion.estado && <EstadoCotizacion estado={cotizacion.estado} />}
         </div>
@@ -57,7 +58,7 @@ export function VistaCotizacion({ cotizacion, nivel = 2, paraCliente = false, bo
         {cotizacion.fechaChile && (
           <div><dt>Fecha (Chile)</dt><dd className="cifras">{formatearFechaHora(cotizacion.fechaChile)}</dd></div>
         )}
-        {(cotizacion.numeroSolicitud || cotizacion.idSolicitud) && (
+        {!paraCliente && (cotizacion.numeroSolicitud || cotizacion.idSolicitud) && (
           <div><dt>Solicitud</dt><dd className="cifras">{cotizacion.numeroSolicitud ?? numeroSolicitud({ idSolicitud: cotizacion.idSolicitud })}</dd></div>
         )}
         {!paraCliente && cotizacion.cliente && <div><dt>Cliente</dt><dd>{nombreCompleto(cotizacion.cliente)}</dd></div>}
@@ -118,16 +119,19 @@ export function VistaCotizacion({ cotizacion, nivel = 2, paraCliente = false, bo
           <div><dt>Instalación</dt><dd className="cifras">{montoOSinCosto(cotizacion.costoInstalacion)}</dd></div>
           <div><dt>Traslado</dt><dd className="cifras">{montoOSinCosto(cotizacion.costoTraslado)}</dd></div>
           {Number(cotizacion.descuento) > 0 && (
-            <div><dt>Descuento</dt><dd className="cifras">−{formatearPesos(Number(cotizacion.descuento))}</dd></div>
+            <div>
+              {/* Fase 20: si se dio en porcentaje, sale en «%». */}
+              <dt>Descuento</dt>
+              <dd className="cifras">{textoDescuento(cotizacion)}</dd>
+            </div>
           )}
           {/* Fase 19 (E): el total trae el IVA incluido; se muestra el neto y el IVA 19 % que contiene. */}
           <div className={estilos.filaNeto}><dt>Neto</dt><dd className="cifras">{formatearPesos(desgloseIva(total).neto)}</dd></div>
           <div><dt>IVA 19 %</dt><dd className="cifras">{formatearPesos(desgloseIva(total).iva)}</dd></div>
           <div className={estilos.filaTotal}><dt>Total IVA incluido</dt><dd className="cifras">{formatearPesos(total)}</dd></div>
         </dl>
-        <p className={estilos.notaTotal}>
-          Valores en pesos, con IVA incluido.{conCentavos ? ' Los subtotales se muestran redondeados al peso.' : ''}
-        </p>
+        {/* Fase 20, fase 7: sin «Valores en pesos, con IVA incluido» (el total ya lo dice); el redondeo solo lo ve el taller. */}
+        {!paraCliente && <p className={estilos.notaTotal}>Cada material se redondea al peso.</p>}
       </section>
 
       {cotizacion.observaciones && (

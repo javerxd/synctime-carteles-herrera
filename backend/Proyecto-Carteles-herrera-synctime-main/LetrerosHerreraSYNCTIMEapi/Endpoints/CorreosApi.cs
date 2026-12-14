@@ -1,3 +1,5 @@
+using LetrerosHerreraSYNCTIMEapi.Datos.Correo;
+using LetrerosHerreraSYNCTIMEapi.Infraestructura.Correo;
 using System.Security.Claims;
 using LetrerosHerreraSYNCTIMEapi.Api;
 using LetrerosHerreraSYNCTIMEapi.Negocio;
@@ -49,6 +51,18 @@ public static class CorreosApi
             return await servicio.BajaAsync(token, apagarAvisos: true, apagarMarketing: true, ct) is null ? Results.NotFound() : Results.Ok();
         })
         .WithMetadata(new RequestSizeLimitAttribute(4 * 1024));
+
+        // ── Fase 20 (Fase 8): aviso «correos en pausa» y «Reintentar ahora» (solo dueño y administrador) ──
+        var cola = correos.MapGroup("/").RequireAuthorization(Politicas.Gestion).RequireRateLimiting("ApiGeneral");
+
+        cola.MapGet("/estado-cola", async (TrabajadorColaCorreo trabajador, CancellationToken ct) => Results.Ok(await trabajador.EstadoAsync(ct)));
+
+        cola.MapPost("/reintentar-ahora", async (TrabajadorColaCorreo trabajador, SenalColaCorreo senal, CancellationToken ct) =>
+        {
+            var reprogramados = await trabajador.ReintentarAhoraAsync(ct);
+            senal.Avisar();
+            return Results.Ok(new { reprogramados });
+        });
 
         // ── «Correos no enviados» (decisiones 2 y 3): solo dueño y administrador ──
         var gestion = correos.MapGroup("/no-enviados").RequireAuthorization(Politicas.Gestion).RequireRateLimiting("ApiGeneral");

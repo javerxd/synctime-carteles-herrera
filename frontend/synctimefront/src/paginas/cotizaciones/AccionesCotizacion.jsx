@@ -69,7 +69,7 @@ export function AccionesCotizacion({ cotizacion, alCambiar, conVer = false, anch
         </>
       )}
       {cotizacion.estado === 'aprobada' && !cotizacion.idPedido && (
-        <Boton como={Link} to={`/panel/cotizaciones/${id}/pedido`} iconoInicio={PackagePlus} {...comun}>Crear pedido</Boton>
+        <Boton variante="crear" como={Link} to={`/panel/cotizaciones/${id}/pedido`} iconoInicio={PackagePlus} {...comun}>Crear pedido</Boton>
       )}
       {cotizacion.idPedido && !cotizacion.pedidoEliminado && (
         <Boton como={Link} to={`/panel/pedidos/${cotizacion.idPedido}`} variante="secundario" iconoInicio={Package} {...comun}>Ver el pedido</Boton>
@@ -84,7 +84,7 @@ export function AccionesCotizacion({ cotizacion, alCambiar, conVer = false, anch
         </Boton>
       )}
       {puedeEliminar && (
-        <Boton variante="fantasma" iconoInicio={Trash2} onClick={eliminar} {...comun}>Eliminar cotización</Boton>
+        <Boton variante="peligro" iconoInicio={Trash2} onClick={eliminar} {...comun}>Eliminar cotización</Boton>
       )}
 
       <DialogoRespuesta cotizacion={cotizacion} abierto={dialogo === 'respuesta'} alCerrar={() => setDialogo(null)} alResponder={responder} />

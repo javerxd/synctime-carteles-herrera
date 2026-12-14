@@ -127,17 +127,18 @@ export function mostrarError(titulo, texto) {
   });
 }
 
-/** Fase 19: lo que se explica antes de desactivar a un cliente. */
-export const textoDesactivarCliente = 'Un cliente desactivado deja de aparecer en el sistema, pero lo ya registrado no cambia.';
+/** Fase 19 y 20: lo que se explica antes de deshabilitar a un cliente. */
+export const textoDesactivarCliente =
+  'No podrá ingresar y le enviaremos un correo avisándole. Deja de aparecer en el sistema, pero lo ya registrado no cambia.';
 
-/** «¿Desactivar a nombre?»: botón rojo, foco en «Cancelar». Devuelve true si se confirmó. */
+/** «¿Deshabilitar a nombre?»: botón rojo, foco en «Cancelar». Devuelve true si se confirmó. */
 export async function confirmarDesactivar(nombre) {
   const resultado = await conBase({
     icon: 'warning',
-    titleText: `¿Desactivar a ${nombre}?`,
+    titleText: `¿Deshabilitar a ${nombre}?`,
     text: textoDesactivarCliente,
     showCancelButton: true,
-    confirmButtonText: 'Sí, desactivar',
+    confirmButtonText: 'Sí, deshabilitar',
     confirmButtonColor: ROJO,
     focusCancel: true,
   });

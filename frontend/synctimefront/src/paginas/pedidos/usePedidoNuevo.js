@@ -21,9 +21,10 @@ export function separarErrores(errores = {}) {
  * elegido con quien registra. `aplicarError` pone junto a su campo los errores de la API, incluido el 409
  * abono_excede_saldo.
  */
-export function usePedidoNuevo({ hoy, trabajo, responsable }) {
+export function usePedidoNuevo({ hoy, trabajo, responsable, requiereInstalacion = false }) {
   const datos = useFormulario({
-    inicial: { ...DATOS_VACIOS, idEmpleadoResponsable: responsable ? String(responsable) : '' },
+    // Fase 20 (Fase 8): «Requiere instalación» viene marcada si la cotización la requiere.
+    inicial: { ...DATOS_VACIOS, idEmpleadoResponsable: responsable ? String(responsable) : '', requiereInstalacion: Boolean(requiereInstalacion) },
     validar: (d) => validarDatosPedido(d, { hoy }),
     orden: ORDEN_DATOS_PEDIDO,
   });

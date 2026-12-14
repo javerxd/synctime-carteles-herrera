@@ -15,6 +15,10 @@ export const correos = {
   resumen: ({ senal } = {}) => api.get('/correos/no-enviados/resumen', { senal }),
   /** 202 { idCorreoNuevo }. 409 ya_reenviado (con su id) o sin_contenido (el cuerpo ya se purgó); 404 si no existe. */
   reenviar: (id) => api.post(`/correos/no-enviados/${id}/reenviar`),
+  /** Fase 20 (Fase 8): { enPausa, motivo, pendientes } para el aviso «correos en pausa» del panel. */
+  estadoCola: ({ senal } = {}) => api.get('/correos/estado-cola', { senal }),
+  /** Fase 20 (Fase 8): los pendientes se intentan ya → { reprogramados }. */
+  reintentarAhora: () => api.post('/correos/reintentar-ahora'),
   /** Lo marca como revisado sin reenviar → 204. */
   async marcarRevisado(id) {
     await api.post(`/correos/no-enviados/${id}/revisado`);

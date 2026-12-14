@@ -83,13 +83,25 @@ public static class CatalogoApi
             if (!FiltroActivo.TryLeer(activo, out var filtro))
                 return FiltroInvalido();
             var gestion = EsGestion(user);
-            return Results.Ok(await servicio.ListarAsync(new ParametrosListado(pagina, tamano, orden, q), filtro, soloOfrecidos: !gestion, categoria, ct));
+            // Fase 20: fuera del personal (visitantes y clientes) no viaja ningun precio, ni ordenar por el (el orden lo delataria).
+            if (!EsPersonal(user) && orden?.Contains("precio", StringComparison.OrdinalIgnoreCase) == true)
+                orden = null;
+            var resultado = await servicio.ListarAsync(new ParametrosListado(pagina, tamano, orden, q), filtro, soloOfrecidos: !gestion, categoria, ct);
+            return EsPersonal(user)
+                ? Results.Ok(resultado)
+                : Results.Ok(new ResultadoPaginado<ProductoPublico>(resultado.Elementos.Select(ProductoPublico.Desde).ToList(), resultado.Total,
+                    resultado.Pagina, resultado.Tamano));
         })
         .AllowAnonymous();
 
         productos.MapGet("/{id:int}", async (int id, ClaimsPrincipal user, HttpContext http, ServicioProductos servicio, CancellationToken ct) =>
-            RespuestasGestion.ConETag(await servicio.ObtenerAsync(id, soloOfrecidos: !EsGestion(user), ct), http))
-            .AllowAnonymous();
+        {
+            var ficha = await servicio.ObtenerAsync(id, soloOfrecidos: !EsGestion(user), ct);
+            if (ficha is null || EsPersonal(user))
+                return RespuestasGestion.ConETag(ficha, http);
+            return Results.Ok(ProductoPublico.Desde(ficha));
+        })
+        .AllowAnonymous();
 
         productos.MapPost("/", async (ProductoRequest req, HttpContext http, ServicioProductos servicio, CancellationToken ct) =>
             RespuestasGestion.Responder(await servicio.CrearAsync(req.Entrada(), req.Activo ?? true, ct), http,
@@ -212,6 +224,8 @@ public static class CatalogoApi
 
     internal static bool EsGestion(ClaimsPrincipal user) => user.IsInRole(Roles.Dueno) || user.IsInRole(Roles.Administrador);
 
+    internal static bool EsPersonal(ClaimsPrincipal user) => Roles.Empleados.Any(user.IsInRole);
+
     internal static IResult FiltroInvalido() => ErrorApi.Invalido("El filtro «activo» admite true, false o todos.",
         new Dictionary<string, string[]> { ["activo"] = ["Usa true, false o todos."] });
 
@@ -220,9 +234,9 @@ public static class CatalogoApi
 }
 
 // «activo» solo al crear (por defecto true); para cambiarlo despues esta PATCH /{id}/activo.
-public record CategoriaRequest(string? Nombre, string? Descripcion, bool? Activo = null, byte[]? RowVersion = null)
+public record CategoriaRequest(string? Nombre, string? Descripcion, bool? Activo = null, byte[]? RowVersion = null, int? IdImagen = null)
 {
-    public EntradaCategoria Entrada() => new(Nombre, Descripcion);
+    public EntradaCategoria Entrada() => new(Nombre, Descripcion, IdImagen);
 }
 
 public record ProductoRequest(int? IdCategoria, string? Nombre, string? Descripcion, decimal? PrecioBaseRef, bool? Activo = null, byte[]? RowVersion = null)
@@ -245,3 +259,12 @@ public record CatalogoRequest(int IdProducto, string? Titulo, string? Descripcio
 }
 
 public record AutorizacionLogoRequest(bool Autorizado);
+
+// Fase 20: lo que ven visitantes y clientes de un tipo de letrero, sin el precio base de referencia.
+public record ProductoPublico(int IdProducto, int IdCategoria, CategoriaDelProducto Categoria, string Nombre, string? Descripcion, bool Activo,
+    int? AnchoMinMm, int? AnchoMaxMm, int? AltoMinMm, int? AltoMaxMm, IReadOnlyList<MedidaFijaProducto> MedidasFijas, IReadOnlyList<OpcionProducto> Opciones)
+{
+    public static ProductoPublico Desde(FichaProducto p) =>
+        new(p.IdProducto, p.IdCategoria, p.Categoria, p.Nombre, p.Descripcion, p.Activo, p.AnchoMinMm, p.AnchoMaxMm, p.AltoMinMm, p.AltoMaxMm,
+            p.MedidasFijas, p.Opciones);
+}

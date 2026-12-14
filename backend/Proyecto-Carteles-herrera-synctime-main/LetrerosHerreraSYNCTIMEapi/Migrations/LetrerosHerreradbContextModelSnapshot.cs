@@ -78,6 +78,10 @@ namespace LetrerosHerreraSYNCTIMEapi.Migrations
                         .HasColumnType("nvarchar(120)")
                         .HasColumnName("nombre_original");
 
+                    b.Property<int?>("NumeroLetrero")
+                        .HasColumnType("int")
+                        .HasColumnName("numero_letrero");
+
                     b.Property<string>("Tipo")
                         .IsRequired()
                         .HasMaxLength(10)
@@ -108,9 +112,11 @@ namespace LetrerosHerreraSYNCTIMEapi.Migrations
 
                             t.HasCheckConstraint("ck_adjuntos_solicitud_bytes", "bytes > 0");
 
-                            t.HasCheckConstraint("ck_adjuntos_solicitud_medidas", "(tipo = 'imagen' AND ancho > 0 AND alto > 0) OR (tipo = 'pdf' AND ancho IS NULL AND alto IS NULL)");
+                            t.HasCheckConstraint("ck_adjuntos_solicitud_letrero", "numero_letrero IS NULL OR numero_letrero BETWEEN 1 AND 10");
 
-                            t.HasCheckConstraint("ck_adjuntos_solicitud_tipo", "tipo IN ('imagen', 'pdf')");
+                            t.HasCheckConstraint("ck_adjuntos_solicitud_medidas", "(tipo = 'imagen' AND ancho > 0 AND alto > 0) OR (tipo <> 'imagen' AND ancho IS NULL AND alto IS NULL)");
+
+                            t.HasCheckConstraint("ck_adjuntos_solicitud_tipo", "tipo IN ('imagen', 'pdf', 'tiff', 'svg', 'eps', 'raw', 'avif')");
 
                             t.HasCheckConstraint("ck_adjuntos_solicitud_vinculo", "(id_solicitud IS NULL AND fecha_vinculo IS NULL) OR (id_solicitud IS NOT NULL AND fecha_vinculo IS NOT NULL)");
                         });
@@ -309,6 +315,10 @@ namespace LetrerosHerreraSYNCTIMEapi.Migrations
                         .HasColumnType("nvarchar(300)")
                         .HasColumnName("descripcion");
 
+                    b.Property<int?>("IdImagen")
+                        .HasColumnType("int")
+                        .HasColumnName("id_imagen");
+
                     b.Property<string>("Nombre")
                         .IsRequired()
                         .HasMaxLength(80)
@@ -324,6 +334,9 @@ namespace LetrerosHerreraSYNCTIMEapi.Migrations
 
                     b.HasKey("IdCategoria")
                         .HasName("pk_categorias");
+
+                    b.HasIndex("IdImagen")
+                        .HasDatabaseName("ix_categorias_imagen");
 
                     b.HasIndex("Nombre")
                         .IsUnique()
@@ -634,6 +647,39 @@ namespace LetrerosHerreraSYNCTIMEapi.Migrations
 
                             t.HasCheckConstraint("ck_codigos_cuenta_titular", "(CASE WHEN id_cliente IS NULL THEN 0 ELSE 1 END) + (CASE WHEN id_empleado IS NULL THEN 0 ELSE 1 END) = 1");
                         });
+                });
+
+            modelBuilder.Entity("LetrerosHerreraSYNCTIMEapi.Models.CodigoQrLocal", b =>
+                {
+                    b.Property<int>("IdQr")
+                        .HasColumnType("int")
+                        .HasColumnName("id_qr");
+
+                    b.Property<string>("Codigo")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)")
+                        .HasColumnName("codigo");
+
+                    b.Property<DateTime>("FechaGeneracion")
+                        .HasColumnType("datetime2(0)")
+                        .HasColumnName("fecha_generacion");
+
+                    b.Property<int?>("IdEmpleadoGenera")
+                        .HasColumnType("int")
+                        .HasColumnName("id_empleado_genera");
+
+                    b.HasKey("IdQr")
+                        .HasName("pk_codigo_qr_local");
+
+                    b.HasIndex("Codigo")
+                        .IsUnique()
+                        .HasDatabaseName("ux_codigo_qr_local_codigo");
+
+                    b.HasIndex("IdEmpleadoGenera");
+
+                    b.ToTable("codigo_qr_local", (string)null);
                 });
 
             modelBuilder.Entity("LetrerosHerreraSYNCTIMEapi.Models.Consentimiento", b =>
@@ -964,6 +1010,10 @@ namespace LetrerosHerreraSYNCTIMEapi.Migrations
                         .HasDefaultValue(0m)
                         .HasColumnName("descuento");
 
+                    b.Property<decimal?>("DescuentoPorcentaje")
+                        .HasColumnType("decimal(5,2)")
+                        .HasColumnName("descuento_porcentaje");
+
                     b.Property<bool>("EliminadoLogico")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bit")
@@ -1020,6 +1070,12 @@ namespace LetrerosHerreraSYNCTIMEapi.Migrations
                         .HasDefaultValue(0m)
                         .HasColumnName("otros_costos");
 
+                    b.Property<bool>("RequiereInstalacion")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false)
+                        .HasColumnName("requiere_instalacion");
+
                     b.Property<byte[]>("RowVersion")
                         .IsConcurrencyToken()
                         .IsRequired()
@@ -1058,7 +1114,13 @@ namespace LetrerosHerreraSYNCTIMEapi.Migrations
                         {
                             t.HasCheckConstraint("ck_cotizaciones_costos", "costo_materiales_total >= 0 AND costo_mano_obra >= 0 AND otros_costos >= 0 AND costo_instalacion >= 0 AND costo_traslado >= 0 AND descuento >= 0");
 
+                            t.HasCheckConstraint("ck_cotizaciones_descuento_porcentaje", "descuento_porcentaje IS NULL OR (descuento_porcentaje > 0 AND descuento_porcentaje < 100)");
+
                             t.HasCheckConstraint("ck_cotizaciones_estado", "estado IN (N'pendiente', N'aprobada', N'rechazada')");
+
+                            t.HasCheckConstraint("ck_cotizaciones_instalacion", "requiere_instalacion = 1 OR costo_instalacion = 0");
+
+                            t.HasCheckConstraint("ck_cotizaciones_materiales_entero", "costo_materiales_total = FLOOR(costo_materiales_total)");
 
                             t.HasCheckConstraint("ck_cotizaciones_montos_enteros", "costo_mano_obra = FLOOR(costo_mano_obra) AND otros_costos = FLOOR(otros_costos) AND costo_instalacion = FLOOR(costo_instalacion) AND costo_traslado = FLOOR(costo_traslado) AND descuento = FLOOR(descuento)");
 
@@ -1086,7 +1148,7 @@ namespace LetrerosHerreraSYNCTIMEapi.Migrations
                         .HasColumnName("ancho");
 
                     b.Property<decimal>("Cantidad")
-                        .HasColumnType("decimal(10,2)")
+                        .HasColumnType("decimal(12,4)")
                         .HasColumnName("cantidad");
 
                     b.Property<decimal>("CostoUnitario")
@@ -1114,7 +1176,7 @@ namespace LetrerosHerreraSYNCTIMEapi.Migrations
                         .ValueGeneratedOnAddOrUpdate()
                         .HasColumnType("decimal(14,2)")
                         .HasColumnName("subtotal")
-                        .HasComputedColumnSql("CONVERT(DECIMAL(14,2), cantidad * costo_unitario)", true);
+                        .HasComputedColumnSql("CONVERT(DECIMAL(14,2), ROUND(cantidad * costo_unitario, 0))", true);
 
                     b.Property<string>("UnidadMedidas")
                         .HasMaxLength(2)
@@ -1482,6 +1544,11 @@ namespace LetrerosHerreraSYNCTIMEapi.Migrations
                         .IsUnique()
                         .HasDatabaseName("uq_empleados_email");
 
+                    b.HasIndex("Rol")
+                        .IsUnique()
+                        .HasDatabaseName("ux_empleados_un_dueno")
+                        .HasFilter("[rol] = N'dueño'");
+
                     b.HasIndex("Rut")
                         .IsUnique()
                         .HasDatabaseName("uq_empleados_rut");
@@ -1490,8 +1557,53 @@ namespace LetrerosHerreraSYNCTIMEapi.Migrations
                         {
                             t.HasCheckConstraint("ck_empleados_email", "email LIKE N'%_@_%._%' AND email NOT LIKE N'% %'");
 
-                            t.HasCheckConstraint("ck_empleados_rol", "rol IN (N'administrador', N'dueño', N'diseñador', N'operario')");
+                            t.HasCheckConstraint("ck_empleados_rol", "rol IN (N'administrador', N'dueño', N'operario')");
                         });
+                });
+
+            modelBuilder.Entity("LetrerosHerreraSYNCTIMEapi.Models.HitoTrayectoria", b =>
+                {
+                    b.Property<int>("IdHito")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("id_hito");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("IdHito"));
+
+                    b.Property<short>("Anio")
+                        .HasColumnType("smallint")
+                        .HasColumnName("anio");
+
+                    b.Property<string>("Frase")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)")
+                        .HasColumnName("frase");
+
+                    b.Property<int?>("IdImagen")
+                        .HasColumnType("int")
+                        .HasColumnName("id_imagen");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion")
+                        .HasColumnName("row_version");
+
+                    b.Property<string>("Titulo")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)")
+                        .HasColumnName("titulo");
+
+                    b.HasKey("IdHito")
+                        .HasName("pk_trayectoria_hitos");
+
+                    b.HasIndex("IdImagen")
+                        .HasDatabaseName("ix_trayectoria_hitos_imagen");
+
+                    b.ToTable("trayectoria_hitos", (string)null);
                 });
 
             modelBuilder.Entity("LetrerosHerreraSYNCTIMEapi.Models.HorarioAtencion", b =>
@@ -1802,6 +1914,10 @@ namespace LetrerosHerreraSYNCTIMEapi.Migrations
                     b.ToTable("materiales", null, t =>
                         {
                             t.HasCheckConstraint("ck_materiales_costo", "costo_unitario_aprox >= 0");
+
+                            t.HasCheckConstraint("ck_materiales_costo_entero", "costo_unitario_aprox = FLOOR(costo_unitario_aprox)");
+
+                            t.HasCheckConstraint("ck_materiales_unidad", "unidad_medida COLLATE Latin1_General_BIN2 IN (N'm', N'm²', N'L', N'g', N'unidad') AND DATALENGTH(unidad_medida) = DATALENGTH(LTRIM(RTRIM(unidad_medida)))");
                         });
 
                     b.HasData(
@@ -1811,7 +1927,7 @@ namespace LetrerosHerreraSYNCTIMEapi.Migrations
                             Activo = true,
                             CostoUnitarioAprox = 12500m,
                             Nombre = "Madera",
-                            UnidadMedida = "m2"
+                            UnidadMedida = "m²"
                         },
                         new
                         {
@@ -1819,7 +1935,7 @@ namespace LetrerosHerreraSYNCTIMEapi.Migrations
                             Activo = true,
                             CostoUnitarioAprox = 8900m,
                             Nombre = "Pintura",
-                            UnidadMedida = "litro"
+                            UnidadMedida = "L"
                         },
                         new
                         {
@@ -1827,7 +1943,7 @@ namespace LetrerosHerreraSYNCTIMEapi.Migrations
                             Activo = true,
                             CostoUnitarioAprox = 6500m,
                             Nombre = "Lienzo PVC",
-                            UnidadMedida = "m2"
+                            UnidadMedida = "m²"
                         },
                         new
                         {
@@ -1835,7 +1951,7 @@ namespace LetrerosHerreraSYNCTIMEapi.Migrations
                             Activo = true,
                             CostoUnitarioAprox = 7200m,
                             Nombre = "Vinilo Adhesivo",
-                            UnidadMedida = "m2"
+                            UnidadMedida = "m²"
                         },
                         new
                         {
@@ -1843,7 +1959,7 @@ namespace LetrerosHerreraSYNCTIMEapi.Migrations
                             Activo = true,
                             CostoUnitarioAprox = 18000m,
                             Nombre = "Plancha Metálica",
-                            UnidadMedida = "m2"
+                            UnidadMedida = "m²"
                         });
                 });
 
@@ -3329,6 +3445,41 @@ namespace LetrerosHerreraSYNCTIMEapi.Migrations
                         });
                 });
 
+            modelBuilder.Entity("LetrerosHerreraSYNCTIMEapi.Models.ResumenResenasGoogle", b =>
+                {
+                    b.Property<int>("IdResumen")
+                        .HasColumnType("int")
+                        .HasColumnName("id_resumen");
+
+                    b.Property<decimal?>("NotaPromedio")
+                        .HasPrecision(2, 1)
+                        .HasColumnType("decimal(2,1)")
+                        .HasColumnName("nota_promedio");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion")
+                        .HasColumnName("row_version");
+
+                    b.Property<int?>("TotalResenas")
+                        .HasColumnType("int")
+                        .HasColumnName("total_resenas");
+
+                    b.HasKey("IdResumen")
+                        .HasName("pk_resumen_resenas_google");
+
+                    b.ToTable("resumen_resenas_google", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_resumen_resenas_google_nota", "[nota_promedio] IS NULL OR [nota_promedio] BETWEEN 1.0 AND 5.0");
+
+                            t.HasCheckConstraint("ck_resumen_resenas_google_total", "[total_resenas] IS NULL OR [total_resenas] > 0");
+
+                            t.HasCheckConstraint("ck_resumen_resenas_google_unico", "[id_resumen] = 1");
+                        });
+                });
+
             modelBuilder.Entity("LetrerosHerreraSYNCTIMEapi.Models.RostroEmpleado", b =>
                 {
                     b.Property<int>("IdRostro")
@@ -3428,6 +3579,12 @@ namespace LetrerosHerreraSYNCTIMEapi.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("IdSolicitud"));
 
+                    b.Property<bool>("CorreoDistinto")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false)
+                        .HasColumnName("correo_distinto");
+
                     b.Property<string>("DescripcionGeneral")
                         .HasMaxLength(2000)
                         .HasColumnType("nvarchar(2000)")
@@ -3492,6 +3649,33 @@ namespace LetrerosHerreraSYNCTIMEapi.Migrations
                         .HasColumnType("rowversion")
                         .HasColumnName("row_version");
 
+                    b.Property<string>("SolicitanteCorreo")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .HasColumnName("solicitante_correo");
+
+                    b.Property<string>("SolicitanteCorreoClave")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .HasColumnName("solicitante_correo_clave");
+
+                    b.Property<string>("SolicitanteNombre")
+                        .HasMaxLength(201)
+                        .HasColumnType("nvarchar(201)")
+                        .HasColumnName("solicitante_nombre");
+
+                    b.Property<string>("SolicitanteTelefono")
+                        .HasMaxLength(20)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(20)")
+                        .HasColumnName("solicitante_telefono");
+
+                    b.Property<bool>("TelefonoDistinto")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false)
+                        .HasColumnName("telefono_distinto");
+
                     b.HasKey("IdSolicitud")
                         .HasName("pk_solicitudes");
 
@@ -3503,6 +3687,10 @@ namespace LetrerosHerreraSYNCTIMEapi.Migrations
 
                     b.HasIndex("IdCliente", "EliminadoLogico")
                         .HasDatabaseName("ix_solicitudes_cliente");
+
+                    b.HasIndex("SolicitanteCorreoClave", "FechaSolicitud")
+                        .HasDatabaseName("ix_solicitudes_solicitante_correo_clave")
+                        .HasFilter("[solicitante_correo_clave] IS NOT NULL");
 
                     b.HasIndex("FechaSolicitud", "Origen", "Estado", "EliminadoLogico")
                         .HasDatabaseName("ix_solicitudes_metricas");
@@ -3636,6 +3824,161 @@ namespace LetrerosHerreraSYNCTIMEapi.Migrations
                             t.HasCheckConstraint("ck_solicitudes_historial_actor", "id_cliente IS NULL OR id_empleado IS NULL");
 
                             t.HasCheckConstraint("ck_solicitudes_historial_estados", "estado_nuevo IN (N'solicitado', N'cotizado', N'aceptado', N'rechazado') AND (estado_anterior IS NULL OR estado_anterior IN (N'solicitado', N'cotizado', N'aceptado', N'rechazado'))");
+                        });
+                });
+
+            modelBuilder.Entity("LetrerosHerreraSYNCTIMEapi.Models.TarjetaNosotros", b =>
+                {
+                    b.Property<int>("IdTarjeta")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("id_tarjeta");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("IdTarjeta"));
+
+                    b.Property<string>("Encuadre")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(10)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(10)")
+                        .HasDefaultValue("centro")
+                        .HasColumnName("encuadre");
+
+                    b.Property<string>("Etiqueta")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)")
+                        .HasColumnName("etiqueta");
+
+                    b.Property<int?>("IdImagen")
+                        .HasColumnType("int")
+                        .HasColumnName("id_imagen");
+
+                    b.Property<byte>("Orden")
+                        .HasColumnType("tinyint")
+                        .HasColumnName("orden");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion")
+                        .HasColumnName("row_version");
+
+                    b.Property<string>("Texto")
+                        .IsRequired()
+                        .HasMaxLength(400)
+                        .HasColumnType("nvarchar(400)")
+                        .HasColumnName("texto");
+
+                    b.Property<string>("Titulo")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)")
+                        .HasColumnName("titulo");
+
+                    b.HasKey("IdTarjeta")
+                        .HasName("pk_nosotros_tarjetas");
+
+                    b.HasIndex("IdImagen")
+                        .HasDatabaseName("ix_nosotros_tarjetas_imagen");
+
+                    b.HasIndex("Orden")
+                        .IsUnique()
+                        .HasDatabaseName("uq_nosotros_tarjetas_orden");
+
+                    b.ToTable("nosotros_tarjetas", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_nosotros_tarjetas_encuadre", "encuadre IN ('arriba', 'centro', 'abajo')");
+
+                            t.HasCheckConstraint("ck_nosotros_tarjetas_orden", "orden BETWEEN 1 AND 3");
+                        });
+
+                    b.HasData(
+                        new
+                        {
+                            IdTarjeta = 1,
+                            Encuadre = "centro",
+                            Etiqueta = "01 / PROPÓSITO",
+                            Orden = (byte)1,
+                            Texto = "Diseñamos y fabricamos publicidad gráfica, letreros, carteles metálicos y lienzos personalizados de alta calidad para empresas y particulares. Ofrecemos soluciones visuales duraderas con una atención directa, cercana y confiable en Los Ángeles.",
+                            Titulo = "Misión"
+                        },
+                        new
+                        {
+                            IdTarjeta = 2,
+                            Encuadre = "centro",
+                            Etiqueta = "02 / EL TALLER",
+                            Orden = (byte)2,
+                            Texto = "Detrás de Letreros Herrera está Miguel Herrera, su fundador y maestro a cargo. Desde nuestros inicios en Los Ángeles, supervisa personalmente cada etapa: desde la cotización y el diseño hasta la fabricación en taller, asegurando un trato directo y resultados a la medida de cada cliente.",
+                            Titulo = "Nuestra Historia"
+                        },
+                        new
+                        {
+                            IdTarjeta = 3,
+                            Encuadre = "centro",
+                            Etiqueta = "03 / FUTURO",
+                            Orden = (byte)3,
+                            Texto = "Consolidarnos como el taller de publicidad gráfica referente en la zona, impulsando nuestro crecimiento mediante herramientas digitales que agilicen la gestión y garanticen una atención continua, rápida y sin límites para cada proyecto.",
+                            Titulo = "Visión"
+                        });
+                });
+
+            modelBuilder.Entity("LetrerosHerreraSYNCTIMEapi.Models.Testimonio", b =>
+                {
+                    b.Property<int>("IdTestimonio")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("id_testimonio");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("IdTestimonio"));
+
+                    b.Property<string>("Autor")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)")
+                        .HasColumnName("autor");
+
+                    b.Property<byte>("Estrellas")
+                        .HasColumnType("tinyint")
+                        .HasColumnName("estrellas");
+
+                    b.Property<DateOnly>("Fecha")
+                        .HasColumnType("date")
+                        .HasColumnName("fecha");
+
+                    b.Property<DateTimeOffset>("FechaRegistro")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetimeoffset(0)")
+                        .HasColumnName("fecha_registro")
+                        .HasDefaultValueSql("SYSDATETIMEOFFSET()");
+
+                    b.Property<bool>("Publicado")
+                        .HasColumnType("bit")
+                        .HasColumnName("publicado");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion")
+                        .HasColumnName("row_version");
+
+                    b.Property<string>("Texto")
+                        .HasMaxLength(600)
+                        .HasColumnType("nvarchar(600)")
+                        .HasColumnName("texto");
+
+                    b.HasKey("IdTestimonio")
+                        .HasName("pk_testimonios");
+
+                    b.HasIndex("Publicado", "Fecha")
+                        .HasDatabaseName("ix_testimonios_publicado");
+
+                    b.ToTable("testimonios", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_testimonios_estrellas", "[estrellas] BETWEEN 1 AND 5");
                         });
                 });
 
@@ -3830,13 +4173,50 @@ namespace LetrerosHerreraSYNCTIMEapi.Migrations
 
                             t.HasCheckConstraint("ck_trabajos_exportacion_fallido", "estado <> 'fallido' OR error IS NOT NULL");
 
-                            t.HasCheckConstraint("ck_trabajos_exportacion_formato", "formato IN ('xlsx', 'csv', 'pdf')");
+                            t.HasCheckConstraint("ck_trabajos_exportacion_formato", "formato IN ('xlsx', 'pdf')");
 
                             t.HasCheckConstraint("ck_trabajos_exportacion_intentos", "intentos >= 0");
 
                             t.HasCheckConstraint("ck_trabajos_exportacion_listo", "estado <> 'listo' OR (fecha_termino IS NOT NULL AND fecha_vencimiento IS NOT NULL AND nombre_archivo IS NOT NULL AND filas IS NOT NULL)");
 
-                            t.HasCheckConstraint("ck_trabajos_exportacion_reporte", "reporte IN ('operativo', 'gerencial', 'parametrizable')");
+                            t.HasCheckConstraint("ck_trabajos_exportacion_reporte", "reporte IN ('dashboard')");
+                        });
+                });
+
+            modelBuilder.Entity("LetrerosHerreraSYNCTIMEapi.Models.TrayectoriaTaller", b =>
+                {
+                    b.Property<int>("IdTrayectoria")
+                        .HasColumnType("int")
+                        .HasColumnName("id_trayectoria");
+
+                    b.Property<short?>("AnioInicioOficio")
+                        .HasColumnType("smallint")
+                        .HasColumnName("anio_inicio_oficio");
+
+                    b.Property<string>("Formacion")
+                        .HasMaxLength(400)
+                        .HasColumnType("nvarchar(400)")
+                        .HasColumnName("formacion");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion")
+                        .HasColumnName("row_version");
+
+                    b.HasKey("IdTrayectoria")
+                        .HasName("pk_trayectoria_taller");
+
+                    b.ToTable("trayectoria_taller", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_trayectoria_unica", "id_trayectoria = 1");
+                        });
+
+                    b.HasData(
+                        new
+                        {
+                            IdTrayectoria = 1
                         });
                 });
 
@@ -4041,6 +4421,17 @@ namespace LetrerosHerreraSYNCTIMEapi.Migrations
                     b.Navigation("Producto");
                 });
 
+            modelBuilder.Entity("LetrerosHerreraSYNCTIMEapi.Models.Categoria", b =>
+                {
+                    b.HasOne("LetrerosHerreraSYNCTIMEapi.Models.Imagen", "Imagen")
+                        .WithMany()
+                        .HasForeignKey("IdImagen")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .HasConstraintName("fk_categorias_imagen");
+
+                    b.Navigation("Imagen");
+                });
+
             modelBuilder.Entity("LetrerosHerreraSYNCTIMEapi.Models.CodigoCuenta", b =>
                 {
                     b.HasOne("LetrerosHerreraSYNCTIMEapi.Models.Cliente", "Cliente")
@@ -4058,6 +4449,15 @@ namespace LetrerosHerreraSYNCTIMEapi.Migrations
                     b.Navigation("Cliente");
 
                     b.Navigation("Empleado");
+                });
+
+            modelBuilder.Entity("LetrerosHerreraSYNCTIMEapi.Models.CodigoQrLocal", b =>
+                {
+                    b.HasOne("LetrerosHerreraSYNCTIMEapi.Models.Empleado", null)
+                        .WithMany()
+                        .HasForeignKey("IdEmpleadoGenera")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .HasConstraintName("fk_codigo_qr_local_empleado");
                 });
 
             modelBuilder.Entity("LetrerosHerreraSYNCTIMEapi.Models.Consentimiento", b =>
@@ -4185,6 +4585,17 @@ namespace LetrerosHerreraSYNCTIMEapi.Migrations
                         .HasConstraintName("fk_disponibilidad_empleado");
 
                     b.Navigation("Empleado");
+                });
+
+            modelBuilder.Entity("LetrerosHerreraSYNCTIMEapi.Models.HitoTrayectoria", b =>
+                {
+                    b.HasOne("LetrerosHerreraSYNCTIMEapi.Models.Imagen", "Imagen")
+                        .WithMany()
+                        .HasForeignKey("IdImagen")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .HasConstraintName("fk_trayectoria_hitos_imagen");
+
+                    b.Navigation("Imagen");
                 });
 
             modelBuilder.Entity("LetrerosHerreraSYNCTIMEapi.Models.HorarioAtencion", b =>
@@ -4448,6 +4859,17 @@ namespace LetrerosHerreraSYNCTIMEapi.Migrations
                     b.Navigation("Empleado");
 
                     b.Navigation("Solicitud");
+                });
+
+            modelBuilder.Entity("LetrerosHerreraSYNCTIMEapi.Models.TarjetaNosotros", b =>
+                {
+                    b.HasOne("LetrerosHerreraSYNCTIMEapi.Models.Imagen", "Imagen")
+                        .WithMany()
+                        .HasForeignKey("IdImagen")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .HasConstraintName("fk_nosotros_tarjetas_imagen");
+
+                    b.Navigation("Imagen");
                 });
 
             modelBuilder.Entity("LetrerosHerreraSYNCTIMEapi.Models.TokenRenovacion", b =>

@@ -81,14 +81,17 @@ const authService = {
     return api.post('/auth/reenviar-verificacion');
   },
 
-  /** POST /auth/recuperar: 202 { mensaje }, la misma respuesta exista o no la cuenta. tipo: 'cliente' | 'personal'. */
-  recuperar(tipo, correo) {
-    return api.post('/auth/recuperar', { tipo, correo }, SIN_RENOVAR);
+  /**
+   * POST /auth/recuperar: 202 { mensaje }, la misma respuesta exista o no la cuenta. Fase 20: sin tipo, la misma
+   * recuperación para clientes y personal (la API busca la cuenta por el correo).
+   */
+  recuperar(correo) {
+    return api.post('/auth/recuperar', { correo }, SIN_RENOVAR);
   },
 
   /** POST /auth/restablecer: 204, o 400 con errores.codigo o errores.password. */
-  async restablecer({ tipo, correo, codigo, password }) {
-    await api.post('/auth/restablecer', { tipo, correo, codigo, password }, SIN_RENOVAR);
+  async restablecer({ correo, codigo, password }) {
+    await api.post('/auth/restablecer', { correo, codigo, password }, SIN_RENOVAR);
   },
 
   /** GET /auth/rostro: estado del acceso con rostro, consentimiento, debeRegistrarseDeNuevo y puedeUsarRostro. */

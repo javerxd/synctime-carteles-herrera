@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
+import { simularGoogle } from './apiSimulada.js';
 
 // Fase 10: rostro con prueba de vida. La API va simulada con rutas interceptadas y la cámara es la falsa de
 // Chromium (un patrón de prueba, sin rostro): así se prueban la cámara, la guía, el CSP del motor y la
@@ -71,6 +72,7 @@ for (const ancho of ANCHOS) {
         return ruta.fulfill({ json: { desafio: 'desafio-e2e', orden: ['derecha', 'izquierda'], venceEnSegundos: 30 } });
       },
     });
+    await simularGoogle(page);
     await page.goto('/ingresar');
     await page.getByLabel('Correo electrónico').fill('dueno@letreria.test');
     await page.getByRole('button', { name: 'Entrar con rostro' }).click();
@@ -101,6 +103,7 @@ test('sin cámara permitida, el ingreso con rostro lo explica y deja la contrase
     navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException('denegado', 'NotAllowedError'));
   });
   await simularApi(page, {});
+  await simularGoogle(page);
   await page.goto('/ingresar');
   await page.getByLabel('Correo electrónico').fill('dueno@letreria.test');
   await page.getByRole('button', { name: 'Entrar con rostro' }).click();

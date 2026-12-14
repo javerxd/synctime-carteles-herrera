@@ -72,14 +72,16 @@ public sealed class Ipv6PorBloqueTests(ApiFixture api)
         Assert.Equal(HttpStatusCode.OK, await SaludAsync(cliente, "192.0.2.81"));
     }
 
-    // Regla contra solicitudes falsas (RFS04): con una pendiente desde un bloque, otra cuenta desde el mismo bloque va al contacto directo.
-    // Esto ya se cumplia (HuellaIp, fase 7); se prueba de punta a punta para que no se pierda.
+    // Regla contra solicitudes falsas (RNFP33): la ráfaga se cuenta por bloque /64; tras 3 cuentas desde el mismo bloque, la cuarta
+    // va al contacto directo (fase 20, fase 7: ya no frena una pendiente, sino la ráfaga).
     [Fact]
     public async Task LaReglaContraSolicitudesFalsas_ComparaPorBloque()
     {
         var bloque = Bloque();
         var (_, _, primera) = await api.CrearClienteConfirmadoAsync();
         var (_, _, segunda) = await api.CrearClienteConfirmadoAsync();
+        var (_, _, tercera) = await api.CrearClienteConfirmadoAsync();
+        var (_, _, cuarta) = await api.CrearClienteConfirmadoAsync();
         var (_, _, vecina) = await api.CrearClienteConfirmadoAsync();
 
         async Task<HttpResponseMessage> EnviarAsync(string token, string ip)
@@ -90,7 +92,9 @@ public sealed class Ipv6PorBloqueTests(ApiFixture api)
         }
 
         await EnviarAsync(primera, $"{bloque}::1").EsperarAsync(HttpStatusCode.Created);
-        var rechazo = await EnviarAsync(segunda, $"{bloque}::2").EsperarAsync(HttpStatusCode.Conflict);
+        await EnviarAsync(segunda, $"{bloque}::2").EsperarAsync(HttpStatusCode.Created);
+        await EnviarAsync(tercera, $"{bloque}::3").EsperarAsync(HttpStatusCode.Created);
+        var rechazo = await EnviarAsync(cuarta, $"{bloque}::4").EsperarAsync(HttpStatusCode.Conflict);
         Assert.Equal("contacto_directo", rechazo.GetProperty("codigo").GetString());
         await EnviarAsync(vecina, $"{Bloque()}::1").EsperarAsync(HttpStatusCode.Created);
     }

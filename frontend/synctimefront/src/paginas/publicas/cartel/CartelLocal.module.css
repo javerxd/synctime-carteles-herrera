@@ -215,30 +215,3 @@
     transition: none;
   }
 }
-
-/* ── Cartel pequeño de la barra ── */
-.mini {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--espacio-1-5);
-  min-block-size: 2rem;
-  margin: 0;
-  padding: 0 var(--espacio-3);
-  border-radius: var(--radio-pildora);
-  color: var(--color-sobre-acento);
-  font-size: var(--tamano-sm);
-  font-weight: var(--peso-seminegrita);
-  white-space: nowrap;
-}
-
-.miniAbierto {
-  background: var(--tono-exito-solido);
-}
-
-.miniCerrado {
-  background: var(--tono-peligro-solido);
-}
-
-.mini svg {
-  flex: none;
-}

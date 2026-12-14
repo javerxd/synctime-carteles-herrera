@@ -27,7 +27,7 @@ public class TrabajoExportacion
     public DateTimeOffset? BloqueadoHasta { get; set; }
     public byte Intentos { get; set; }
 
-    // Lo que ve quien lo descarga: reporte-operativo-2026-11-20.xlsx.
+    // Lo que ve quien lo descarga: dashboard-2026-11-20.xlsx.
     public string? NombreArchivo { get; set; }
     public int? TamanoBytes { get; set; }
     public int? Filas { get; set; }

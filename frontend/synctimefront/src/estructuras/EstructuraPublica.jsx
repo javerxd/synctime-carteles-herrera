@@ -1,21 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, Outlet, useLocation, useNavigationType } from 'react-router-dom';
-import { LayoutDashboard, Mail, Menu, Phone, UserRound, X } from 'lucide-react';
-import { Boton, Enlace, IconoWhatsapp } from '../componentes/ui';
-import { CartelMini } from '../paginas/publicas/cartel/CartelLocal';
+import { LayoutDashboard, Menu, UserPlus, UserRound, X } from 'lucide-react';
+import { Boton, IconoWhatsapp } from '../componentes/ui';
 import { ProveedorEstadoLocal } from '../paginas/publicas/useEstadoLocal';
 import { unirClases } from '../componentes/ui/clases';
-import { enlaceTelefono, enlaceWhatsapp, TALLER } from '../configuracion/taller';
-import { abrirPreferenciasCookies } from '../utilidades/cookies';
+import { enlaceWhatsapp } from '../configuracion/taller';
 import { BannerCookies } from './BannerCookies';
 import ErrorBoundary from '../componentes/ErrorBoundary';
 import { useSesion } from '../sesion/sesion';
 import { Marca } from './Marca';
 import { BotonSolicitar } from './Solicitud';
-import { PieDesarrollo } from './PieDesarrollo';
+import { PiePublico } from './PiePublico';
 import estilos from './EstructuraPublica.module.css';
-
-const ANIO_ACTUAL = new Date().getFullYear();
 
 /** «Ingresar», o el acceso a la cuenta (cliente) o al panel (personal) cuando ya hay sesión. */
 function AccesoCuenta() {
@@ -24,13 +20,33 @@ function AccesoCuenta() {
   if (esCliente) return <Boton como={Link} to="/cuenta" variante="secundario" tamano="compacto" iconoInicio={UserRound}>{etiqueta('Mi cuenta')}</Boton>;
   if (esPersonal) return <Boton como={Link} to="/panel" variante="secundario" tamano="compacto" iconoInicio={LayoutDashboard}>{etiqueta('Ir al panel')}</Boton>;
   // El estilo que tenía «Solicitar cotización» (borde y fondo claro) más el icono de usuario; en el teléfono
-  // queda el icono y el nombre accesible, siempre visible junto al menú.
-  return <Boton como={Link} to="/ingresar" variante="secundario" tamano="compacto" iconoInicio={UserRound}>{etiqueta('Iniciar sesión')}</Boton>;
+  // queda el icono y el nombre accesible, siempre visible junto al menú. Fase 20: «Crear cuenta» a la izquierda, igual.
+  return (
+    <>
+      <Boton como={Link} to="/cuenta/registro" variante="crear" tamano="compacto" iconoInicio={UserPlus} aria-label="Crear cuenta" className={estilos.crearCuentaBarra}>
+        {etiqueta('Crear cuenta')}
+      </Boton>
+      <Boton como={Link} to="/ingresar" variante="secundario" tamano="compacto" iconoInicio={UserRound} aria-label="Iniciar sesión">
+        {etiqueta('Iniciar sesión')}
+      </Boton>
+    </>
+  );
+}
+
+/** Bajo 360 px «Crear cuenta» no cabe en la barra: pasa al menú desplegable (solo sin sesión). */
+function CrearCuentaMenu({ alElegir }) {
+  const { esCliente, esPersonal } = useSesion();
+  if (esCliente || esPersonal) return null;
+  return (
+    <Boton como={Link} to="/cuenta/registro" variante="crear" tamano="compacto" iconoInicio={UserPlus} className={estilos.crearCuentaMenu} onClick={alElegir}>
+      Crear cuenta
+    </Boton>
+  );
 }
 
 const SECCIONES = [
   ['/#servicios', 'Servicios'],
-  ['/#vitrina', 'Catálogo'],
+  ['/#trabajos', 'Trabajos'],
   ['/#horario', 'Horario'],
   ['/consultas', 'Consultas'],
 ];
@@ -42,7 +58,7 @@ export function EstructuraPublica() {
   const ubicacion = useLocation();
 
   // Tocar «Letreros Herrera», «Consultas» o «Ingresar» lleva siempre arriba: en otra página, o en la misma
-  // (cada clic trae otra key, también si el destino es la dirección actual). No toca los anclas (/#vitrina,
+  // (cada clic trae otra key, también si el destino es la dirección actual). No toca los anclas (/#trabajos,
   // que baja la portada), ni «atrás/adelante» (el navegador devuelve la posición), ni la primera carga.
   const tipoNavegacion = useNavigationType();
   const keyVista = useRef(ubicacion.key);
@@ -104,13 +120,13 @@ export function EstructuraPublica() {
             </ul>
             <div className={estilos.acciones}>
               <BotonSolicitar tamano="compacto" />
+              <CrearCuentaMenu alElegir={() => setMenuAbierto(false)} />
             </div>
           </nav>
           <div className={estilos.derecha}>
             <div className={estilos.cuenta}>
               <AccesoCuenta />
             </div>
-            <CartelMini className={estilos.cartelBarra} />
           </div>
         </div>
       </header>
@@ -121,52 +137,7 @@ export function EstructuraPublica() {
         </ErrorBoundary>
       </main>
 
-      <footer className={estilos.pie}>
-        <div className={estilos.pieInterior}>
-          <div className={estilos.pieMarca}>
-            <Marca />
-            <p className={estilos.pieTexto}>Letreros, rotulación de vehículos y gráfica, diseñados y fabricados en el taller.</p>
-          </div>
-          <div>
-            <h2 className={estilos.pieTitulo}>Visítanos</h2>
-            <address className={estilos.pieTexto}>
-              {TALLER.direccion}<br />{TALLER.ciudad}
-            </address>
-            <Enlace href={TALLER.mapa} externo className={estilos.pieEnlace}>Abrir en Google Maps</Enlace>
-          </div>
-          <div>
-            <h2 className={estilos.pieTitulo}>Contacto</h2>
-            <ul className={estilos.pieLista}>
-              {enlaceTelefono() && (
-                <li><Enlace href={enlaceTelefono()} className={estilos.pieContacto}><Phone size={16} aria-hidden="true" />{TALLER.telefono}</Enlace></li>
-              )}
-              {TALLER.correo && (
-                <li><Enlace href={`mailto:${TALLER.correo}`} className={estilos.pieContacto}><Mail size={16} aria-hidden="true" />{TALLER.correo}</Enlace></li>
-              )}
-              {enlaceWhatsapp() && (
-                <li>
-                  <Enlace href={enlaceWhatsapp()} externo className={estilos.pieContacto}>
-                    <IconoWhatsapp size={16} />Escribir por WhatsApp
-                  </Enlace>
-                </li>
-              )}
-            </ul>
-          </div>
-          <nav aria-label="Información legal">
-            <h2 className={estilos.pieTitulo}>Información</h2>
-            <ul className={estilos.pieLista}>
-              <li><Enlace como={Link} to="/privacidad">Política de privacidad</Enlace></li>
-              <li><Enlace como={Link} to="/terminos">Términos y condiciones</Enlace></li>
-              <li><button type="button" className={estilos.pieBoton} onClick={abrirPreferenciasCookies}>Preferencias de cookies</button></li>
-              <li><Enlace como={Link} to="/ingresar">Acceso del personal</Enlace></li>
-            </ul>
-          </nav>
-        </div>
-        <div className={estilos.derechos}>
-          <p>© {ANIO_ACTUAL} {TALLER.nombre} · SyncTime</p>
-          <PieDesarrollo />
-        </div>
-      </footer>
+      <PiePublico />
 
       {enlaceWhatsapp() && (
         <a href={enlaceWhatsapp()} target="_blank" rel="noopener noreferrer" className={estilos.whatsapp}>

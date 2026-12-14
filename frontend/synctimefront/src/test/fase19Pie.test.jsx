@@ -5,7 +5,7 @@ import { PieDesarrollo } from '../estructuras/PieDesarrollo';
 describe('fase 19 G: logo institucional y equipo en el pie', () => {
   it('muestra el logo, «Desarrollado por:» y los LinkedIn del equipo en pestaña nueva', () => {
     render(<PieDesarrollo />);
-    expect(screen.getByRole('img', { name: /Instituto Profesional Virginio Gómez/ })).toHaveAttribute('src', '/imagenes/logo-vg.png');
+    expect(screen.getByRole('img', { name: /Instituto Profesional Virginio Gómez/ })).toHaveAttribute('src', '/imagenes/virginio-gomez.webp');
     expect(screen.getByText('Desarrollado por:')).toHaveClass(/footer-fine|fino/);
     const equipo = screen.getByRole('list', { name: 'Equipo de desarrollo' });
     const enlaces = within(equipo).getAllByRole('link');
@@ -23,7 +23,7 @@ describe('fase 19 G: logo institucional y equipo en el pie', () => {
     }
   });
 
-  it('el pie público lo incluye junto a los derechos', () => {
-    expect(readFileSync('src/estructuras/EstructuraPublica.jsx', 'utf8')).toMatch(/<PieDesarrollo \/>/);
+  it('el pie público lo incluye en «Contacto directo»', () => {
+    expect(readFileSync('src/estructuras/PiePublico.jsx', 'utf8')).toMatch(/<PieDesarrollo \/>/);
   });
 });

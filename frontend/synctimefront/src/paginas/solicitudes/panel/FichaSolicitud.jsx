@@ -25,6 +25,31 @@ import estilos from '../Solicitudes.module.css';
 
 const textoEstado = (estado) => TEXTOS_ESTADO_SOLICITUD[estado] ?? estado;
 
+/**
+ * Fase 20 (decisión A): la solicitud llegó sin cuenta. Muestra lo que escribió quien la envió y, si el correo o el teléfono no
+ * coinciden con la ficha del cliente al que se unió, lo avisa: puede ser otra persona con el mismo teléfono.
+ */
+function SolicitanteSinCuenta({ solicitante }) {
+  const distintos = [solicitante.correoDistinto && 'el correo', solicitante.telefonoDistinto && 'el teléfono'].filter(Boolean);
+  const frase = distintos.join(' y ');
+  return (
+    <div className={estilos.datosLaterales}>
+      <h3 className={estilos.subtitulo}>Enviada sin cuenta</h3>
+      {distintos.length > 0 && (
+        <Aviso tono="aviso" titulo="Datos distintos">
+          {`${frase.charAt(0).toUpperCase()}${frase.slice(1)} que escribió no ${distintos.length > 1 ? 'coinciden' : 'coincide'} con la ficha del cliente. `}
+          Confírmalos antes de responder.
+        </Aviso>
+      )}
+      <dl>
+        <div className={estilos.dato}><dt>Nombre</dt><dd>{solicitante.nombre || '—'}</dd></div>
+        <div className={estilos.dato}><dt>Correo</dt><dd>{solicitante.correo || '—'}</dd></div>
+        <div className={estilos.dato}><dt>Teléfono</dt><dd>{solicitante.telefono || '—'}</dd></div>
+      </dl>
+    </div>
+  );
+}
+
 /** Quién hizo el cambio de estado: { actor: 'personal' | 'cliente' | 'sistema', por: nombre }. */
 function autorHistorial(h) {
   const por = typeof h.por === 'string' ? h.por : h.por?.nombre ? nombreCompleto(h.por) : '';
@@ -126,7 +151,7 @@ function DialogoRechazo({ solicitud, abierto, alCerrar, alRechazar }) {
       ancho="32rem"
       pie={(
         <>
-          <Boton variante="secundario" onClick={alCerrar} disabled={estado.enviando}>Cancelar</Boton>
+          <Boton variante="fantasma" onClick={alCerrar} disabled={estado.enviando}>Cancelar</Boton>
           <Boton type="submit" form="formulario-rechazo" variante="peligro" iconoInicio={Ban} cargando={estado.enviando} textoCargando="Rechazando…">
             Rechazar solicitud
           </Boton>
@@ -151,6 +176,7 @@ function EdicionSolicitud({ solicitud, productos, alCancelar, alGuardar, alRecar
   } = useSolicitudEditable({
     itemsIniciales: itemsDesdeDetalles(solicitud.detalles, productos),
     descripcionInicial: solicitud.descripcionGeneral ?? '',
+    productos,
   });
   const [estado, setEstado] = useState({ guardando: false, error: null, conflicto: false });
   const refAviso = useRef(null);
@@ -202,7 +228,7 @@ function EdicionSolicitud({ solicitud, productos, alCancelar, alGuardar, alRecar
       <Campo etiqueta="Descripción" como="textarea" requerido rows={5} maxLength={LIMITES_SOLICITUD.descripcionMaxima}
         disabled={estado.guardando} {...propiedades('descripcionGeneral')} />
       <div className={estilosPanel.pieFormulario}>
-        <Boton variante="secundario" onClick={alCancelar} disabled={estado.guardando}>Cancelar</Boton>
+        <Boton variante="fantasma" onClick={alCancelar} disabled={estado.guardando}>Cancelar</Boton>
         <Boton type="submit" iconoInicio={Save} cargando={estado.guardando} textoCargando="Guardando…">Guardar cambios</Boton>
       </div>
     </form>
@@ -375,7 +401,7 @@ export default function FichaSolicitud() {
               <Adjuntos
                 key={solicitud.idSolicitud}
                 titulo="Archivos adjuntos"
-                descripcion="Toca una miniatura para verla en grande; el PDF se descarga. Puedes agregar JPG, PNG, WebP o PDF de hasta 10 MB."
+                descripcion="Toca una miniatura para verla en grande; el PDF y los TIFF, SVG, EPS, RAW y AVIF se descargan. Puedes agregar JPG, PNG, GIF, BMP, TIFF, SVG, EPS, RAW, WebP, AVIF o PDF."
                 iniciales={solicitud.adjuntos ?? []}
                 subir={(archivo, opciones) => solicitudes.subirAdjunto(solicitud.idSolicitud, archivo, opciones)}
                 quitar={(idAdjunto) => solicitudes.quitarAdjunto(solicitud.idSolicitud, idAdjunto)}
@@ -413,9 +439,9 @@ export default function FichaSolicitud() {
                 )}
                 {actualizando && <p className={estilos.nota} role="status">Actualizando la ficha…</p>}
                 {solicitud.estado === 'cotizado' && (
-                  <Boton variante="secundario" iconoInicio={RotateCcw} anchoCompleto onClick={devolver}>Volver a «Solicitada»</Boton>
+                  <Boton variante="fantasma" iconoInicio={RotateCcw} anchoCompleto onClick={devolver}>Volver a «Solicitada»</Boton>
                 )}
-                <Boton variante="secundario" iconoInicio={Ban} anchoCompleto onClick={() => setDialogo('rechazar')}>Rechazar con motivo</Boton>
+                <Boton variante="peligro" iconoInicio={Ban} anchoCompleto onClick={() => setDialogo('rechazar')}>Rechazar con motivo</Boton>
               </div>
             ) : (
               <p className={estilos.explicacion}>
@@ -423,7 +449,7 @@ export default function FichaSolicitud() {
               </p>
             )}
             {(solicitud.estado === 'solicitado' || solicitud.estado === 'rechazado') && (
-              <Boton variante="fantasma" iconoInicio={Trash2} anchoCompleto onClick={eliminar}>Eliminar solicitud</Boton>
+              <Boton variante="peligro" iconoInicio={Trash2} anchoCompleto onClick={eliminar}>Eliminar solicitud</Boton>
             )}
             <dl className={estilos.datosLaterales}>
               <div className={estilos.dato}><dt>Registrada por</dt><dd>{registradaPor(solicitud)}</dd></div>
@@ -434,6 +460,7 @@ export default function FichaSolicitud() {
                 </div>
               )}
             </dl>
+            {solicitud.solicitante && <SolicitanteSinCuenta solicitante={solicitud.solicitante} />}
           </Tarjeta>
 
           <Tarjeta como="section" className={estilos.seccion}>

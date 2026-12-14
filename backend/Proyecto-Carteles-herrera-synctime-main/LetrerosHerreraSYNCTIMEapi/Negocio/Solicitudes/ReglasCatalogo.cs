@@ -65,6 +65,18 @@ public static class ReglasCatalogo
         return Serializar(elegidas)!.Length > MaxLargoOpciones ? "Las opciones elegidas son demasiado largas." : null;
     }
 
+    public const string GrupoDiseno = "Diseño";
+
+    /// <summary>
+    /// Fase 20 (revisión): en el formulario del cliente y en el público, el diseño es obligatorio en los productos que
+    /// ofrecen ese grupo de opciones (se decide con los datos del producto). null si está elegido o el producto no lo tiene.
+    /// </summary>
+    public static string? FaltaDiseno(IReadOnlyDictionary<string, string>? elegidas, LimitesProducto limites) =>
+        limites.Opciones.ContainsKey(GrupoDiseno)
+            && (elegidas is null || !elegidas.TryGetValue(GrupoDiseno, out var valor) || string.IsNullOrWhiteSpace(valor))
+            ? $"Elige el diseño de «{limites.Nombre}»."
+            : null;
+
     // Lo que llega del cliente no se repite entero en el mensaje.
     private static string Corto(string texto) => texto.Length <= 40 ? texto : texto[..40] + "…";
 

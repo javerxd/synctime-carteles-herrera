@@ -84,6 +84,22 @@ const ETIQUETAS = {
   visible: 'Visible',
   idCorreoNuevo: 'Correo nuevo',
   comprobante: 'Comprobante',
+  // Fase 20 (cierre): los datos de una exportación del dashboard.
+  reporte: 'Reporte',
+  formato: 'Formato',
+  filtros: 'Filtros',
+  periodo: 'Período',
+  anio: 'Año',
+  mes: 'Mes',
+  semana: 'Semana',
+  filas: 'Filas',
+  nueva: 'Cuenta nueva',
+};
+
+/** Fase 20 (cierre): valores que la API guarda en clave y se leen mejor escritos (el formato en mayúsculas, el reporte con su nombre). */
+const VALORES = {
+  formato: (v) => (typeof v === 'string' ? v.toUpperCase() : v),
+  reporte: (v) => (v === 'dashboard' ? 'Dashboard' : v),
 };
 
 export function etiquetaCampo(campo) {
@@ -102,11 +118,36 @@ const enmascarar = (correo) => {
   return `${usuario[0]}•••${usuario.length > 1 ? usuario[usuario.length - 1] : ''}@${dominio}`;
 };
 
-/** Un valor del detalle como texto: sí/no, números, textos; null si no viene. Un correo completo se enmascara. */
+/** Un JSON guardado como texto (por ejemplo, los filtros de una exportación) se lee como objeto; si no lo es, queda igual. */
+function comoObjeto(texto) {
+  if (!/^\s*[[{]/.test(texto)) return texto;
+  try {
+    return JSON.parse(texto);
+  }
+  catch {
+    return texto;
+  }
+}
+
+/** Un objeto o una lista como texto legible: «Campo: valor · Campo: valor» o «a, b», sin llaves ni comillas. */
+function textoCompuesto(valor) {
+  if (Array.isArray(valor)) return valor.map((v) => textoValor(v) ?? '—').join(', ');
+  return Object.entries(valor)
+    .filter(([clave, v]) => !SENSIBLE.test(clave) && textoValor(v) !== null)
+    .map(([clave, v]) => `${etiquetaCampo(clave)}: ${textoValor(v)}`)
+    .join(' · ');
+}
+
+/**
+ * Un valor del detalle como texto: sí/no, números, textos; null si no viene. Un correo completo se enmascara.
+ * Fase 20 (cierre): un objeto, una lista o un JSON en texto se leen como «Campo: valor», no como JSON crudo.
+ */
 export function textoValor(valor) {
   if (valor === null || valor === undefined || valor === '') return null;
   if (typeof valor === 'boolean') return valor ? 'Sí' : 'No';
-  let texto = typeof valor === 'object' ? JSON.stringify(valor) : String(valor);
+  const leido = typeof valor === 'string' ? comoObjeto(valor) : valor;
+  let texto = leido && typeof leido === 'object' ? textoCompuesto(leido) : String(leido);
+  if (!texto) return null;
   if (CORREO.test(texto)) texto = enmascarar(texto);
   return texto.length > LARGO_MAXIMO ? `${texto.slice(0, LARGO_MAXIMO)}…` : texto;
 }
@@ -164,7 +205,8 @@ export function detalleLegible(detalle) {
     .filter(([clave]) => clave !== 'campos' && clave !== 'cambios' && clave !== 'valores' && !SENSIBLE.test(clave))
     .map(([clave, valor]) => ({
       etiqueta: etiquetaCampo(clave),
-      valor: clave === 'tipo' && Object.hasOwn(TEXTOS_TIPO_CORREO, valor) ? TEXTOS_TIPO_CORREO[valor] : textoValor(valor),
+      valor: clave === 'tipo' && Object.hasOwn(TEXTOS_TIPO_CORREO, valor) ? TEXTOS_TIPO_CORREO[valor]
+        : textoValor(Object.hasOwn(VALORES, clave) ? VALORES[clave](valor) : valor),
     }))
     .filter((o) => o.valor !== null);
   return { cambios, otros };

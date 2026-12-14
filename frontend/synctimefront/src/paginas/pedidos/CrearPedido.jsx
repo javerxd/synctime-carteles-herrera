@@ -83,14 +83,14 @@ export default function CrearPedido() {
       </div>
       {eliminado ? (
         <Aviso tono="aviso" titulo={`El pedido #${cotizacion.idPedido} fue eliminado`}
-          accion={<Boton como={Link} to={`/panel/cotizaciones/${id}`} variante="secundario" tamano="compacto">Volver a la cotización</Boton>}>
+          accion={<Boton como={Link} to={`/panel/cotizaciones/${id}`} variante="fantasma" tamano="compacto">Volver a la cotización</Boton>}>
           Una cotización da a lo más un pedido, aunque se haya eliminado.
         </Aviso>
       ) : !listo ? (
         <Aviso tono="aviso" titulo={cotizacion.idPedido ? 'Esta cotización ya tiene su pedido' : 'Solo una cotización aprobada da un pedido'}
           accion={cotizacion.idPedido
             ? <Boton como={Link} to={`/panel/pedidos/${cotizacion.idPedido}`} variante="secundario" tamano="compacto">Ver el pedido</Boton>
-            : <Boton como={Link} to={`/panel/cotizaciones/${id}`} variante="secundario" tamano="compacto">Volver a la cotización</Boton>}>
+            : <Boton como={Link} to={`/panel/cotizaciones/${id}`} variante="fantasma" tamano="compacto">Volver a la cotización</Boton>}>
           {cotizacion.idPedido ? 'Una cotización da a lo más un pedido.' : 'Registra primero la respuesta del cliente.'}
         </Aviso>
       ) : (
@@ -111,7 +111,9 @@ function FormularioPedido({ cotizacion, alCrear, alRecargar }) {
   const hoy = hoyChile();
   const empleados = useConsulta('empleados', apiEmpleados.listar);
   const trabajo = cotizacion.totalRedondeado ?? Math.round(Number(cotizacion.total ?? 0));
-  const { datos, abono, comprobar, aplicarError } = usePedidoNuevo({ hoy, trabajo, responsable: usuario?.idEmpleado });
+  const { datos, abono, comprobar, aplicarError } = usePedidoNuevo({
+    hoy, trabajo, responsable: usuario?.idEmpleado, requiereInstalacion: cotizacion.requiereInstalacion,
+  });
   const { refFormulario: refDatos } = datos;
   const { refFormulario: refAbono } = abono;
   const [estado, setEstado] = useState({ enviando: false, falla: null });
@@ -179,7 +181,7 @@ function FormularioPedido({ cotizacion, alCrear, alRecargar }) {
           {estado.falla && !Object.values(TRAS_CORTE).includes(estado.falla.codigo) && (
             <Aviso tono="peligro" titulo={estado.falla.message || 'No pudimos crear el pedido. Inténtalo de nuevo.'} />
           )}
-          <Boton type="submit" iconoInicio={PackagePlus} anchoCompleto cargando={estado.enviando} textoCargando="Creando…"
+          <Boton variante="crear" type="submit" iconoInicio={PackagePlus} anchoCompleto cargando={estado.enviando} textoCargando="Creando…"
             aria-disabled={bloqueaReintento(estado.falla) ? 'true' : undefined}>
             Crear pedido
           </Boton>

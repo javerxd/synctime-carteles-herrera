@@ -78,6 +78,7 @@ public sealed class ApiFixture : IAsyncLifetime
             ["RateLimiting__Reautenticacion"] = "100000",
             ["RateLimiting__Publico"] = "100000",
             ["RateLimiting__ContactoPorHora"] = "100000",
+            ["RateLimiting__SolicitudPublicaPorHora"] = "100000",
             ["Privacidad__PurgaActiva"] = "false",
             ["RateLimiting__CookiesPorHora"] = "100000",
             ["RateLimiting__PorCuenta"] = "100000",
@@ -113,7 +114,6 @@ public sealed class ApiFixture : IAsyncLifetime
             ["Reportes__Carpeta"] = CarpetaExportaciones,
             ["Reportes__ColaActiva"] = "false",
             ["RateLimiting__Exportaciones"] = "100000",
-            ["RateLimiting__Reportes"] = "100000",
             // Fase 14A: un ID de cliente INVENTADO (no es el real): el verificador simulado nunca llama a Google. El limite de espera
             // baja a 1 segundo para que las pruebas de «Google lento» no tarden; el tope real es de 5 (OpcionesGoogle).
             ["Google__ClientId"] = GoogleClientId,
@@ -227,6 +227,9 @@ public sealed class ApiFixture : IAsyncLifetime
 
     public async Task<string> TokenEmpleadoAsync(string rol)
     {
+        // Fase 20: hay un solo dueño, el primero (el de las pruebas).
+        if (rol == Security.Roles.Dueno)
+            return await TokenAdminAsync();
         var email = $"empleado{Siguiente()}@test.local";
         await Cliente(await TokenAdminAsync())
             .PostAsJsonAsync("/api/v1/empleados", new { rut = Rut(), nombre = "Emp", apellido = "Prueba", telefono = Telefono(), email, password = AdminPassword, rol, passwordActual = AdminPassword })
@@ -403,8 +406,17 @@ public sealed class ApiFixture : IAsyncLifetime
     public static object CuerpoSolicitud(int idProducto = 1, IEnumerable<int>? adjuntos = null, string descripcion = "Letrero para la vitrina del local") => new
     {
         descripcionGeneral = descripcion,
-        detalles = new[] { new { idProducto, descripcion = "Letrero luminoso", anchoMm = 1000, altoMm = 2000, cantidad = 2 } },
+        detalles = new[] { new { idProducto, descripcion = "Letrero luminoso", anchoMm = 1000, altoMm = 2000, cantidad = 2, opciones = OpcionesDiseno(idProducto) } },
         adjuntos = adjuntos?.ToArray() ?? []
+    };
+
+    // Fase 20 (revisión): el formulario del cliente y el público exigen el diseño en los productos del catálogo real que lo
+    // ofrecen (todos menos Señalizaciones y Rotulación; Letras corpóreas tiene sus propios valores).
+    public static Dictionary<string, string>? OpcionesDiseno(int idProducto) => idProducto switch
+    {
+        11 or 13 => null,
+        10 => new() { ["Diseño"] = "Personalizado" },
+        _ => new() { ["Diseño"] = "Del cliente" }
     };
 
     public async Task<string> LoginClienteAsync(string correo, string password)

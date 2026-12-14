@@ -1,20 +1,22 @@
 import { useEffect, useRef, useState } from 'react';
 import { Layers, Plus, Trash2 } from 'lucide-react';
-import { Boton, Campo } from '../../componentes/ui';
+import { Boton, Campo, CampoNumerico, Casilla, Opciones } from '../../componentes/ui';
 import { formatearPesos } from '../../utilidades/formato';
 import { useDebounce } from '../../utilidades/useDebounce';
 import {
-  calcularTotales, campoLinea, cantidadPorMedidas, esPorMedidas, formatearCantidad, LIMITES_COTIZACION, subtotalLinea, TEXTOS_TIPO,
+  calcularTotales, campoLinea, cantidadPorMedidas, decimalesDeTipo, esPorMedidas, formatearCantidad, LIMITES_COTIZACION, subtotalLinea, TEXTOS_TIPO,
+  UNIDAD_CANTIDAD,
 } from './reglasCotizacion';
 import estilos from './Cotizaciones.module.css';
 
 const porNombre = (a, b) => String(a.nombre).localeCompare(String(b.nombre), 'es');
 
 /**
- * Líneas de material de la cotización: material del catálogo (sugiere su costo unitario), medida aplicada,
- * cantidad (hasta 2 decimales) y costo unitario en pesos, con el subtotal en vivo. Fase 19 (E): si el material se
- * cobra por m² o por metro lineal, la línea pide ancho (y alto), la unidad (cm o m) y las piezas, y calcula la cantidad. Agregar una línea lleva el
- * foco a su material; quitarla, a «Agregar material», y ambas cosas se anuncian.
+ * Líneas de material de la cotización: material del catálogo (sugiere su costo unitario), cantidad y costo unitario en
+ * pesos, con el subtotal en vivo. Fase 19 (E): si el material se cobra por m² o por metro lineal, la línea pide ancho
+ * (y alto), la unidad (cm o m) y las piezas, y calcula la cantidad. Fase 20 (Fase 5): sin «Medida (opcional)» (la arma
+ * la API); la cantidad admite los decimales de su unidad (2 en L y g, enteros en piezas) y el subtotal va en pesos
+ * enteros. Agregar una línea lleva el foco a su material; quitarla, a «Agregar material», y ambas cosas se anuncian.
  */
 export function EditorMateriales({
   editor, materiales = [], cargandoMateriales = false, deshabilitado = false, nivel = 3, titulo = 'Materiales',
@@ -87,7 +89,7 @@ export function EditorMateriales({
                     }}>
                     Quitar <span className="solo-lectores">el material {i + 1}</span>
                   </Boton>
-                  <div className={estilos.camposLinea}>
+                  <div className={porMedidas ? estilos.camposLinea : `${estilos.camposLinea} ${estilos.camposSimples}`}>
                     <Campo etiqueta="Material" como="select" requerido className={estilos.campoMaterial} {...propiedades('idMaterial')}
                       disabled={deshabilitado || cargandoMateriales}
                       onChange={(e) => elegirMaterial(i, e.target.value)}>
@@ -97,31 +99,34 @@ export function EditorMateriales({
                     </Campo>
                     {porMedidas ? (
                       <>
-                        <Campo etiqueta={linea.tipo === 'm2' ? 'Ancho' : 'Largo'} inputMode="decimal" autoComplete="off" required placeholder="0"
+                        <CampoNumerico decimales={2} etiqueta={linea.tipo === 'm2' ? 'Ancho' : 'Largo'} required placeholder="0"
                           {...propiedades('ancho')} />
                         {linea.tipo === 'm2' && (
-                          <Campo etiqueta="Alto" inputMode="decimal" autoComplete="off" required placeholder="0" {...propiedades('alto')} />
+                          <CampoNumerico decimales={2} etiqueta="Alto" required placeholder="0" {...propiedades('alto')} />
                         )}
                         <Campo etiqueta="Unidad" como="select" {...propiedades('unidadMedidas')}>
                           <option value="cm">cm</option>
                           <option value="m">m</option>
                         </Campo>
-                        <Campo etiqueta="Cantidad (piezas)" inputMode="decimal" autoComplete="off" required {...propiedades('piezas')} />
-                        <Campo etiqueta={`Precio ${TEXTOS_TIPO[linea.tipo]} ($)`} inputMode="numeric" autoComplete="off" required
+                        <CampoNumerico etiqueta="Cantidad (piezas)" required {...propiedades('piezas')} />
+                        <CampoNumerico etiqueta={`Precio ${TEXTOS_TIPO[linea.tipo]} ($)`} required
                           {...propiedades('costoUnitario')} />
                       </>
                     ) : (
                       <>
-                        {/* Etiquetas cortas para que los controles queden alineados; la medida es la única opcional y lo dice. */}
-                        <Campo etiqueta="Medida (opcional)" autoComplete="off" maxLength={LIMITES_COTIZACION.medida} placeholder="Ej.: 120 × 60 cm"
-                          {...propiedades('medidaAplicada')} />
-                        <Campo etiqueta={unidad ? `Cantidad (${unidad})` : 'Cantidad'} inputMode="decimal" autoComplete="off" required
+                        {/* Etiquetas cortas para que la cantidad y el costo queden alineados en la misma fila. */}
+                        <CampoNumerico decimales={decimalesDeTipo(linea.tipo)} required
+                          etiqueta={material ? `Cantidad (${UNIDAD_CANTIDAD[linea.tipo] ?? unidad})` : 'Cantidad'}
+                          aria-describedby={linea.legado && linea.medidaAplicada ? `${linea.clave}-legado` : undefined}
                           {...propiedades('cantidad')} />
-                        <Campo etiqueta="Costo unitario ($)" inputMode="numeric" autoComplete="off" required {...propiedades('costoUnitario')} />
+                        <CampoNumerico etiqueta="Costo unitario ($)" required {...propiedades('costoUnitario')} />
                       </>
                     )}
                   </div>
                   <div className={estilos.pieLinea}>
+                    {linea.legado && linea.medidaAplicada && (
+                      <p id={`${linea.clave}-legado`} className={estilos.nota}>Línea anterior al cálculo por medidas ({linea.medidaAplicada}): se cobra con la cantidad escrita.</p>
+                    )}
                     {porMedidas && (
                       <p className={estilos.nota}>
                         {linea.tipo === 'm2' ? 'Área' : 'Largo total'}: <strong className="cifras">
@@ -159,29 +164,50 @@ export function EditorMateriales({
  * la instalación y el traslado son partidas propias que el cliente ve siempre; vacías van como $0 («Sin costo»).
  * El pedido directo no las muestra: ahí la instalación es un dato del pedido.
  */
+const OPCIONES_DESCUENTO = [{ valor: 'monto', etiqueta: '$' }, { valor: 'porcentaje', etiqueta: '%' }];
+
 export function CostosCotizacion({ editor, deshabilitado = false, nivel = 3, titulo = 'Mano de obra y otros costos', conInstalacionYTraslado = true }) {
   const Titulo = `h${nivel}`;
-  const { propiedadesMonto } = editor;
+  const { propiedadesMonto, cambiarMonto, datos = {} } = editor;
+  const enPorcentaje = datos.tipoDescuento === 'porcentaje';
+  // Fase 20 (Fase 8): al cambiar entre $ y %, el número escrito ya no significa lo mismo: se borra.
+  function elegirTipoDescuento(valor) {
+    if (valor === datos.tipoDescuento) return;
+    cambiarMonto('tipoDescuento', valor);
+    cambiarMonto('descuento', '');
+  }
   return (
     <section aria-labelledby="titulo-costos" className={estilos.bloqueEditor}>
       <Titulo id="titulo-costos" className={estilos.subtituloEditor}>{titulo}</Titulo>
       <div className={conInstalacionYTraslado ? estilos.cuatroMontos : estilos.dosMontos}>
-        <Campo etiqueta="Mano de obra ($)" inputMode="numeric" autoComplete="off" placeholder="0" ayuda="Las horas de trabajo del taller."
+        <CampoNumerico etiqueta="Mano de obra ($)" placeholder="0" ayuda="Diseño, fabricación y armado del trabajo en el taller."
           disabled={deshabilitado} {...propiedadesMonto('costoManoObra')} />
-        <Campo etiqueta="Otros costos ($)" inputMode="numeric" autoComplete="off" placeholder="0"
+        <CampoNumerico etiqueta="Otros costos ($)" placeholder="0"
           ayuda={conInstalacionYTraslado ? 'Diseño, permisos…' : 'Traslados, diseño, permisos…'}
           disabled={deshabilitado} {...propiedadesMonto('otrosCostos')} />
         {conInstalacionYTraslado && (
           <>
-            <Campo etiqueta="Instalación ($)" inputMode="numeric" autoComplete="off" placeholder="0" ayuda="En blanco, el cliente ve «Sin costo»."
-              disabled={deshabilitado} {...propiedadesMonto('costoInstalacion')} />
-            <Campo etiqueta="Traslado ($)" inputMode="numeric" autoComplete="off" placeholder="0" ayuda="En blanco, el cliente ve «Sin costo»."
+            {datos.requiereInstalacion && (
+              <CampoNumerico etiqueta="Instalación ($)" placeholder="0" ayuda="En blanco, el cliente ve «Sin costo»."
+                disabled={deshabilitado} {...propiedadesMonto('costoInstalacion')} />
+            )}
+            <CampoNumerico etiqueta="Traslado ($)" placeholder="0" ayuda="En blanco, el cliente ve «Sin costo»."
               disabled={deshabilitado} {...propiedadesMonto('costoTraslado')} />
-            <Campo etiqueta="Descuento ($)" inputMode="numeric" autoComplete="off" placeholder="0" ayuda="Opcional. Se resta del total."
-              disabled={deshabilitado} {...propiedadesMonto('descuento')} />
+            <div className={estilos.descuento}>
+              <Opciones leyenda="Descuento en" nombre="tipoDescuento" opciones={OPCIONES_DESCUENTO} valor={datos.tipoDescuento ?? 'monto'} enLinea
+                alCambiar={elegirTipoDescuento} deshabilitado={deshabilitado} />
+              <CampoNumerico etiqueta={enPorcentaje ? 'Descuento (%)' : 'Descuento ($)'} placeholder="0" decimales={enPorcentaje ? 2 : 0}
+                ayuda={enPorcentaje ? 'Opcional. Porcentaje de la suma, por ejemplo 10 o 12,5.' : 'Opcional. Se resta del total.'}
+                disabled={deshabilitado} {...propiedadesMonto('descuento')} />
+            </div>
           </>
         )}
       </div>
+      {conInstalacionYTraslado && (
+        <Casilla name="requiereInstalacion" etiqueta="Requiere instalación" checked={Boolean(datos.requiereInstalacion)} disabled={deshabilitado}
+          descripcion="El pedido que nazca de esta cotización la llevará marcada."
+          onChange={(e) => cambiarMonto('requiereInstalacion', e.target.checked)} />
+      )}
       <Campo etiqueta="Observaciones para el cliente" como="textarea" rows={3} maxLength={LIMITES_COTIZACION.observaciones}
         ayuda="Opcional. Las ve el cliente en su cotización y en el correo que se la avisa: plazos, condiciones o lo que incluye." disabled={deshabilitado}
         {...propiedadesMonto('observaciones')} />

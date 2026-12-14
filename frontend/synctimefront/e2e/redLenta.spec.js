@@ -1,6 +1,6 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { test, expect, devices } from '@playwright/test';
-import { COMPROBANTE, CLIENTE, MI_CUENTA, RESPUESTAS, destinoDe, entrarComoCliente, tokenDePrueba } from './apiSimulada.js';
+import { COMPROBANTE, CLIENTE, MI_CUENTA, RESPUESTAS, destinoDe, entrarComoCliente, simularGoogle, tokenDePrueba } from './apiSimulada.js';
 
 // Fase 15B (RNFP27): las rutas clave cargan y funcionan con red lenta, CPU lenta y perfil de teléfono, SIN perder funcionalidad. Se
 // prueba el BUILD de producción (puerto 4173, comprimido con gzip), no el servidor de desarrollo, y con la caché vacía (primera visita).
@@ -71,10 +71,10 @@ const RUTAS = {
   portada: {
     ruta: '/', titulo: 'Letreros que se ven de lejos.', contexto: 'publico',
     async usar(page) {
-      // La vitrina carga con la portada: se filtra por texto, sin tildes.
-      const vitrina = page.getByRole('region', { name: /Nuestro catálogo/ }).first();
-      await page.getByRole('searchbox', { name: 'Buscar trabajos' }).fill('vitrina');
-      await expect(vitrina.getByRole('status')).toHaveText('1 trabajo');
+      // Fase 20: los trabajos realizados se ven como un libro, que se descarga al acercarse su sección: se baja hasta ella.
+      await page.locator('#trabajos').scrollIntoViewIfNeeded();
+      const libro = page.locator('#trabajos [aria-roledescription="libro"]');
+      await expect(libro.getByRole('article').first()).toBeVisible({ timeout: 30_000 });
     },
   },
   ingreso: {
@@ -83,7 +83,8 @@ const RUTAS = {
       await page.getByRole('textbox', { name: 'Correo electrónico' }).fill('rosa@correo.test');
       await page.getByLabel(/^Contraseña/).fill('clave-de-prueba');
       await page.getByRole('button', { name: 'Iniciar sesión' }).click();
-      await expect(page.getByRole('heading', { level: 1, name: 'Mi cuenta' })).toBeVisible({ timeout: 20_000 });
+      // Fase 20: el cliente llega a «Mis solicitudes».
+      await expect(page.getByRole('heading', { level: 1, name: 'Mis solicitudes' })).toBeVisible({ timeout: 20_000 });
     },
   },
   solicitud: {
@@ -93,7 +94,7 @@ const RUTAS = {
       await page.getByRole('textbox', { name: /^Ancho/ }).fill('120');
       await page.getByRole('textbox', { name: /^Alto/ }).fill('60');
       await page.getByRole('textbox', { name: /^Cantidad/ }).fill('2');
-      await page.getByRole('textbox', { name: /^Descripción/ }).fill(SOLICITUD);
+      await page.getByRole('textbox', { name: /^Detalles/ }).fill(SOLICITUD);
       await page.getByRole('button', { name: 'Enviar solicitud' }).click();
       await expect(page.getByRole('heading', { level: 1, name: 'Recibimos tu solicitud #123' })).toBeVisible({ timeout: 20_000 });
     },
@@ -136,6 +137,8 @@ for (const [telefono, perfil] of Object.entries(TELEFONOS)) {
           // La sesión y la API simuladas se registran primero; la latencia, después (corre antes y delega).
           if (contexto === 'cliente') await entrarComoCliente(page, { verificado: true });
           else {
+            // Fase 19: /ingresar carga el script de Google al abrir; aquí lo entrega el reemplazo simulado.
+            await simularGoogle(page);
             await page.route('**/api/v1/**', (r) => {
               const destino = destinoDe(r);
               if (destino === '/api/v1/auth/ingresar') return r.fulfill({ json: { token: tokenDePrueba(), tipo: 'cliente', usuario: { ...CLIENTE, correoVerificado: true } } });
@@ -163,8 +166,10 @@ for (const [telefono, perfil] of Object.entries(TELEFONOS)) {
           expect(medidas.lcp, `LCP ${medidas.lcp} ms`).toBeLessThanOrEqual(TOPE_LCP_MS[red]);
           expect(medidas.interaccionMaxima, `la interacción más lenta duró ${medidas.interaccionMaxima} ms`).toBeLessThanOrEqual(TOPE_INTERACCION_MS);
           expect(medidas.cls).toBeLessThanOrEqual(0.1);
-          // Ningún servicio de terceros al abrir estas pantallas (Google solo carga al pulsar su botón; el mapa y las fuentes son propios).
-          expect([...hosts].filter((h) => h !== 'localhost:4173')).toEqual([]);
+          // Ningún servicio de terceros al abrir estas pantallas, salvo el script de Google en el ingreso (fase 19: se carga al abrir;
+          // aquí lo responde el reemplazo simulado, sin salir del equipo). El mapa y las fuentes son propios.
+          const permitidos = new Set(['localhost:4173', ...(nombre === 'ingreso' ? ['accounts.google.com'] : [])]);
+          expect([...hosts].filter((h) => !permitidos.has(h))).toEqual([]);
         });
       }
     });

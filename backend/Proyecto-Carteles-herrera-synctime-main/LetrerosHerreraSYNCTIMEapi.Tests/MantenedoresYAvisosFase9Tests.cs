@@ -99,7 +99,7 @@ public sealed partial class MantenedoresYAvisosFase9Tests(ApiFixture api)
             var (_, _, tokenCliente) = await api.RegistrarClienteAsync();
             var otros = new[]
             {
-                api.Cliente(await api.TokenEmpleadoAsync(Roles.Disenador)),
+                api.Cliente(await api.TokenEmpleadoAsync(Roles.Operario)),
                 api.Cliente(await api.TokenEmpleadoAsync(Roles.Operario)),
                 api.Cliente(tokenCliente)
             };
@@ -393,7 +393,7 @@ public sealed partial class MantenedoresYAvisosFase9Tests(ApiFixture api)
     {
         { "/api/v1/categorias", new { nombre = "Categoría de permisos" } },
         { "/api/v1/productos", new { idCategoria = 1, nombre = "Tipo de permisos" } },
-        { "/api/v1/materiales", new { nombre = "Material de permisos", unidadMedida = "m2", costoUnitarioAprox = 1000 } },
+        { "/api/v1/materiales", new { nombre = "Material de permisos", unidadMedida = "m²", costoUnitarioAprox = 1000 } },
         { "/api/v1/catalogo", new { idProducto = 1, titulo = "Trabajo de permisos", descripcion = "x", visible = false } }
     };
 
@@ -402,7 +402,7 @@ public sealed partial class MantenedoresYAvisosFase9Tests(ApiFixture api)
     public async Task CadaMantenedor_SoloLoAdministraGestion(string ruta, object cuerpo)
     {
         var (_, _, tokenCliente) = await api.RegistrarClienteAsync();
-        foreach (var token in new[] { await api.TokenEmpleadoAsync(Roles.Operario), await api.TokenEmpleadoAsync(Roles.Disenador), tokenCliente })
+        foreach (var token in new[] { await api.TokenEmpleadoAsync(Roles.Operario), await api.TokenEmpleadoAsync(Roles.Operario), tokenCliente })
         {
             var sinPermiso = api.Cliente(token);
             await sinPermiso.PostAsJsonAsync(ruta, cuerpo).EsperarAsync(HttpStatusCode.Forbidden);
@@ -460,9 +460,9 @@ public sealed partial class MantenedoresYAvisosFase9Tests(ApiFixture api)
             .EsperarAsync(HttpStatusCode.Conflict)));
 
         // Igual en materiales, productos, empleados, la vitrina y la ficha del cliente (RNFP10).
-        var material = await admin.PostAsJsonAsync("/api/v1/materiales", new { nombre = $"Material {n}", unidadMedida = "m2", costoUnitarioAprox = 500 }).EsperarAsync(HttpStatusCode.Created);
+        var material = await admin.PostAsJsonAsync("/api/v1/materiales", new { nombre = $"Material {n}", unidadMedida = "m²", costoUnitarioAprox = 500 }).EsperarAsync(HttpStatusCode.Created);
         await VersionObligatoriaAsync(admin, $"/api/v1/materiales/{material.GetProperty("idMaterial").GetInt32()}", Version(material),
-            new { nombre = $"Material {n} b", unidadMedida = "m2", costoUnitarioAprox = 600 });
+            new { nombre = $"Material {n} b", unidadMedida = "m²", costoUnitarioAprox = 600 });
         var producto = await admin.PostAsJsonAsync("/api/v1/productos", new { idCategoria = 1, nombre = $"Producto {n}", precioBaseRef = 1000 }).EsperarAsync(HttpStatusCode.Created);
         await VersionObligatoriaAsync(admin, $"/api/v1/productos/{producto.GetProperty("idProducto").GetInt32()}", Version(producto),
             new { idCategoria = 1, nombre = $"Producto {n} b" });
@@ -470,7 +470,7 @@ public sealed partial class MantenedoresYAvisosFase9Tests(ApiFixture api)
         var empleado = await admin.GetAsync($"/api/v1/empleados/{idEmpleado}").EsperarAsync(HttpStatusCode.OK);
         await VersionObligatoriaAsync(admin, $"/api/v1/empleados/{idEmpleado}", Version(empleado), new
         {
-            rut = empleado.GetProperty("rut").GetString(), nombre = "Otro", apellido = "Nombre", telefono = api.Telefono(), email, rol = Roles.Disenador, passwordActual = ApiFixture.AdminPassword
+            rut = empleado.GetProperty("rut").GetString(), nombre = "Otro", apellido = "Nombre", telefono = api.Telefono(), email, rol = Roles.Operario, passwordActual = ApiFixture.AdminPassword
         });
         var publicacion = await admin.PostAsJsonAsync("/api/v1/catalogo", new { idProducto = 1, titulo = $"Trabajo {n}", descripcion = "x", visible = false })
             .EsperarAsync(HttpStatusCode.Created);
@@ -640,32 +640,10 @@ public sealed partial class MantenedoresYAvisosFase9Tests(ApiFixture api)
         Assert.Equal("propio", Codigo(await ConVersion(admin, HttpMethod.Patch, $"/api/v1/empleados/{idAdmin}/activo", Version(yo), new { activo = false, motivo = "Prueba de la desactivación" })
             .EsperarAsync(HttpStatusCode.Conflict)));
 
-        // Se deja un solo dueño activo, solo para esta prueba.
-        var (idDueno, _, _) = await api.CrearEmpleadoAsync(Roles.Dueno);
-        var otros = await api.ConsultarAsync(db => db.Empleados.Where(e => e.Activo && e.Rol == Roles.Dueno && e.IdEmpleado != idDueno).Select(e => e.IdEmpleado).ToListAsync());
-        await api.ConsultarAsync(db => db.Empleados.Where(e => otros.Contains(e.IdEmpleado)).ExecuteUpdateAsync(s => s.SetProperty(e => e.Activo, false)));
-        try
-        {
-            var dueno = await admin.GetAsync($"/api/v1/empleados/{idDueno}").EsperarAsync(HttpStatusCode.OK);
-            Assert.Equal("ultimo_dueno", Codigo(await ConVersion(admin, HttpMethod.Patch, $"/api/v1/empleados/{idDueno}/activo", Version(dueno), new { activo = false, motivo = "Prueba de la desactivación" })
-                .EsperarAsync(HttpStatusCode.Conflict)));
-            Assert.Equal("ultimo_dueno", Codigo(await ConVersion(admin, HttpMethod.Put, $"/api/v1/empleados/{idDueno}", Version(dueno), new
-            {
-                rut = dueno.GetProperty("rut").GetString(), nombre = "Emp", apellido = "Prueba", telefono = dueno.GetProperty("telefono").GetString(),
-                email = dueno.GetProperty("email").GetString(), rol = Roles.Administrador, passwordActual = ApiFixture.AdminPassword
-            }).EsperarAsync(HttpStatusCode.Conflict)));
-            Assert.True(await api.ConsultarAsync(db => db.Empleados.Where(e => e.IdEmpleado == idDueno).Select(e => e.Activo && e.Rol == Roles.Dueno).SingleAsync()));
-
-            // Con otro dueño activo, ya se puede.
-            var (idOtro, _, _) = await api.CrearEmpleadoAsync(Roles.Dueno);
-            await ConVersion(admin, HttpMethod.Patch, $"/api/v1/empleados/{idDueno}/activo", Version(dueno), new { activo = false, motivo = "Prueba de la desactivación" }).EsperarAsync(HttpStatusCode.OK);
-            otros.Add(idDueno);
-            Assert.NotEqual(0, idOtro);
-        }
-        finally
-        {
-            await api.ConsultarAsync(db => db.Empleados.Where(e => otros.Contains(e.IdEmpleado)).ExecuteUpdateAsync(s => s.SetProperty(e => e.Activo, true)));
-        }
+        // Fase 20: hay un solo dueño (el de las pruebas) y solo él gestiona administradores; un administrador no lo desactiva.
+        var otroAdmin = api.Cliente(await api.TokenEmpleadoAsync(Roles.Administrador));
+        Assert.Equal("solo_dueno", Codigo(await ConVersion(otroAdmin, HttpMethod.Patch, $"/api/v1/empleados/{idAdmin}/activo", Version(yo), new { activo = false, motivo = "Prueba de la desactivación" })
+            .EsperarAsync(HttpStatusCode.Forbidden)));
     }
 
     [Fact]
@@ -691,7 +669,6 @@ public sealed partial class MantenedoresYAvisosFase9Tests(ApiFixture api)
 
     [Theory]
     [InlineData(Roles.Operario)]
-    [InlineData(Roles.Disenador)]
     public async Task ElCartel_LoDaVueltaTodoElPersonal_YLaPortadaLoRefleja(string rol)
     {
         var personal = api.Cliente(await api.TokenEmpleadoAsync(rol));
@@ -750,7 +727,7 @@ public sealed partial class MantenedoresYAvisosFase9Tests(ApiFixture api)
     {
         await (await AdminAsync()).GuardarHorarioAsync(Semana());
         var (idUno, _, tokenUno) = await api.CrearEmpleadoAsync(Roles.Operario);
-        var (idDos, _, tokenDos) = await api.CrearEmpleadoAsync(Roles.Disenador);
+        var (idDos, _, tokenDos) = await api.CrearEmpleadoAsync(Roles.Operario);
         await api.ConsultarAsync(db => db.DisponibilidadEmpleados.ExecuteDeleteAsync());
         var uno = api.Cliente(tokenUno);
 
@@ -963,7 +940,7 @@ public sealed partial class MantenedoresYAvisosFase9Tests(ApiFixture api)
     public async Task CambiarElCorreoOElRolDeOtraPersona_PideLaContrasena_YAvisaAlCorreoAnterior()
     {
         var admin = await AdminAsync();
-        var (id, email, _) = await api.CrearEmpleadoAsync(Roles.Operario);
+        var (id, email, _) = await api.CrearEmpleadoAsync(Roles.Administrador);
         await api.Cliente().PostAsJsonAsync("/api/v1/auth/recuperar", new { tipo = "personal", correo = email }).EsperarAsync(HttpStatusCode.Accepted);
         Assert.True(await api.ConsultarAsync(db => db.CodigosCuenta.AnyAsync(c => c.IdEmpleado == id && c.FechaUso == null)));
         var ficha = await admin.GetAsync($"/api/v1/empleados/{id}").EsperarAsync(HttpStatusCode.OK);
@@ -974,14 +951,14 @@ public sealed partial class MantenedoresYAvisosFase9Tests(ApiFixture api)
             email = correo, rol, passwordActual = password
         };
 
-        var sinPassword = await ConVersion(admin, HttpMethod.Put, $"/api/v1/empleados/{id}", Version(ficha), Datos(nuevo, Roles.Operario, null)).EsperarAsync(HttpStatusCode.BadRequest);
+        var sinPassword = await ConVersion(admin, HttpMethod.Put, $"/api/v1/empleados/{id}", Version(ficha), Datos(nuevo, Roles.Administrador, null)).EsperarAsync(HttpStatusCode.BadRequest);
         Assert.True(sinPassword.GetProperty("errores").TryGetProperty("passwordActual", out _));
-        await ConVersion(admin, HttpMethod.Put, $"/api/v1/empleados/{id}", Version(ficha), Datos(email, Roles.Disenador, "no-es-mi-password")).EsperarAsync(HttpStatusCode.BadRequest);
+        await ConVersion(admin, HttpMethod.Put, $"/api/v1/empleados/{id}", Version(ficha), Datos(email, Roles.Operario, "no-es-mi-password")).EsperarAsync(HttpStatusCode.BadRequest);
         // Sin cambiar correo ni rol no la pide.
-        ficha = await ConVersion(admin, HttpMethod.Put, $"/api/v1/empleados/{id}", Version(ficha), Datos(email, Roles.Operario, null)).EsperarAsync(HttpStatusCode.OK);
+        ficha = await ConVersion(admin, HttpMethod.Put, $"/api/v1/empleados/{id}", Version(ficha), Datos(email, Roles.Administrador, null)).EsperarAsync(HttpStatusCode.OK);
         Assert.True(await SesionesVigentesAsync(id) > 0);
 
-        await ConVersion(admin, HttpMethod.Put, $"/api/v1/empleados/{id}", Version(ficha), Datos(nuevo, Roles.Operario, ApiFixture.AdminPassword)).EsperarAsync(HttpStatusCode.OK);
+        await ConVersion(admin, HttpMethod.Put, $"/api/v1/empleados/{id}", Version(ficha), Datos(nuevo, Roles.Administrador, ApiFixture.AdminPassword)).EsperarAsync(HttpStatusCode.OK);
 
         Assert.Equal(0, await SesionesVigentesAsync(id));
         Assert.False(await api.ConsultarAsync(db => db.CodigosCuenta.AnyAsync(c => c.IdEmpleado == id && c.FechaUso == null)));

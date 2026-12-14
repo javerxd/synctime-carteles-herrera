@@ -43,6 +43,14 @@ public static class PortadaApi
         })
         .RequireRateLimiting("ApiGeneral");
 
+        // Fase 20: al escanear el QR de la puerta. 404 qr_vencido si es de uno que ya se regenero.
+        grupo.MapGet("/portada/qr/{codigo}", async (string codigo, ServicioLocal servicio, CancellationToken ct) =>
+                await servicio.QrVigenteAsync(codigo, ct)
+                    ? Results.Ok(new { Vigente = true })
+                    : ErrorApi.Crear(StatusCodes.Status404NotFound, "qr_vencido",
+                        "Este código QR ya no está vigente. Pide el nuevo en el local o entra a la portada."))
+            .RequireRateLimiting("Publico");
+
         grupo.MapGet("/documentos-legales", () =>
             // Fase 11: avisos_estado es una preferencia del cliente, no un documento publicado: no se lista aqui.
             Results.Ok(DocumentosLegales.VersionesVigentes.Where(d => d.Key != DocumentosLegales.AvisosEstado).Select(d => new { Tipo = d.Key, Version = d.Value })))

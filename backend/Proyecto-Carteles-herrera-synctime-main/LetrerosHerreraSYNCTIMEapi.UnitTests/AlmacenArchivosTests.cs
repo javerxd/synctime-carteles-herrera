@@ -383,6 +383,7 @@ public sealed class NombresDeArchivoTests
     [InlineData("0123456789abcdef0123456789abcdef-grande.webp")]
     [InlineData("0123456789abcdef0123456789abcdef-miniatura.webp")]
     [InlineData("0123456789abcdef0123456789abcdef.pdf")]
+    [InlineData("0123456789abcdef0123456789abcdef.original")]
     [InlineData("0123456789abcdef0123456789abcdef.xlsx")]
     [InlineData("0123456789abcdef0123456789abcdef.csv")]
     public void LosNombresDeLaAplicacion_SonValidos(string nombre)
@@ -431,12 +432,30 @@ public sealed class FachadasDelAlmacenTests : IDisposable
         var clave = AlmacenAdjuntos.NuevaClave();
         await adjuntos.GuardarPdfAsync(clave, "%PDF"u8.ToArray(), CancellationToken.None);
 
-        using var archivo = await adjuntos.AbrirAsync(clave, esPdf: true, VersionAdjunto.Archivo, CancellationToken.None);
+        using var archivo = await adjuntos.AbrirAsync(clave, "pdf", VersionAdjunto.Archivo, CancellationToken.None);
         Assert.NotNull(archivo);
         // Un PDF no tiene miniatura, y una clave con formato ajeno no llega al almacen.
-        Assert.Null(await adjuntos.AbrirAsync(clave, esPdf: true, VersionAdjunto.Miniatura, CancellationToken.None));
-        Assert.Null(await adjuntos.AbrirAsync("../x", esPdf: true, VersionAdjunto.Archivo, CancellationToken.None));
-        Assert.Null(await adjuntos.AbrirAsync(clave.ToUpperInvariant(), esPdf: true, VersionAdjunto.Archivo, CancellationToken.None));
+        Assert.Null(await adjuntos.AbrirAsync(clave, "pdf", VersionAdjunto.Miniatura, CancellationToken.None));
+        Assert.Null(await adjuntos.AbrirAsync("../x", "pdf", VersionAdjunto.Archivo, CancellationToken.None));
+        Assert.Null(await adjuntos.AbrirAsync(clave.ToUpperInvariant(), "pdf", VersionAdjunto.Archivo, CancellationToken.None));
+    }
+
+    // Fase 20: un original (TIFF, SVG, EPS, RAW, AVIF) se guarda tal cual, sin miniatura, y la purga también lo borra.
+    [Fact]
+    public async Task Adjuntos_GuardaElOriginal_SinMiniatura_YBorrarLoQuita()
+    {
+        var adjuntos = new AlmacenAdjuntos(almacen);
+        var clave = AlmacenAdjuntos.NuevaClave();
+        await adjuntos.GuardarOriginalAsync(clave, "<svg/>"u8.ToArray(), CancellationToken.None);
+
+        using (var archivo = await adjuntos.AbrirAsync(clave, "svg", VersionAdjunto.Archivo, CancellationToken.None))
+            Assert.NotNull(archivo);
+        Assert.Null(await adjuntos.AbrirAsync(clave, "svg", VersionAdjunto.Miniatura, CancellationToken.None));
+        // Con otro tipo no se abre: un original nunca se sirve como PDF ni como imagen.
+        Assert.Null(await adjuntos.AbrirAsync(clave, "pdf", VersionAdjunto.Archivo, CancellationToken.None));
+
+        await adjuntos.BorrarAsync(clave);
+        Assert.Null(await adjuntos.AbrirAsync(clave, "svg", VersionAdjunto.Archivo, CancellationToken.None));
     }
 
     [Fact]
@@ -474,15 +493,18 @@ public sealed class FachadasDelAlmacenTests : IDisposable
     {
         var exportaciones = new AlmacenExportaciones(almacen);
         var id = Guid.NewGuid();
-        await exportaciones.GuardarAsync(id, "csv", "a,b"u8.ToArray(), CancellationToken.None);
+        await exportaciones.GuardarAsync(id, "xlsx", "PK"u8.ToArray(), CancellationToken.None);
 
-        using (var abierto = await exportaciones.AbrirAsync(id, "csv", CancellationToken.None))
+        using (var abierto = await exportaciones.AbrirAsync(id, "xlsx", CancellationToken.None))
             Assert.NotNull(abierto);
         Assert.Null(await exportaciones.AbrirAsync(id, "exe", CancellationToken.None));
-        await Assert.ThrowsAsync<ArgumentException>(() => exportaciones.GuardarAsync(id, "exe", [1], CancellationToken.None));
-
-        await exportaciones.BorrarAsync(id, "csv");
+        // Fase 20 (Fase 11): el CSV ya no es un formato de exportacion.
         Assert.Null(await exportaciones.AbrirAsync(id, "csv", CancellationToken.None));
+        await Assert.ThrowsAsync<ArgumentException>(() => exportaciones.GuardarAsync(id, "exe", [1], CancellationToken.None));
+        await Assert.ThrowsAsync<ArgumentException>(() => exportaciones.GuardarAsync(id, "csv", [1], CancellationToken.None));
+
+        await exportaciones.BorrarAsync(id, "xlsx");
+        Assert.Null(await exportaciones.AbrirAsync(id, "xlsx", CancellationToken.None));
     }
 
     [Fact]

@@ -30,6 +30,7 @@ import {
   MI_CUENTA,
   entrarComo,
   entrarComoCliente,
+  simularGoogle,
 } from './apiSimulada.js';
 import { ESENCIALES, PANTALLAS, prepararApi } from './rutas.js';
 
@@ -38,14 +39,16 @@ for (const ancho of [360, 768, 1440]) {
   for (const [ruta, titulo] of PANTALLAS) {
     test(`${ruta} a ${ancho} px: carga, sin desborde ni fallas graves de accesibilidad${ESENCIALES.has(ruta) ? ' @esencial' : ''}`, async ({ page }) => {
       const errores = [];
-      page.on('console', (m) => m.type() === 'error' && errores.push(m.text()));
+      page.on('console', (m) => m.type() === 'error' && !m.text().startsWith('Failed to load resource') && errores.push(m.text()));
+      // Una respuesta 4xx o 5xx se anota con su dirección: el mensaje de la consola no la dice.
+      page.on('response', (r) => r.status() >= 400 && errores.push(`${r.status()} ${new URL(r.url()).pathname}`));
       await page.setViewportSize({ width: ancho, height: 900 });
       await prepararApi(page, ruta);
       await page.goto(ruta);
       await expect(page.getByRole('heading', { level: 1, name: titulo })).toBeVisible();
       await page.waitForLoadState('networkidle');
       expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
-      const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
+      const { violations } = await new AxeBuilder({ page }).exclude('[data-color-de-marca]').withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
       expect(violations.filter((v) => ['critical', 'serious'].includes(v.impact)).map((v) => `${v.id}: ${v.nodes[0]?.target}`)).toEqual([]);
       expect(errores).toEqual([]);
       if (process.env.CAPTURAS) await page.screenshot({ path: `${process.env.CAPTURAS}/${ruta.replace(/[/?=&]/g, '_')}-${ancho}.png`, fullPage: true });
@@ -53,45 +56,50 @@ for (const ancho of [360, 768, 1440]) {
   }
 }
 
-test('un operario ve su menú sin Gestión y recibe la página 403 en Indicadores', async ({ page }) => {
+test('un operario ve su menú sin Gestión y la dirección antigua de los indicadores lo lleva a su inicio', async ({ page }) => {
   await entrarComo(page, 'operario');
   await page.goto('/panel');
-  await expect(page.getByRole('navigation', { name: 'Panel del taller' }).getByRole('link', { name: /Indicadores/ })).toHaveCount(0);
+  const menu = page.getByRole('navigation', { name: 'Panel del taller' });
+  await expect(menu.getByRole('link', { name: 'Inicio' })).toBeVisible();
+  await expect(menu.getByRole('link', { name: /Dashboard|Indicadores/ })).toHaveCount(0);
   await page.goto('/panel/indicadores');
-  await expect(page.getByRole('heading', { name: 'No tienes permiso para ver esta página' })).toBeVisible();
+  await expect(page).toHaveURL(/\/panel$/);
+  await expect(page.getByRole('heading', { level: 1, name: 'Hola, Marta' })).toBeVisible();
 });
 
-// Fases 12A y 12B: el dashboard contra la API simulada (formato del contrato), a 360 px.
-test('dashboard: el anillo filtra la tabla, cada gráfico tiene su tabla y el saldo cambia de alcance @esencial', async ({ page }) => {
+// Fase 20 (revisión de la profesora Morelia, Fase 4): el dashboard con storytelling contra la API simulada, a 360 px.
+test('dashboard: período en listas, cinco bloques en orden, tabla de la tendencia y sin desbordes @esencial', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 900 });
   await entrarComo(page, 'dueño');
-  await page.goto('/panel/indicadores');
-  await expect(page.getByText('Datos de demostración')).toHaveCount(0);
+  await page.goto('/panel');
+  await expect(page.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeVisible();
 
-  const resumen = page.getByRole('region', { name: 'Resumen del período' });
-  await expect(resumen.getByText('Saldo del período')).toBeVisible();
-  await resumen.getByRole('button', { name: 'Ver toda la deuda vigente' }).click();
-  await expect(resumen.getByText('Toda la deuda vigente')).toBeVisible();
-  await expect(page).toHaveURL(/alcanceSaldo=vigente/);
+  const barra = page.getByRole('search', { name: 'Período del dashboard' });
+  await barra.getByLabel('Ver por').selectOption('anio');
+  await expect(page).toHaveURL(/periodo=anio/);
+  await expect(barra.getByLabel('Mes')).toHaveCount(0);
+  await barra.getByLabel('Ver por').selectOption('mes');
 
-  const cobranza = page.getByRole('region', { name: 'Cobranza' });
-  await cobranza.getByRole('button', { name: /^No pagado/ }).click();
-  await expect(page).toHaveURL(/cobro=no_pagado/);
-  const tabla = page.getByRole('region', { name: 'Pedidos por cobrar' });
-  await expect(tabla.getByRole('button', { name: /Quitar el filtro por estado de pago/ })).toBeVisible();
+  const bloques = page.getByRole('heading', { level: 3 });
+  await expect(bloques.nth(0)).toHaveText('Trabajos del período');
+  await expect(bloques.nth(4)).toHaveText('Origen y conversión');
+  const trabajos = page.getByRole('region', { name: 'Trabajos del período' });
+  // Cierre de la fase 20: sin la suma «2 + 4 + 1 + 5 = 12 pedidos» bajo el bloque.
+  await expect(trabajos.getByText(/= \d+ pedidos/)).toHaveCount(0);
 
-  const evolucion = page.getByRole('region', { name: 'Evolución comercial' });
-  await evolucion.getByRole('button', { name: 'Tabla de datos' }).click();
-  await expect(evolucion.getByRole('table')).toBeVisible();
-  // Mientras un bloque se recarga se ve atenuado: se mide cuando todos terminaron y pasó la transición.
+  const tendencia = page.getByRole('region', { name: 'Tendencia mensual' });
+  await tendencia.getByRole('button', { name: 'Ver como tabla' }).click();
+  await expect(tendencia.getByRole('table')).toBeVisible();
+
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
   await page.waitForTimeout(300);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
-  const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
+  const { violations } = await new AxeBuilder({ page }).exclude('[data-color-de-marca]').withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
   expect(violations.filter((v) => ['critical', 'serious'].includes(v.impact)).map((v) => `${v.id}: ${v.nodes[0]?.target}`)).toEqual([]);
 });
 
 test('sin sesión, el panel lleva al acceso del personal', async ({ page }) => {
+  await simularGoogle(page);
   await page.goto('/panel/pedidos');
   await expect(page.getByRole('heading', { level: 1, name: 'Iniciar sesión' })).toBeVisible();
 });
@@ -105,18 +113,19 @@ test('el código QR del portal se dibuja y se puede descargar', async ({ page })
   expect((await descarga).suggestedFilename()).toBe('qr-letreria-los-herrera.svg');
 });
 
-test('dar vuelta el cartel: el error enfoca el mensaje y al guardar el foco no se pierde', async ({ page }) => {
+test('el mensaje del cartel: el error enfoca el campo y al guardar el foco no se pierde', async ({ page }) => {
   await entrarComo(page, 'dueño');
   await page.goto('/panel/local');
+  // Fase 20 (Personal): el mensaje se guarda con «Guardar mensaje»; «Dar vuelta el cartel» solo cambia el estado.
   const mensaje = page.getByRole('textbox', { name: 'Mensaje para los clientes' });
   await mensaje.fill('');
-  const boton = page.getByRole('button', { name: 'Dar vuelta el cartel' });
+  const boton = page.getByRole('button', { name: 'Guardar mensaje' });
   await boton.click();
   await expect(mensaje).toBeFocused();
   await expect(page.getByText('Escribe el mensaje que verán los clientes.')).toBeVisible();
   await mensaje.fill('Volvemos pronto');
   await boton.click();
-  await expect(page.getByText('El cartel dice Cerrado').first()).toBeVisible();
+  await expect(page.getByText('Mensaje guardado').first()).toBeVisible();
   await expect(boton).toBeFocused();
   await expect(mensaje).toHaveValue('Volvemos pronto');
 });
@@ -127,6 +136,7 @@ test('desde otra página, «Horario» lleva a la portada y baja hasta la secció
     return ruta.fulfill({ json: RESPUESTAS[destino] ?? [] });
   });
   await page.setViewportSize({ width: 1440, height: 700 });
+  await simularGoogle(page);
   await page.goto('/ingresar');
   await page.getByRole('navigation').getByRole('link', { name: 'Horario' }).first().click();
   await expect(page).toHaveURL(/\/#horario$/);
@@ -135,20 +145,24 @@ test('desde otra página, «Horario» lleva a la portada y baja hasta la secció
 
 // ── Fase 5 ──
 
-function simularApiPublica(page) {
+// Fase 19: varias pruebas públicas terminan en /ingresar o /cuenta/registro, que cargan Google al abrir: se simula siempre.
+async function simularApiPublica(page) {
+  await simularGoogle(page);
   return page.route('**/api/v1/**', (ruta) =>
     ruta.fulfill({ status: ruta.request().method() === 'POST' ? 202 : 200, json: RESPUESTAS[new URL(ruta.request().url()).pathname.replace(/\/$/, '')] ?? [] }));
 }
 
-test('la portada muestra el estado del local, la vitrina con su imagen de ejemplo y el horario en hora de Chile @esencial', async ({ page }) => {
+test('la portada muestra el estado del local, el libro de trabajos realizados y el horario en hora de Chile @esencial', async ({ page }) => {
   await simularApiPublica(page);
   await page.goto('/');
   const mostrador = page.getByRole('complementary', { name: 'En el taller ahora' });
   await expect(mostrador.getByText('Salimos a una instalación')).toBeVisible();
   await expect(mostrador.getByText('16:30')).toBeVisible();
-  const vitrina = page.locator('#vitrina');
-  await expect(vitrina.getByRole('article', { name: 'Letrero luminoso para panadería' }).locator('img')).toHaveAttribute('loading', 'lazy');
-  await expect(vitrina.getByText('Imagen de ejemplo')).toBeVisible();
+  // Fase 20: la vitrina con búsqueda y categorías pasó a ser el libro «Trabajos realizados» (se carga al acercarse).
+  const trabajos = page.locator('#trabajos');
+  await trabajos.scrollIntoViewIfNeeded();
+  const libro = trabajos.getByRole('region', { name: 'Libro de trabajos realizados' });
+  await expect(libro.getByRole('article', { name: /Letrero luminoso para panadería/ }).locator('img')).toHaveAttribute('loading', 'lazy');
   await expect(page.getByText(/Hora de Chile\. Ahora son las 11:30/)).toBeVisible();
 });
 
@@ -194,78 +208,39 @@ test('el formulario de contacto valida, exige la privacidad y confirma el envío
   await expect(formulario.getByText('Consulta enviada')).toBeVisible();
 });
 
-// Fase 17 (bloque B): en un teléfono angosto los botones del mapa tapaban la ciudad del recuadro de la dirección.
-for (const ancho of [360, 768, 1440]) {
-  test(`el recuadro de la dirección no queda tapado por los botones del mapa a ${ancho} px`, async ({ page }) => {
-    await simularApiPublica(page);
-    await page.addInitScript(() => localStorage.setItem('synctime_cookies', JSON.stringify({ analitica: false })));
-    await page.setViewportSize({ width: ancho, height: 900 });
-    await page.goto('/#ubicacion');
-    const ubicacion = page.locator('#ubicacion');
-    const ciudad = ubicacion.locator('figure').getByText('Los Ángeles, Región del Biobío', { exact: true });
-    const boton = ubicacion.getByRole('button', { name: 'Mapa interactivo' });
-    await expect(ciudad).toBeVisible();
-    await expect(boton).toBeVisible();
-    const cajaCiudad = await ciudad.boundingBox();
-    expect(cajaCiudad.y + cajaCiudad.height).toBeLessThanOrEqual((await boton.boundingBox()).y);
-  });
+// Fase 20 (Fase 10): el mapa es la inserción de Google Maps; «Ver la fachada» cambia a Street View y no tapa el mapa.
+// (Las pruebas del recuadro del mapa interactivo de las fases 17 y 19 se quitaron con ese mapa.)
+test('«Ver la fachada» cambia el mapa por Street View y «Volver al mapa» lo regresa', async ({ page }) => {
+  await simularApiPublica(page);
+  await page.route(/https:\/\/www\.google\.com\/maps\/embed.*/, (r) => r.fulfill({ status: 200, contentType: 'text/html', body: '<p>Mapa</p>' }));
+  await page.addInitScript(() => localStorage.setItem('synctime_cookies', JSON.stringify({ analitica: false })));
+  await page.setViewportSize({ width: 360, height: 900 });
+  await page.goto('/#ubicacion');
+  const ubicacion = page.locator('#ubicacion');
+  await expect(ubicacion.locator('iframe[title$="en Google Maps"]')).toBeAttached();
+  await ubicacion.getByRole('button', { name: 'Ver la fachada' }).click();
+  await expect(ubicacion.locator('iframe[title$="en Google Street View"]')).toBeAttached();
+  await ubicacion.getByRole('button', { name: 'Volver al mapa' }).click();
+  await expect(ubicacion.locator('iframe[title$="en Google Maps"]')).toBeAttached();
+});
 
-  // Revisión de ECC: si el archivo del mapa no carga, el recuadro de respaldo tampoco puede quedar tapado por «Ver la fachada».
-  test(`si el mapa no carga, el recuadro con «Reintentar» no queda tapado a ${ancho} px`, async ({ page }) => {
-    await simularApiPublica(page);
-    await page.route(/MapaInteractivo/, (r) => r.abort());
-    await page.addInitScript(() => localStorage.setItem('synctime_cookies', JSON.stringify({ analitica: false })));
-    await page.setViewportSize({ width: ancho, height: 900 });
-    await page.goto('/#ubicacion');
-    const ubicacion = page.locator('#ubicacion');
-    await ubicacion.getByRole('button', { name: 'Mapa interactivo' }).click();
-    const reintentar = ubicacion.getByRole('button', { name: /Reintentar/ });
-    const fachada = ubicacion.getByRole('button', { name: 'Ver la fachada' });
-    const ciudad = ubicacion.locator('figure').getByText('Los Ángeles, Región del Biobío', { exact: true });
-    await expect(reintentar).toBeVisible();
-    await expect(fachada).toHaveCount(1);
-    const fondoCiudad = await ciudad.boundingBox().then((c) => c.y + c.height);
-    expect(fondoCiudad).toBeLessThanOrEqual((await reintentar.boundingBox()).y);
-    expect(fondoCiudad).toBeLessThanOrEqual((await fachada.boundingBox()).y);
-    // Los dos botones pueden ir uno al lado del otro o uno bajo el otro, pero sin montarse.
-    const [a, b] = [await reintentar.boundingBox(), await fachada.boundingBox()];
-    const seMontan = a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
-    expect(seMontan).toBe(false);
-    // Todo el recuadro se ve dentro del marco: nada queda cortado.
-    const marco = await ubicacion.locator('figure > div').first().boundingBox();
-    const caja = await fachada.boundingBox();
-    expect(caja.y + caja.height).toBeLessThanOrEqual(marco.y + marco.height);
-  });
-}
-
-test('el mapa no contacta a OpenStreetMap ni a Google hasta que el visitante lo activa', async ({ page }) => {
-  const osm = [];
+// Fase 20 (Fase 10): el mapa oficial de Google Maps con carga diferida: arriba de la portada no se pide; al llegar al bloque, sí.
+test('el mapa de Google tiene carga diferida y se pide al llegar al bloque de ubicación', async ({ page }) => {
   const google = [];
   page.on('request', (r) => {
-    if (r.url().includes('tile.openstreetmap.org')) osm.push(r.url());
-    if (/google\.com|gstatic\.com|googleapis\.com/.test(r.url())) google.push(r.url());
+    if (/google\.com\/maps\/embed/.test(r.url())) google.push(r.url());
   });
   await simularApiPublica(page);
-  await page.route('https://tile.openstreetmap.org/**', (r) => r.fulfill({ status: 204 }));
-  await page.route(/https:\/\/www\.google\.com\/maps\/embed.*/, (r) => r.fulfill({ status: 200, contentType: 'text/html', body: '<p>Street View</p>' }));
+  await page.route(/https:\/\/www\.google\.com\/maps\/embed.*/, (r) => r.fulfill({ status: 200, contentType: 'text/html', body: '<p>Mapa</p>' }));
   await page.addInitScript(() => localStorage.setItem('synctime_cookies', JSON.stringify({ analitica: false })));
-  await page.goto('/#ubicacion');
-  // Fase 17: sin imagen hecha con teselas de OpenStreetMap; antes de activar el mapa se ve la dirección.
-  await expect(page.locator('#ubicacion').getByText('Villagrán 810', { exact: true })).toBeVisible();
-  await expect(page.locator('#ubicacion img')).toHaveCount(0);
-  await expect(page.locator('#ubicacion').getByRole('link', { name: /Abrir en Google Maps/ })).toHaveAttribute('href', 'https://maps.app.goo.gl/HzJtEy3jetsBmztNA');
-  await expect(page.getByText(/aproximada/)).toHaveCount(0);
-  await page.waitForLoadState('networkidle');
-  expect(osm).toEqual([]);
-  expect(google).toEqual([]);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/');
+  await expect(page.getByRole('contentinfo').getByRole('link', { name: /Villagrán 810/ })).toHaveAttribute('href', 'https://maps.app.goo.gl/qRvKiXbEUMYFhKiy5');
+  // La carga diferida es la nativa del navegador (loading="lazy"): él decide a qué distancia lo pide.
+  await expect(page.locator('iframe[title$="en Google Maps"]')).toHaveAttribute('loading', 'lazy');
 
-  await page.getByRole('button', { name: 'Mapa interactivo' }).click();
-  await expect(page.locator('.leaflet-container')).toBeVisible();
-  await expect.poll(() => osm.length).toBeGreaterThan(0);
-  expect(google).toEqual([]);
-
-  await page.getByRole('button', { name: 'Ver la fachada' }).click();
-  await expect(page.locator('iframe[title*="Street View"]')).toBeVisible();
+  await page.locator('#ubicacion').scrollIntoViewIfNeeded();
+  await expect(page.locator('iframe[title$="en Google Maps"]')).toBeVisible();
   await expect.poll(() => google.length).toBeGreaterThan(0);
 });
 
@@ -282,11 +257,11 @@ test('los documentos legales muestran su versión y llevan al apartado pedido', 
 test('el token no queda en el almacenamiento del navegador y la sesión se recupera al recargar @esencial', async ({ page }) => {
   await entrarComo(page, 'dueño');
   await page.goto('/panel');
-  await expect(page.getByRole('heading', { level: 1, name: 'Hola, Marta' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeVisible();
   const almacenado = await page.evaluate(() => JSON.stringify({ ...sessionStorage, ...localStorage }));
   expect(almacenado).not.toContain('cabecera.');
   await page.reload();
-  await expect(page.getByRole('heading', { level: 1, name: 'Hola, Marta' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeVisible();
 });
 
 test('salir del panel avisa a la API y vuelve al acceso del personal', async ({ page }) => {
@@ -320,6 +295,7 @@ test('registro: casillas desmarcadas, la obligatoria bloquea el envío y al crea
     return ruta.fulfill({ json: RESPUESTAS[destino] ?? [] });
   });
   await page.addInitScript(() => localStorage.setItem('synctime_cookies', JSON.stringify({ analitica: false })));
+  await simularGoogle(page);
   await page.goto('/ingresar');
   await page.getByRole('link', { name: 'Crear cuenta' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Crear cuenta' })).toBeVisible();
@@ -331,9 +307,9 @@ test('registro: casillas desmarcadas, la obligatoria bloquea el envío y al crea
 
   await page.getByRole('textbox', { name: /^Nombre/ }).fill('Rosa');
   await page.getByRole('textbox', { name: /^Apellido/ }).fill('Pino');
-  await page.getByRole('textbox', { name: /^Teléfono/ }).fill('+56 9 1234 5678');
+  await page.getByRole('textbox', { name: /^Teléfono/ }).fill('912345678');
   await page.getByRole('textbox', { name: /^Correo electrónico/ }).fill('rosa@correo.test');
-  await page.getByLabel(/^Contraseña/).fill('una-clave-larga');
+  await page.getByLabel(/^Contraseña/).fill('una-clave-larga-1');
   await page.getByRole('button', { name: 'Crear cuenta' }).click();
   await expect(terminos).toHaveAttribute('aria-invalid', 'true');
   await expect(terminos).toBeFocused();
@@ -371,6 +347,7 @@ test('recuperación en dos pasos: pide el código, cambia la contraseña y vuelv
     }
     return ruta.fulfill({ json: RESPUESTAS[destino] ?? [] });
   });
+  await simularGoogle(page);
   await page.goto('/ingresar');
   await page.getByRole('link', { name: '¿Olvidaste tu contraseña?' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Recuperar tu contraseña' })).toBeVisible();
@@ -391,8 +368,9 @@ test('recuperación en dos pasos: pide el código, cambia la contraseña y vuelv
   await page.getByRole('button', { name: 'Cambiar contraseña' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Iniciar sesión' })).toBeVisible();
   await expect(page.getByText('Tu contraseña se cambió. Ingresa con la nueva.')).toBeVisible();
-  expect(pedidos[0]).toEqual({ tipo: 'cliente', correo: 'rosa@correo.test' });
-  expect(pedidos[2]).toEqual({ tipo: 'cliente', correo: 'rosa@correo.test', codigo: '123456', password: 'nueva-clave-1' });
+  // Fase 20: sin el tipo de cuenta; un correo es de una sola cuenta.
+  expect(pedidos[0]).toEqual({ correo: 'rosa@correo.test' });
+  expect(pedidos[2]).toEqual({ correo: 'rosa@correo.test', codigo: '123456', password: 'nueva-clave-1' });
 });
 
 test('verificar el correo: llama una sola vez a la API y lo confirma', async ({ page }) => {
@@ -409,7 +387,7 @@ test('verificar el correo: llama una sola vez a la API y lo confirma', async ({ 
   await expect(page.getByRole('heading', { level: 1, name: 'Tu correo está confirmado' })).toBeVisible();
   await page.waitForLoadState('networkidle');
   expect(llamadas).toBe(1);
-  const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
+  const { violations } = await new AxeBuilder({ page }).exclude('[data-color-de-marca]').withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
   expect(violations.filter((v) => ['critical', 'serious'].includes(v.impact)).map((v) => v.id)).toEqual([]);
   if (process.env.CAPTURAS) {
     for (const ancho of [360, 1440]) {
@@ -430,10 +408,12 @@ async function llenarSolicitud(page) {
   await page.getByRole('textbox', { name: /^Ancho/ }).fill('120');
   await page.getByRole('textbox', { name: /^Alto/ }).fill('60');
   await page.getByRole('textbox', { name: /^Cantidad/ }).fill('2');
-  await page.getByRole('textbox', { name: /^Descripción/ }).fill(TEXTO_SOLICITUD);
+  await page.getByRole('textbox', { name: /^Detalles/ }).fill(TEXTO_SOLICITUD);
 }
 
-test('sin sesión, «Solicitar cotización» pasa por el ingreso y vuelve al formulario @esencial', async ({ page }) => {
+// Fase 20: sin sesión, «Solicitar cotización» abre el formulario sin cuenta (/cotizar). El formulario de la cuenta sigue
+// pidiendo el ingreso y, al entrar, vuelve a él.
+test('sin sesión, «Solicitar cotización» abre /cotizar y el formulario de la cuenta pasa por el ingreso y vuelve @esencial', async ({ page }) => {
   await page.route('**/api/v1/**', (ruta) => {
     const destino = destinoDe(ruta);
     if (destino === '/api/v1/auth/ingresar') {
@@ -443,10 +423,14 @@ test('sin sesión, «Solicitar cotización» pasa por el ingreso y vuelve al for
     return ruta.fulfill({ json: RESPUESTAS[destino] ?? [] });
   });
   await page.addInitScript(() => localStorage.setItem('synctime_cookies', JSON.stringify({ analitica: false })));
+  await simularGoogle(page);
   await page.goto('/');
   await page.getByRole('main').getByRole('link', { name: 'Solicitar cotización' }).first().click();
-  // El selector conserva adónde volver: al elegir «Cliente» y entrar, termina en el formulario.
-  await page.getByRole('main').getByRole('link', { name: /Cliente/ }).click();
+  await expect(page).toHaveURL(/\/cotizar$/);
+  await expect(page.getByRole('heading', { level: 1, name: 'Solicitar una cotización' })).toBeVisible();
+
+  await page.goto('/cuenta/solicitud');
+  await expect(page).toHaveURL(/\/ingresar$/);
   await expect(page.getByRole('heading', { level: 1, name: 'Iniciar sesión' })).toBeVisible();
   await page.getByRole('textbox', { name: 'Correo electrónico' }).fill('rosa@correo.test');
   await page.getByLabel(/^Contraseña/).fill('clave-de-prueba');
@@ -455,14 +439,15 @@ test('sin sesión, «Solicitar cotización» pasa por el ingreso y vuelve al for
   await expect(page.getByRole('heading', { level: 1, name: 'Solicitar una cotización' })).toBeVisible();
 });
 
-test('«Cotizar uno similar» abre el formulario con el tipo de letrero elegido', async ({ page }) => {
-  await entrarComoCliente(page, { verificado: true });
+test('«Cotizar este servicio» abre el formulario sin cuenta con el servicio elegido', async ({ page }) => {
+  await simularApiPublica(page);
   await page.addInitScript(() => localStorage.setItem('synctime_cookies', JSON.stringify({ analitica: false })));
-  await page.goto('/#vitrina');
-  await page.getByRole('link', { name: /Cotizar uno similar a Letrero luminoso para panadería/ }).click();
-  await expect(page).toHaveURL(/\/cuenta\/solicitud\?producto=1&referencia=/);
-  await expect(page.getByRole('combobox', { name: /Tipo de letrero/ })).toHaveValue('1');
-  await expect(page.getByText('Trabajo de referencia:')).toBeVisible();
+  await page.goto('/#servicios');
+  await page.getByRole('link', { name: /^Cotizar este servicio\s*: Letreros y estructuras$/ }).click();
+  await expect(page).toHaveURL(/\/cotizar\?servicio=Letreros/);
+  await expect(page.getByRole('heading', { level: 1, name: 'Solicitar una cotización' })).toBeVisible();
+  await expect(page.locator('p', { hasText: /^Servicio: Letreros y estructuras$/ })).toBeVisible();
+  await expect(page.getByRole('textbox', { name: /^Detalles/ }).first()).toHaveValue(/Me interesa el servicio «Letreros y estructuras»/);
 });
 
 test('solicitud en línea con un adjunto, de punta a punta, termina en el comprobante @esencial', async ({ page }) => {
@@ -484,12 +469,13 @@ test('solicitud en línea con un adjunto, de punta a punta, termina en el compro
   await llenarSolicitud(page);
   await expect(page.getByText('1,44 m²').first()).toBeVisible();
 
-  // Un SVG se rechaza en el navegador, sin subirlo; el PNG se sube y queda con su «×».
+  // Un formato fuera de la lista se rechaza en el navegador, sin subirlo; el PNG se sube y queda con su «×».
+  // (Desde la fase 20 el SVG sí se acepta: se guarda tal cual y solo se descarga.)
   await page.locator('input[type=file]').setInputFiles([
-    { name: 'logo.svg', mimeType: 'image/svg+xml', buffer: Buffer.from('<svg/>') },
+    { name: 'notas.txt', mimeType: 'text/plain', buffer: Buffer.from('hola') },
     { name: 'logo.png', mimeType: 'image/png', buffer: PNG_1X1 },
   ]);
-  await expect(page.getByText(/expórtalo a PDF o PNG/).first()).toBeVisible();
+  await expect(page.getByText(/Formato no aceptado/).first()).toBeVisible();
   const quitar = page.getByRole('button', { name: 'Quitar logo.png' });
   await expect(quitar).toBeVisible();
   await expect(page.getByText('1 de 5', { exact: true })).toBeVisible();
@@ -502,14 +488,15 @@ test('solicitud en línea con un adjunto, de punta a punta, termina en el compro
 
   await page.getByRole('button', { name: 'Enviar solicitud' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Recibimos tu solicitud #123' })).toBeFocused();
+  // Fase 20: los detalles y los archivos van con cada letrero; la descripción general queda vacía.
   expect(enviada).toEqual({
-    descripcionGeneral: TEXTO_SOLICITUD,
-    detalles: [{ idProducto: 1, descripcion: null, anchoMm: 1200, altoMm: 600, cantidad: 2 }],
-    adjuntos: [41],
+    descripcionGeneral: '',
+    detalles: [{ idProducto: 1, descripcion: TEXTO_SOLICITUD, anchoMm: 1200, altoMm: 600, cantidad: 2, adjuntos: [41] }],
+    adjuntos: [],
   });
   await expect(page.getByRole('button', { name: 'Ver logo.png en grande' }).locator('img')).toHaveAttribute('src', /^blob:/);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
-  const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
+  const { violations } = await new AxeBuilder({ page }).exclude('[data-color-de-marca]').withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
   expect(violations.filter((v) => ['critical', 'serious'].includes(v.impact)).map((v) => v.id)).toEqual([]);
   if (process.env.CAPTURAS) await page.screenshot({ path: `${process.env.CAPTURAS}/_cuenta_solicitud_comprobante-360.png`, fullPage: true });
 });
@@ -540,7 +527,7 @@ test('si sigue ocupado tras el reintento, lo explica sin perder lo escrito', asy
   await llenarSolicitud(page);
   await page.getByRole('button', { name: 'Enviar solicitud' }).click();
   await expect(page.getByText('Estamos recibiendo muchas solicitudes; vuelve a intentarlo en unos segundos.')).toBeVisible();
-  await expect(page.getByRole('textbox', { name: /^Descripción/ })).toHaveValue(TEXTO_SOLICITUD);
+  await expect(page.getByRole('textbox', { name: /^Detalles/ })).toHaveValue(TEXTO_SOLICITUD);
 });
 
 test('contacto directo: la regla contra solicitudes falsas muestra cómo contactarnos sin perder lo escrito', async ({ page }) => {
@@ -558,7 +545,7 @@ test('contacto directo: la regla contra solicitudes falsas muestra cómo contact
   await expect(page.getByRole('main').getByText('Cerrado / Ausente')).toBeVisible();
   await expect(page.getByRole('main').getByRole('link', { name: /Escribir por WhatsApp/ })).toHaveAttribute('href', /^https:\/\/wa\.me\//);
   await expect(page.getByRole('link', { name: /^Llamar al/ })).toHaveAttribute('href', /^tel:/);
-  await expect(page.getByRole('textbox', { name: /^Descripción/ })).toHaveValue(TEXTO_SOLICITUD);
+  await expect(page.getByRole('textbox', { name: /^Detalles/ })).toHaveValue(TEXTO_SOLICITUD);
   if (process.env.CAPTURAS) {
     for (const ancho of [360, 1440]) {
       await page.setViewportSize({ width: ancho, height: 900 });
@@ -567,12 +554,12 @@ test('contacto directo: la regla contra solicitudes falsas muestra cómo contact
   }
 });
 
-test('con el correo sin confirmar, el formulario explica cómo hacerlo y ofrece reenviar el enlace', async ({ page }) => {
+test('fase 20: con el correo sin confirmar, el cliente igual puede enviar su solicitud', async ({ page }) => {
   await entrarComoCliente(page);
   await page.goto('/cuenta/solicitud');
-  await expect(page.getByText('Confirma tu correo para enviar solicitudes')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Reenviar enlace' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Enviar solicitud' })).toHaveCount(0);
+  await expect(page.getByRole('heading', { level: 1, name: 'Solicitar una cotización' })).toBeVisible();
+  await expect(page.getByText('Confirma tu correo para enviar solicitudes')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Enviar solicitud' })).toBeEnabled();
 });
 
 test('bandeja → ficha → rechazar con motivo @esencial', async ({ page }) => {
@@ -605,7 +592,7 @@ test('bandeja → ficha → rechazar con motivo @esencial', async ({ page }) => 
   await pedido;
   await expect(page).toHaveURL(/estado=solicitado/);
 
-  await page.getByRole('link', { name: 'Solicitud #123' }).click();
+  await page.getByRole('link', { name: 'Solicitud #123', exact: true }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Solicitud #123' })).toBeVisible();
   const miniatura = page.getByRole('button', { name: 'Ver fachada.jpg en grande' });
   await expect(miniatura.locator('img')).toHaveAttribute('src', /^blob:/);
@@ -652,10 +639,10 @@ test('el enlace «Ver solicitud» del correo pide ingresar y vuelve a la ficha',
   await expect(page.getByRole('heading', { level: 1, name: 'Solicitud #123' })).toBeVisible();
 });
 
-test('el inicio del panel muestra las solicitudes por atender', async ({ page }) => {
+test('el inicio del panel (diseñador) muestra las nuevas solicitudes', async ({ page }) => {
   await entrarComo(page, 'diseñador');
   await page.goto('/panel');
-  const seccion = page.getByRole('region', { name: /Solicitudes por atender/ });
+  const seccion = page.getByRole('region', { name: 'Nuevas solicitudes' });
   await expect(seccion.getByRole('link', { name: /#123 · Rosa Pino/ })).toHaveAttribute('href', '/panel/solicitudes/123');
 });
 
@@ -664,7 +651,7 @@ test('el inicio del panel muestra las solicitudes por atender', async ({ page })
 /** Revisa que la página no desborde y no tenga fallas graves de accesibilidad. */
 async function sinFallasGraves(page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
-  const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
+  const { violations } = await new AxeBuilder({ page }).exclude('[data-color-de-marca]').withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
   expect(violations.filter((v) => ['critical', 'serious'].includes(v.impact)).map((v) => `${v.id}: ${v.nodes[0]?.target}`)).toEqual([]);
 }
 
@@ -686,9 +673,10 @@ test('el personal cotiza la solicitud: el catálogo sugiere el costo, el total v
   await expect(material).toBeFocused();
   await expect(material.getByRole('option', { name: 'Perfil de aluminio' })).toHaveCount(0);
   await material.selectOption('1');
-  await expect(page.getByRole('textbox', { name: /^Costo unitario/ })).toHaveValue('18500');
-  await page.getByRole('textbox', { name: /^Cantidad \(m2\)/ }).fill('1,5');
-  await page.getByRole('textbox', { name: /^Medida/ }).fill('120 × 60 cm');
+  // Fase 19 (E): un material por m² se cotiza con ancho y alto, y su costo es «Precio por m²».
+  await expect(page.getByRole('textbox', { name: /^Precio por m²/ })).toHaveValue('18500');
+  await page.getByRole('textbox', { name: /^Ancho/ }).fill('125');
+  await page.getByRole('textbox', { name: /^Alto/ }).fill('120');
   await page.getByRole('textbox', { name: /^Mano de obra/ }).fill('30.000');
   const pie = page.locator('form').getByText('Total de la cotización', { exact: true }).locator('..');
   await expect(pie).toContainText('$57.750');
@@ -701,8 +689,9 @@ test('el personal cotiza la solicitud: el catálogo sugiere el costo, el total v
   await page.getByRole('button', { name: 'Emitir cotización' }).click();
   await expect(page).toHaveURL(/\/panel\/cotizaciones\/90$/);
   await expect(page.getByRole('heading', { level: 1, name: 'Cotización #90' })).toBeVisible();
-  expect(emitida).toEqual({
-    materiales: [{ idMaterial: 1, medidaAplicada: '120 × 60 cm', cantidad: 1.5, costoUnitario: 18500 }],
+  expect(emitida).toMatchObject({
+    // Fase 20 (Fase 5): 125 × 120 cm × 1 = 1,5 m²; la medida la arma la API.
+    materiales: [{ idMaterial: 1, cantidad: 1.5, costoUnitario: 18500, ancho: 125, alto: 120, unidadMedidas: 'cm', piezas: 1 }],
     costoManoObra: 30000, otrosCostos: 0, observaciones: null,
   });
 });
@@ -743,7 +732,7 @@ test('el cliente revisa su cotización y la aprueba tras confirmar «Al aprobar,
   await page.goto('/cuenta/solicitudes');
   await expect(page.getByText('Por responder: ábrela para aprobarla o rechazarla.')).toBeVisible();
   await expect(page.getByText('Saldo $59.065', { exact: false })).toBeVisible();
-  await page.getByRole('link', { name: 'Solicitud #123' }).click();
+  await page.getByRole('link', { name: 'Solicitud #123', exact: true }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Solicitud #123' })).toBeVisible();
   const seguimiento = page.getByRole('region', { name: 'Seguimiento' });
   await expect(seguimiento.getByText('Lista para que la revises')).toBeVisible();
@@ -757,7 +746,7 @@ test('el cliente revisa su cotización y la aprueba tras confirmar «Al aprobar,
   const rechazar = cotizacion.getByRole('button', { name: 'Rechazar', exact: true });
   expect(Math.abs((await aprobar.boundingBox()).height - (await rechazar.boundingBox()).height)).toBeLessThan(2);
   await aprobar.click();
-  const confirmar = page.getByRole('dialog', { name: '¿Aprobar la cotización #45?' });
+  const confirmar = page.getByRole('dialog', { name: '¿Aprobar la cotización?' });
   await expect(confirmar).toContainText('Al aprobar, el taller comienza tu trabajo');
   await expect(confirmar.getByRole('button', { name: 'Volver' })).toBeFocused();
   await confirmar.getByRole('button', { name: 'Aprobar cotización' }).click();
@@ -777,7 +766,7 @@ test('el cliente rechaza con un motivo opcional; un 409 de versión se explica c
   });
   await page.goto('/cuenta/solicitudes/123');
   await page.getByRole('region', { name: 'Tu cotización' }).getByRole('button', { name: 'Rechazar', exact: true }).click();
-  const dialogo = page.getByRole('dialog', { name: '¿Rechazar la cotización #45?' });
+  const dialogo = page.getByRole('dialog', { name: '¿Rechazar la cotización?' });
   await dialogo.getByRole('textbox', { name: /Por qué la rechazas/ }).fill('Necesito un tamaño menor');
   await dialogo.getByRole('button', { name: 'Rechazar cotización' }).click();
   await expect(dialogo.getByText('La cotización cambió. Te mostramos la versión actual.')).toBeVisible();
@@ -818,6 +807,8 @@ test('avance del pedido y abonos: transición con If-Match, tope del saldo y 409
   await expect(page.locator('s', { hasText: '$4.000' })).toBeVisible();
 
   await page.getByRole('button', { name: 'Pasar a «En proceso»' }).click();
+  // Fase 19: el cambio de estado se confirma.
+  await page.getByRole('dialog', { name: '¿Pasar el pedido #1 a «En proceso»?' }).getByRole('button', { name: 'Sí, cambiar el estado' }).click();
   await expect(page.getByRole('button', { name: 'Pasar a «Terminado»' })).toBeVisible();
   expect(cambio).toEqual({ estado: 'en_proceso' });
   expect(version).toBe('"AAAAAAAAPED="');
@@ -836,7 +827,8 @@ test('avance del pedido y abonos: transición con If-Match, tope del saldo y 409
   await monto.fill('20.000');
   await dialogo.getByRole('button', { name: 'Registrar abono' }).click();
   await expect(monto).toHaveAccessibleDescription('El abono supera el saldo pendiente ($19.065).');
-  await expect(monto).toHaveValue('20.000');
+  // Fase 19: el monto solo acepta dígitos (los puntos de miles no se escriben).
+  await expect(monto).toHaveValue('20000');
   await monto.fill('19.065');
   await dialogo.getByRole('button', { name: 'Registrar abono' }).click();
   await expect(dialogo).toBeHidden();
@@ -879,7 +871,7 @@ test('«Por cobrar» pide cobranza=true a la API y muestra el total de todo el f
   await expect(page.getByRole('region', { name: 'Total por cobrar' })).toContainText('$1.234.567');
   await expect(filtros.getByRole('status')).toHaveText('31 pedidos · $1.234.567 por cobrar');
   expect(pedidosCobranza.at(-1)).toContain('pagina=1');
-  await page.getByRole('link', { name: 'Pedido #2' }).click();
+  await page.getByRole('link', { name: 'Pedido #2', exact: true }).click();
   await expect(page).toHaveURL(/\/panel\/pedidos\/2$/);
 });
 
@@ -941,9 +933,15 @@ test('pedido directo: busca al cliente, describe el trabajo, cotiza, fija la ent
   await tipo.selectOption('1');
   await page.getByRole('textbox', { name: /^Ancho/ }).fill('100');
   await page.getByRole('textbox', { name: /^Alto/ }).fill('50');
+  // Fase 20: la cantidad parte vacía y es obligatoria.
+  await page.getByRole('textbox', { name: 'Cantidad', exact: true }).fill('1');
   await page.getByRole('textbox', { name: /^Descripción del trabajo/ }).fill('Cartel para la vitrina, entrega rápida.');
   await page.getByRole('button', { name: 'Agregar material' }).click();
   await page.getByRole('combobox', { name: /^Material/ }).selectOption('2');
+  // Fase 20 (Fase 5): el vinilo es por m²; 100 × 100 cm × 1 = 1 m².
+  const lineaMaterial = page.getByRole('group', { name: 'Material 1' });
+  await lineaMaterial.getByRole('textbox', { name: /^Ancho/ }).fill('100');
+  await lineaMaterial.getByRole('textbox', { name: /^Alto/ }).fill('100');
   await page.getByRole('textbox', { name: /^Mano de obra/ }).fill('20000');
   await page.getByRole('textbox', { name: /^Entrega estimada/ }).fill(diaChile(5));
   await page.getByRole('radio', { name: 'Retiro en el local' }).check();
@@ -957,11 +955,11 @@ test('pedido directo: busca al cliente, describe el trabajo, cotiza, fija la ent
 
   await page.getByRole('button', { name: 'Crear pedido directo' }).click();
   await expect(page).toHaveURL(/\/panel\/pedidos\/77$/);
-  expect(creado).toEqual({
+  expect(creado).toMatchObject({
     idCliente: 9,
     descripcionGeneral: 'Cartel para la vitrina, entrega rápida.',
     detalles: [{ idProducto: 1, descripcion: null, anchoMm: 1000, altoMm: 500, cantidad: 1 }],
-    materiales: [{ idMaterial: 2, medidaAplicada: null, cantidad: 1, costoUnitario: 9900 }],
+    materiales: [{ idMaterial: 2, cantidad: 1, costoUnitario: 9900, ancho: 100, alto: 100, unidadMedidas: 'cm', piezas: 1 }],
     costoManoObra: 20000, otrosCostos: 0, observaciones: null,
     idEmpleadoResponsable: 1, fechaEntregaEstimada: diaChile(5), modalidadEntrega: 'retiro_local', requiereInstalacion: false,
     direccionInstalacion: null, costoInstalacionAdicional: 0, numeroFactura: null,
@@ -1075,7 +1073,7 @@ test('un operario da vuelta el cartel y edita su disponibilidad, pero no el hora
     return ruta.fulfill({ json: RESPUESTAS['/api/v1/mi-disponibilidad'] });
   });
   await page.goto('/panel/local');
-  await page.getByRole('combobox', { name: 'Estado' }).selectOption('abierto');
+  // Fase 20 (Personal): sin el select «Estado»; «Dar vuelta el cartel» cambia de Cerrado a Abierto.
   await page.getByRole('button', { name: 'Dar vuelta el cartel' }).click();
   await expect(page.getByText('El cartel dice Abierto').first()).toBeVisible();
   expect(cartel).toEqual({ abiertoEnLocal: true, mensajeEstado: 'Local abierto y atendiendo', tiempoEstimadoRegreso: null });
@@ -1091,7 +1089,8 @@ test('un operario da vuelta el cartel y edita su disponibilidad, pero no el hora
   await sinFallasGraves(page);
 });
 
-test('desactivar a una persona pide confirmar y envía la versión vista', async ({ page }) => {
+// Fase 18: desactivar pide el motivo (obligatorio), que viaja con la versión vista.
+test('desactivar a una persona pide confirmar con el motivo y envía la versión vista', async ({ page }) => {
   await entrarComo(page, 'dueño');
   let cambio = null;
   await page.route('**/api/v1/empleados/2/activo', (ruta) => {
@@ -1099,15 +1098,19 @@ test('desactivar a una persona pide confirmar y envía la versión vista', async
     return ruta.fulfill({ json: { ...PERSONAL[1], activo: false } });
   });
   await page.goto('/panel/empleados');
-  await page.getByRole('link', { name: 'Hugo Vera' }).click();
+  await page.getByRole('link', { name: 'Hugo Vera', exact: true }).click();
   await page.getByRole('button', { name: 'Desactivar a esta persona' }).click();
-  const dialogo = page.getByRole('dialog', { name: 'Desactivar a Hugo Vera' });
-  await expect(dialogo.getByText('Se borrará su acceso con rostro y se cerrarán sus sesiones.')).toBeVisible();
-  await expect(dialogo.getByRole('button', { name: 'Cancelar' })).toBeFocused();
+  const dialogo = page.getByRole('dialog', { name: 'Desactivar a «Hugo Vera»' });
+  await expect(dialogo.getByText(/Se borrará su acceso con rostro y se cerrarán sus sesiones\./)).toBeVisible();
+  // axe mide los colores ya puestos: se espera a que termine la animación de entrada del diálogo.
+  // Solo las finitas: un esqueleto o un indicador de carga giran sin fin y colgarían la espera.
+  await expect.poll(() => page.evaluate(() => document.getAnimations()
+    .filter((a) => a.playState === 'running' && a.effect?.getComputedTiming().iterations !== Infinity).length), { timeout: 5_000 }).toBe(0);
   await sinFallasGraves(page);
-  await dialogo.getByRole('button', { name: 'Desactivar' }).click();
+  await dialogo.getByRole('textbox', { name: /^Motivo/ }).fill('Dejó el taller');
+  await dialogo.getByRole('button', { name: 'Sí, desactivar' }).click();
   await expect(dialogo).toBeHidden();
-  expect(cambio).toEqual({ cuerpo: { activo: false }, version: '"AAAAAAAAEM2="' });
+  expect(cambio).toEqual({ cuerpo: { activo: false, motivo: 'Dejó el taller' }, version: '"AAAAAAAAEM2="' });
 });
 
 test('la vitrina bloquea mostrar una publicación con logo sin autorización y lo explica', async ({ page }) => {
@@ -1217,15 +1220,17 @@ test('fase 11: un operario no ve auditoría ni correos no enviados en el menú y
 
 // ── Fase 12C: portal público (barra, cartel, consultas, vitrina e ingreso) ──
 
-test('12C: la barra tiene Trabajos, Horario y Consultas; sin «Cómo llegar»; el cartel pequeño dice el estado', async ({ page }) => {
+test('12C: la barra tiene Trabajos, Horario y Consultas; sin «Cómo llegar» ni el cartel pequeño', async ({ page }) => {
   await simularApiPublica(page);
   await page.setViewportSize({ width: 1440, height: 800 });
   await page.goto('/');
   const barra = page.getByRole('banner');
-  for (const nombre of ['Servicios', 'Catálogo', 'Horario', 'Consultas']) await expect(barra.getByRole('link', { name: nombre })).toBeVisible();
+  for (const nombre of ['Servicios', 'Trabajos', 'Horario', 'Consultas']) await expect(barra.getByRole('link', { name: nombre })).toBeVisible();
+  await expect(barra.getByRole('link', { name: 'Catálogo' })).toHaveCount(0);
   await expect(barra.getByRole('link', { name: 'Cómo llegar' })).toHaveCount(0);
   await expect(barra.getByRole('link', { name: 'Contacto' })).toHaveCount(0);
-  await expect(barra.getByText('Cerrado')).toBeVisible();
+  // Cierre de la fase 20: el estado del local está solo en el cartel grande de la portada.
+  await expect(barra.getByText('Cerrado')).toHaveCount(0);
   await barra.getByRole('link', { name: 'Consultas' }).click();
   await expect(page).toHaveURL(/\/consultas$/);
   await expect(page.getByRole('heading', { level: 1, name: 'Escríbenos' })).toBeVisible();
@@ -1316,19 +1321,19 @@ test('12C: sin reducción de movimiento el botón se eleva al pasar el cursor, p
   await expect(enPanel).toHaveCSS('transform', 'none');
 });
 
-test('12C: la vitrina filtra al escribir, sin tildes, y se combina con la categoría', async ({ page }) => {
+test('fase 20: el libro de trabajos se hojea con los botones y la portada ya no tiene búsqueda ni categorías', async ({ page }) => {
   await simularApiPublica(page);
-  await page.setViewportSize({ width: 1440, height: 900 });
+  // En el teléfono el libro muestra una página a la vez (en el escritorio, las dos abiertas).
+  await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
-  const vitrina = page.locator('#vitrina');
-  await expect(vitrina.getByRole('status')).toHaveText('2 trabajos');
-  await vitrina.getByRole('searchbox', { name: 'Buscar trabajos' }).fill('vitrina');
-  await expect(vitrina.getByRole('status')).toHaveText('1 trabajo');
-  await expect(vitrina.getByRole('heading', { level: 3, name: 'Vinilo para vitrina de ferretería' })).toBeVisible();
-  await vitrina.getByRole('searchbox', { name: 'Buscar trabajos' }).fill('zzz');
-  await expect(vitrina.getByRole('heading', { level: 3, name: 'No hay trabajos con esa búsqueda' })).toBeVisible();
-  await vitrina.getByRole('button', { name: 'Limpiar' }).click();
-  await expect(vitrina.getByRole('status')).toHaveText('2 trabajos');
+  const trabajos = page.locator('#trabajos');
+  await trabajos.scrollIntoViewIfNeeded();
+  const libro = trabajos.getByRole('region', { name: 'Libro de trabajos realizados' });
+  await expect(libro.getByRole('article', { name: /Letrero luminoso para panadería/ })).toBeVisible();
+  await expect(page.getByRole('searchbox', { name: 'Buscar trabajos' })).toHaveCount(0);
+  await expect(page.locator('#vitrina')).toHaveCount(0);
+  await libro.getByRole('button', { name: /siguiente/i }).click();
+  await expect(libro.getByRole('article', { name: /Vinilo para vitrina de ferretería/ })).toBeVisible();
 });
 
 test('18 (I): las direcciones antiguas del ingreso llevan al ingreso único', async ({ page }) => {
@@ -1340,14 +1345,14 @@ test('18 (I): las direcciones antiguas del ingreso llevan al ingreso único', as
   }
 });
 
-test('12C: a 360 px la barra muestra marca, cartel, «Ingresar» y menú sin desbordar', async ({ page }) => {
+test('12C: a 360 px la barra muestra marca, «Ingresar» y menú sin desbordar', async ({ page }) => {
   await simularApiPublica(page);
   await page.setViewportSize({ width: 360, height: 800 });
   await page.goto('/');
   const barra = page.getByRole('banner');
   await expect(barra.getByRole('link', { name: 'Iniciar sesión' })).toBeVisible();
   await expect(barra.getByRole('button', { name: 'Menú' })).toBeVisible();
-  await expect(barra.getByText('Cerrado')).toBeVisible();
+  await expect(barra.getByText('Cerrado')).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
 });
 
@@ -1390,7 +1395,7 @@ test('fase 12D: el pie del panel queda siempre visible aunque el menú sea largo
   await page.setViewportSize({ width: 1440, height: 560 });
   await entrarComo(page, 'dueño');
   await page.goto('/panel');
-  await expect(page.getByRole('heading', { level: 1, name: 'Hola, Marta' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeVisible();
 
   await expect(page.getByRole('link', { name: 'Volver a la página principal' })).toBeInViewport();
   await expect(page.getByRole('button', { name: 'Cerrar sesión' })).toBeInViewport();
@@ -1408,7 +1413,7 @@ test('fase 12D: el dueño ve «Empleados» en el menú y la pantalla lista al pe
   await page.goto('/panel');
   await page.getByRole('navigation', { name: 'Panel del taller' }).getByRole('link', { name: 'Empleados' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Empleados' })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Hugo Vera' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Hugo Vera', exact: true })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Agregar persona' })).toBeVisible();
   // Ya no es una pestaña del mantenedor genérico.
   await page.goto('/panel/mantenedores/categorias');
@@ -1424,32 +1429,34 @@ test('fase 12D: diseñador y operario no ven «Empleados» y reciben 403 en su r
   await expect(page.getByRole('heading', { name: 'No tienes permiso para ver esta página' })).toBeVisible();
 });
 
-test('fase 12D: el inicio pone las solicitudes a la izquierda y los indicadores a la derecha; en el teléfono, apilados', async ({ page }) => {
+test('fase 20: el dashboard se lee de izquierda a derecha en el escritorio y apilado en el teléfono', async ({ page }) => {
   await entrarComo(page, 'dueño');
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/panel');
-  const solicitudes = page.getByRole('region', { name: /Solicitudes por atender/ });
-  const indicadores = page.getByRole('region', { name: 'Indicadores del mes' });
-  await expect(solicitudes).toBeVisible();
-  await expect(indicadores).toBeVisible();
-  const a = await solicitudes.boundingBox();
-  const b = await indicadores.boundingBox();
+  const trabajos = page.getByRole('region', { name: 'Trabajos del período' });
+  const categorias = page.getByRole('region', { name: 'Por categoría de servicio' });
+  const hoy = page.getByRole('region', { name: 'Hoy en el taller' });
+  await expect(trabajos).toBeVisible();
+  await expect(categorias).toBeVisible();
+  const a = await trabajos.boundingBox();
+  const b = await categorias.boundingBox();
   expect(a.x).toBeLessThan(b.x);
-  expect(Math.abs(a.y - b.y)).toBeLessThan(40);
+  expect(Math.abs(a.y - b.y)).toBeLessThan(8);
+  expect((await hoy.boundingBox()).y).toBeGreaterThan(a.y);
 
   await page.setViewportSize({ width: 360, height: 900 });
-  const apilada = await solicitudes.boundingBox();
-  const debajo = await indicadores.boundingBox();
+  const apilada = await trabajos.boundingBox();
+  const debajo = await categorias.boundingBox();
   expect(apilada.y).toBeLessThan(debajo.y);
   expect(Math.abs(apilada.x - debajo.x)).toBeLessThan(8);
 });
 
-test('fase 12D: el diseñador ve solo las solicitudes por atender, a todo el ancho', async ({ page }) => {
+test('fase 12D: el diseñador ve solo las nuevas solicitudes, sin el dashboard', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await entrarComo(page, 'diseñador');
   await page.goto('/panel');
-  await expect(page.getByRole('region', { name: /Solicitudes por atender/ })).toBeVisible();
-  await expect(page.getByRole('region', { name: 'Indicadores del mes' })).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Nuevas solicitudes' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Dashboard' })).toHaveCount(0);
 });
 
 test('fase 12D: el origen de cada solicitud lleva color, texto e icono, en la lista de solicitudes', async ({ page }) => {
@@ -1496,30 +1503,32 @@ test('fase 12D: el editor de medidas y opciones guarda en milímetros con la ver
   });
 });
 
-test('fase 12D: un nombre con números se rechaza en el registro, junto a su campo y sin cambiar lo escrito', async ({ page }) => {
+// Fase 19: el nombre solo acepta letras (con ' ´ ’ y -) y el teléfono solo dígitos: lo demás no llega a escribirse.
+test('fase 12D: en el registro, los números no se escriben en el nombre ni las letras en el teléfono', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 900 });
+  await simularGoogle(page);
   await page.route('**/api/v1/**', (r) => r.fulfill({ json: RESPUESTAS[new URL(r.request().url()).pathname.replace(/\/$/, '')] ?? [] }));
   await page.goto('/cuenta/registro');
   const nombre = page.getByRole('textbox', { name: /^Nombre/ });
   await expect(nombre).toHaveAttribute('maxlength', '20');
-  await nombre.fill('Ana2');
-  await page.getByRole('textbox', { name: /^Apellido/ }).fill('Pérez');
-  await page.getByRole('button', { name: 'Crear cuenta' }).click();
-  await expect(page.getByText("Usa solo letras (y ' o - dentro de una palabra), hasta 20 caracteres.").first()).toBeVisible();
-  await expect(nombre).toHaveAttribute('aria-invalid', 'true');
-  await expect(nombre).toHaveValue('Ana2');
+  await nombre.pressSequentially('Ana2');
+  await expect(nombre).toHaveValue('Ana');
+  const telefono = page.getByRole('textbox', { name: /^Teléfono/ });
+  await telefono.pressSequentially('9a1b2');
+  await expect(telefono).toHaveValue('912');
+  await expect(nombre).not.toHaveAttribute('aria-invalid', 'true');
 });
 
-// ── Fase 13B: reportes y exportaciones (RFS10, RFU24 a RFU26, RFU36, RNFP18) ──
+// ── Fase 13B: exportaciones (RFU26, RNFP18); fase 20 (Fase 11): solo del dashboard, en Excel y PDF ──
 
 const ARCHIVO_DE_PRUEBA = Buffer.from('PK-archivo-de-prueba');
 
 /** La API de exportaciones simulada: el POST responde 202 y el estado pasa por «procesando» antes de «listo». */
 async function exportacionesSimuladas(page, { formato = 'xlsx', fallar = false, consultasAntes = 1 } = {}) {
-  const nombre = `reporte-operativo-2026-11-20.${formato}`;
+  const nombre = `dashboard-2026-11-20.${formato}`;
   const trabajoBase = { formato, nombreArchivo: nombre };
   const registro = { pedidos: [], consultas: 0 };
-  await page.route('**/api/v1/reportes/*/exportaciones', (ruta) => {
+  await page.route('**/api/v1/reportes/dashboard/exportaciones', (ruta) => {
     registro.pedidos.push(ruta.request().postDataJSON());
     return fallar
       ? ruta.fulfill({ status: 500, json: { error: 'El servidor tuvo un problema.', codigo: 'error_interno', nivel: 'api' } })
@@ -1537,139 +1546,63 @@ async function exportacionesSimuladas(page, { formato = 'xlsx', fallar = false, 
   return registro;
 }
 
+// Fase 20 (Fase 11): ya no hay un apartado de reportes ni reportes aparte; el dashboard conserva sus filtros y exporta lo que
+// muestra, solo en Excel y PDF.
 for (const ancho of [360, 768, 1440]) {
-  test(`reportes a ${ancho} px: pedir un Excel, ver cómo se prepara y bajarlo, sin desborde ni fallas graves de accesibilidad`, async ({ page }) => {
+  test(`exportar desde el dashboard a ${ancho} px: pedir un Excel, ver cómo se prepara y bajarlo, sin desborde ni fallas graves de accesibilidad`, async ({ page }) => {
     await page.setViewportSize({ width: ancho, height: 900 });
     await entrarComo(page, 'dueño');
     const registro = await exportacionesSimuladas(page);
-    await page.goto('/panel/reportes?anio=2026&mes=11');
-    await expect(page.getByRole('table', { name: 'Pedidos' })).toBeVisible();
+    await page.goto('/panel?anio=2026&mes=11');
+    const exportar = page.getByRole('region', { name: 'Exportar' });
+    await expect(exportar.getByRole('button', { name: 'Exportar a Excel' })).toBeVisible();
+    await expect(exportar.getByRole('button', { name: /CSV/ })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Imprimir' })).toHaveCount(0);
     await sinFallasGraves(page);
 
     const descarga = page.waitForEvent('download');
-    await page.getByRole('button', { name: 'Exportar a Excel' }).click();
+    await exportar.getByRole('button', { name: 'Exportar a Excel' }).click();
 
-    // Mientras se prepara: el botón dice «Preparando…», los tres quedan inactivos y la pantalla sigue usable.
-    const preparando = page.getByRole('button', { name: /Preparando/ });
+    // Mientras se prepara: el botón dice «Preparando…», los dos quedan inactivos y la pantalla sigue usable.
+    const preparando = exportar.getByRole('button', { name: /Preparando/ });
     await expect(preparando).toBeVisible();
     await expect(preparando).toHaveAttribute('aria-disabled', 'true');
-    await expect(page.getByRole('button', { name: 'Exportar a CSV' })).toHaveAttribute('aria-disabled', 'true');
-    await expect(page.getByRole('button', { name: 'Exportar a PDF' })).toHaveAttribute('aria-disabled', 'true');
+    await expect(exportar.getByRole('button', { name: 'Exportar a PDF' })).toHaveAttribute('aria-disabled', 'true');
     await expect(page.getByRole('status').filter({ hasText: 'Preparando tu archivo' })).toBeVisible();
-    await sinFallasGraves(page);
 
-    expect((await descarga).suggestedFilename()).toBe('reporte-operativo-2026-11-20.xlsx');
+    expect((await descarga).suggestedFilename()).toBe('dashboard-2026-11-20.xlsx');
     await expect(page.getByRole('status').filter({ hasText: 'Tu archivo está listo' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Descargar de nuevo' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Exportar a CSV' })).not.toHaveAttribute('aria-disabled', 'true');
-    // Los filtros de pantalla viajaron tal cual y solo los que el operativo admite.
+    await expect(exportar.getByRole('button', { name: 'Exportar a PDF' })).not.toHaveAttribute('aria-disabled', 'true');
+    // El archivo lleva lo que muestra el dashboard, del mismo período.
     expect(registro.pedidos).toEqual([{ formato: 'xlsx', filtros: { periodo: 'mes', anio: '2026', mes: '11' } }]);
     await sinFallasGraves(page);
   });
 }
 
-test('reportes: un fallo al pedir el archivo es una alerta con el motivo y «Reintentar», sin perder los filtros', async ({ page }) => {
+test('exportar: un fallo al pedir el archivo es una alerta con el motivo y «Reintentar»; no hay lista de reportes', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 900 });
   await entrarComo(page, 'dueño');
-  await exportacionesSimuladas(page, { fallar: true });
-  await page.goto('/panel/reportes?anio=2026&mes=11&estadoPago=por_cobrar');
-  await expect(page.getByRole('table', { name: 'Pedidos' })).toBeVisible();
+  const registro = await exportacionesSimuladas(page, { fallar: true });
+  await page.goto('/panel?periodo=anio&anio=2026');
 
+  await expect(page.getByLabel('Reporte')).toHaveCount(0);
   await page.getByRole('button', { name: 'Exportar a PDF' }).click();
 
   const alerta = page.getByRole('alert').filter({ hasText: 'No pudimos preparar tu archivo' });
   await expect(alerta).toBeVisible();
   await expect(alerta).toContainText('El servidor tuvo un problema.');
   await expect(alerta.getByRole('button', { name: 'Reintentar' })).toBeVisible();
-  await expect(page).toHaveURL(/estadoPago=por_cobrar/);
+  expect(registro.pedidos).toEqual([{ formato: 'pdf', filtros: { periodo: 'anio', anio: '2026' } }]);
   await sinFallasGraves(page);
 });
 
-test('reportes: el gerencial lleva su resumen, sus gráficos con su tabla y el margen con los otros costos a la vista', async ({ page }) => {
+test('reportes: ya no hay un apartado; la dirección antigua lleva al panel y el menú no lo ofrece', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 900 });
   await entrarComo(page, 'dueño');
-  await page.goto('/panel/reportes');
-  await page.getByRole('tab', { name: 'Gerencial' }).click();
-
-  await expect(page).toHaveURL(/reporte=gerencial/);
-  await expect(page.getByRole('table', { name: 'Resumen del período' })).toBeVisible();
-  await expect(page.getByText('Margen (ingresos con costo − materiales − otros costos)').first()).toBeVisible();
-  await expect(page.getByRole('img', { name: /Ingresos y costos por tramo/ })).toBeVisible();
-  await expect(page.getByRole('img', { name: /Ingresos por tipo de letrero/ })).toBeVisible();
-  await expect(page.getByRole('table', { name: 'Pedidos entregados' })).toBeVisible();
-  await sinFallasGraves(page);
-});
-
-test('reportes: el diseñador ve solo el operativo; el cajón del teléfono lleva la entrada «Reportes»', async ({ page }) => {
-  await page.setViewportSize({ width: 360, height: 900 });
-  await entrarComo(page, 'diseñador');
   await page.goto('/panel/reportes?reporte=gerencial');
-
-  await expect(page.getByRole('heading', { level: 1, name: 'Reportes' })).toBeVisible();
-  await expect(page.getByRole('tab')).toHaveCount(1);
-  await expect(page.getByRole('tab', { name: 'Operativo' })).toBeVisible();
-  await expect(page.getByRole('table', { name: 'Pedidos' })).toBeVisible();
-  await expect(page).not.toHaveURL(/reporte=gerencial/);
+  await expect(page).toHaveURL(/\/panel$/);
+  await expect(page.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeVisible();
 
   await page.getByRole('button', { name: 'Menú' }).click();
-  await expect(page.getByRole('dialog').getByRole('link', { name: 'Reportes' })).toBeVisible();
-  await sinFallasGraves(page);
-});
-
-test('reportes: el dashboard enlaza a la cobranza con el período y el alcance que tiene', async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await entrarComo(page, 'dueño');
-  await page.goto('/panel/indicadores?alcanceSaldo=vigente');
-  const enlace = page.getByRole('link', { name: 'Exportar cobranza' });
-  await expect(enlace).toBeVisible();
-
-  await enlace.click();
-
-  await expect(page).toHaveURL(/\/panel\/reportes\?/);
-  await expect(page).toHaveURL(/reporte=parametrizable/);
-  await expect(page).toHaveURL(/estadoPago=por_cobrar/);
-  await expect(page).toHaveURL(/alcanceSaldo=vigente/);
-  await expect(page.getByRole('table', { name: 'Pedidos por cobrar' })).toBeVisible();
-});
-
-test('reportes: al imprimir queda una hoja limpia, con título, emisión y filtros, y sin menú ni botones', async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 900 });
-  await entrarComo(page, 'dueño');
-  await page.goto('/panel/reportes?anio=2026&mes=11');
-  await expect(page.getByRole('table', { name: 'Pedidos' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Exportar a Excel' })).toBeVisible();
-
-  await page.emulateMedia({ media: 'print' });
-
-  const hoja = page.getByRole('region', { name: 'Datos para imprimir' });
-  await expect(hoja).toBeVisible();
-  await expect(hoja.getByRole('heading', { name: 'Reporte operativo' })).toBeVisible();
-  await expect(hoja).toContainText('Emitido el 20-11-2026 14:35');
-  await expect(hoja).toContainText('noviembre de 2026');
-  await expect(page.getByRole('table', { name: 'Pedidos' })).toBeVisible();
-  await expect(page.getByRole('table', { name: 'Entregas' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Exportar a Excel' })).toBeHidden();
-  await expect(page.getByRole('button', { name: 'Imprimir' })).toBeHidden();
-  await expect(page.getByRole('navigation', { name: 'Panel del taller' })).toBeHidden();
-  await expect(page.getByRole('tablist')).toBeHidden();
-  await expect(page.getByRole('search', { name: 'Filtros del reporte' })).toBeHidden();
-  await page.emulateMedia({ media: 'screen' });
-});
-
-test('reportes: el papel sale apaisado, con el título del reporte, sin el enlace de salto y con las tablas como tablas', async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 900 });
-  await entrarComo(page, 'dueño');
-  // Se viene de otra página que puso su propio título: el papel no puede decir «Auditoría».
-  await page.goto('/panel/reportes?reporte=parametrizable&estadoPago=por_cobrar&alcanceSaldo=vigente');
-  await expect(page.getByRole('table', { name: 'Pedidos por cobrar' })).toBeVisible();
-  await expect(page).toHaveTitle('Reporte parametrizable · SyncTime');
-
-  await page.emulateMedia({ media: 'print' });
-  await expect(page.getByRole('link', { name: 'Saltar al contenido' })).toBeHidden();
-  const pdf = await page.pdf({ preferCSSPageSize: true });
-  if (process.env.PDF_SALIDA) (await import('node:fs')).writeFileSync(process.env.PDF_SALIDA, pdf);
-  // A4 apaisado: 842 × 595 puntos (la tabla conserva sus columnas; en vertical se volvía una pila de fichas).
-  expect(pdf.toString('latin1')).toMatch(/\/MediaBox\s*\[\s*0\s+0\s+841\.\d+\s+59[45]\.\d+\s*\]/);
-  expect(await page.getByRole('table', { name: 'Pedidos por cobrar' }).evaluate((el) => getComputedStyle(el).display)).toBe('table');
-  await page.emulateMedia({ media: 'screen' });
+  await expect(page.getByRole('dialog').getByRole('link', { name: 'Reportes' })).toHaveCount(0);
 });

@@ -65,13 +65,21 @@ public static class ReglasAuditoria
         [typeof(RostroEmpleado)] = new("rostro_empleado", "Rostro", C("IdEmpleado", "FechaRevocacion", "VersionConsentimiento", "FormatoMuestras", "FechaAutorizacionEquipo"),
             Ignorados: C("IntentosFallidos", "BloqueadoHasta")),
         [typeof(HorarioAtencion)] = new("horario_atencion", "Horario", C("DiaSemana", "Abierto", "HoraInicio", "HoraFin")),
-        [typeof(CartelDigital)] = new("cartel_digital", "Cartel del local", C("AbiertoEnLocal"))
+        [typeof(CartelDigital)] = new("cartel_digital", "Cartel del local", C("AbiertoEnLocal")),
+        // Fase 20: regenerar el QR de la puerta queda en la bitacora (quien y cuando); el codigo no es secreto.
+        [typeof(CodigoQrLocal)] = new("codigo_qr_local", "QR de la puerta", C("Codigo")),
+        // Fase 20: el contenido de la portada que se edita en el panel. Publicar o retirar una reseña de un cliente queda siempre.
+        [typeof(TarjetaNosotros)] = new("tarjeta_nosotros", "Tarjeta de «Sobre nosotros»", C("Orden", "Titulo", "IdImagen", "Encuadre")),
+        [typeof(TrayectoriaTaller)] = new("trayectoria", "Trayectoria del taller", C("AnioInicioOficio")),
+        [typeof(HitoTrayectoria)] = new("hito_trayectoria", "Hito de la trayectoria", C("Anio", "Titulo", "IdImagen")),
+        [typeof(Testimonio)] = new("testimonio", "Reseña de Google", C("Publicado"), Siempre: C("Publicado"))
     };
 
     // Las demas entidades del modelo, con el motivo por el que el interceptor no las registra.
     public static readonly IReadOnlyDictionary<Type, string> NoAuditadas = new Dictionary<Type, string>
     {
         [typeof(CotizacionMaterial)] = "Líneas de la cotización: su total queda en la cotización, que sí se audita.",
+        [typeof(ResumenResenasGoogle)] = "La nota promedio y el total de Google que se copian a mano para la portada; no son datos de personas.",
         [typeof(AdjuntoSolicitud)] = "Archivo de una solicitud: quitarlo queda en solicitudes_historial y renueva la versión de la solicitud.",
         [typeof(SolicitudHistorial)] = "Es en sí un historial de estados (fase 7).",
         [typeof(PedidoHistorial)] = "Es en sí un historial de estados (fase 8).",

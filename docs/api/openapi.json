@@ -55,7 +55,7 @@
     },
     {
       "name": "Reportes",
-      "description": "Fase 13A: los tres reportes (operativo, gerencial y parametrizable) y su exportación a Excel, PDF y CSV en segundo plano."
+      "description": "Fase 13A; fase 20 (Fase 11): la exportación del dashboard a Excel y PDF en segundo plano, con lo mismo que muestra. Ya no hay reportes aparte ni CSV."
     }
   ],
   "paths": {
@@ -355,6 +355,31 @@
         "x-acceso": "personal"
       }
     },
+    "/api/v1/cartel-digital/qr": {
+      "get": {
+        "tags": [
+          "Local"
+        ],
+        "summary": "Fase 20: el código vigente del QR de la puerta { codigo, fechaGeneracion }; el QR lleva a /qr/{codigo}.",
+        "x-acceso": "personal"
+      },
+      "post": {
+        "tags": [
+          "Local"
+        ],
+        "summary": "Fase 20: regenera el código del QR de la puerta; el anterior deja de servir. Con { codigoActual }, 409 qr_cambiado si otra persona lo regeneró entretanto. 200 { codigo, fechaGeneracion }.",
+        "x-acceso": "gestion"
+      }
+    },
+    "/api/v1/portada/qr/{codigo}": {
+      "get": {
+        "tags": [
+          "Portada"
+        ],
+        "summary": "Fase 20: ¿sigue vigente el QR escaneado? 200 { vigente: true } o 404 qr_vencido si se regeneró.",
+        "x-acceso": "publico"
+      }
+    },
     "/api/v1/empleados": {
       "get": {
         "tags": [
@@ -496,7 +521,7 @@
         "tags": [
           "Portal del cliente"
         ],
-        "summary": "Envía una solicitud en línea ({ descripcionGeneral, detalles, adjuntos }): 201 con el comprobante, 403 correo_sin_confirmar, 409 contacto_directo (regla contra solicitudes falsas, sin escribir nada) o 400 por campo Fase 11: acepta Idempotency-Key (UUID); repetida con el mismo cuerpo devuelve la respuesta original con Idempotent-Replayed: true; con otro cuerpo, 409 clave_reutilizada; en curso, 409 en_proceso; clave inválida, 400 clave_invalida.",
+        "summary": "Envía una solicitud en línea ({ descripcionGeneral?, detalles: [{ …, adjuntos? }], adjuntos }): 201 con el comprobante (numero es la numeración propia del cliente, «N.º 3»), 409 tope_diario (5 por día; Solicitudes:MaxPorDia), 409 contacto_directo (regla contra solicitudes falsas, sin escribir nada) o 400 por campo. Fase 20, fase 7: la descripción general es opcional y los adjuntos de cada letrero van en su detalle Fase 11: acepta Idempotency-Key (UUID); repetida con el mismo cuerpo devuelve la respuesta original con Idempotent-Replayed: true; con otro cuerpo, 409 clave_reutilizada; en curso, 409 en_proceso; clave inválida, 400 clave_invalida.",
         "x-acceso": "cliente"
       }
     },
@@ -618,12 +643,183 @@
         "x-acceso": "publico"
       }
     },
+    "/api/v1/portada/nosotros": {
+      "get": {
+        "tags": [
+          "Portada"
+        ],
+        "summary": "Fase 20: «Sobre nosotros»: las tres tarjetas (Misión, Nuestra Historia, Visión) y la trayectoria, solo si está completa. Sin precios.",
+        "x-acceso": "publico"
+      }
+    },
+    "/api/v1/portada/resenas": {
+      "get": {
+        "tags": [
+          "Portada"
+        ],
+        "summary": "Fase 20 (Fase 10): las reseñas de Google copiadas en el panel, publicadas y hasta seis: { notaPromedio?, totalResenas?, resenas: [{ idTestimonio, autor, fecha, texto?, estrellas }] }.",
+        "x-acceso": "publico"
+      }
+    },
+    "/api/v1/nosotros/tarjetas": {
+      "get": {
+        "tags": [
+          "Sobre nosotros"
+        ],
+        "summary": "Fase 20: las tres tarjetas de «Sobre nosotros», con su versión.",
+        "x-acceso": "gestion"
+      }
+    },
+    "/api/v1/nosotros/tarjetas/{orden}": {
+      "get": {
+        "tags": [
+          "Sobre nosotros"
+        ],
+        "summary": "Fase 20: una tarjeta (orden 1, 2 o 3) con su ETag.",
+        "x-acceso": "gestion"
+      },
+      "put": {
+        "tags": [
+          "Sobre nosotros"
+        ],
+        "summary": "Fase 20: edita la etiqueta, el título, el texto, la foto y su encuadre (arriba, centro o abajo). Exige la versión vista (If-Match con el ETag, o rowVersion): 400 sin_version, 409 version_obsoleta.",
+        "x-acceso": "gestion"
+      }
+    },
+    "/api/v1/nosotros/trayectoria": {
+      "get": {
+        "tags": [
+          "Sobre nosotros"
+        ],
+        "summary": "Fase 20: la formación y el año de inicio en el oficio, con su ETag y si el bloque está completo.",
+        "x-acceso": "gestion"
+      },
+      "put": {
+        "tags": [
+          "Sobre nosotros"
+        ],
+        "summary": "Fase 20: guarda la formación y el año de inicio (1950 al año actual). Exige la versión vista (If-Match con el ETag, o rowVersion): 400 sin_version, 409 version_obsoleta.",
+        "x-acceso": "gestion"
+      }
+    },
+    "/api/v1/nosotros/hitos": {
+      "get": {
+        "tags": [
+          "Sobre nosotros"
+        ],
+        "summary": "Fase 20: los hitos de la trayectoria, por año.",
+        "x-acceso": "gestion"
+      },
+      "post": {
+        "tags": [
+          "Sobre nosotros"
+        ],
+        "summary": "Fase 20: agrega un hito (año, título, frase y foto opcional); hasta cinco: 409 maximo_hitos.",
+        "x-acceso": "gestion"
+      }
+    },
+    "/api/v1/nosotros/hitos/{id}": {
+      "get": {
+        "tags": [
+          "Sobre nosotros"
+        ],
+        "summary": "Fase 20: un hito con su ETag.",
+        "x-acceso": "gestion"
+      },
+      "put": {
+        "tags": [
+          "Sobre nosotros"
+        ],
+        "summary": "Fase 20: edita un hito. Exige la versión vista (If-Match con el ETag, o rowVersion): 400 sin_version, 409 version_obsoleta.",
+        "x-acceso": "gestion"
+      },
+      "delete": {
+        "tags": [
+          "Sobre nosotros"
+        ],
+        "summary": "Fase 20: elimina un hito (y su foto, si nada más la usa). Exige la versión vista (If-Match con el ETag, o rowVersion): 400 sin_version, 409 version_obsoleta.",
+        "x-acceso": "gestion"
+      }
+    },
+    "/api/v1/testimonios": {
+      "get": {
+        "tags": [
+          "Testimonios"
+        ],
+        "summary": "Fase 20: todas las reseñas, publicadas o no.",
+        "x-acceso": "gestion"
+      },
+      "post": {
+        "tags": [
+          "Testimonios"
+        ],
+        "summary": "Fase 20 (Fase 10): agrega una reseña de Google { autor, fecha, texto?, estrellas (1 a 5), publicado }.",
+        "x-acceso": "gestion"
+      }
+    },
+    "/api/v1/testimonios/resumen": {
+      "get": {
+        "tags": [
+          "Testimonios"
+        ],
+        "summary": "Fase 20 (Fase 10): la nota promedio y el total de reseñas de Google { notaPromedio?, totalResenas?, rowVersion } con ETag.",
+        "x-acceso": "gestion"
+      },
+      "put": {
+        "tags": [
+          "Testimonios"
+        ],
+        "summary": "Fase 20 (Fase 10): guarda la nota (1,0 a 5,0, un decimal) y el total (> 0), o los dos vacíos; exige If-Match (409 version_obsoleta).",
+        "x-acceso": "gestion"
+      }
+    },
+    "/api/v1/testimonios/{id}": {
+      "get": {
+        "tags": [
+          "Testimonios"
+        ],
+        "summary": "Fase 20: una reseña con su ETag.",
+        "x-acceso": "gestion"
+      },
+      "put": {
+        "tags": [
+          "Testimonios"
+        ],
+        "summary": "Fase 20: edita o publica una reseña. Exige la versión vista (If-Match con el ETag, o rowVersion): 400 sin_version, 409 version_obsoleta.",
+        "x-acceso": "gestion"
+      },
+      "delete": {
+        "tags": [
+          "Testimonios"
+        ],
+        "summary": "Fase 20: elimina una reseña. Exige la versión vista (If-Match con el ETag, o rowVersion): 400 sin_version, 409 version_obsoleta.",
+        "x-acceso": "gestion"
+      }
+    },
     "/api/v1/contacto": {
       "post": {
         "tags": [
           "Portada"
         ],
         "summary": "Recibe una consulta del formulario de contacto, registra su consentimiento y avisa al taller por correo",
+        "x-acceso": "publico"
+      }
+    },
+    "/api/v1/publico/solicitudes": {
+      "post": {
+        "tags": [
+          "Solicitudes"
+        ],
+        "summary": "Fase 20: solicitud de cotización sin cuenta. Une al cliente por correo o teléfono, guarda lo declarado y responde 202 sin precios ni datos del cliente",
+        "x-acceso": "publico"
+      }
+    },
+    "/api/v1/publico/solicitudes/con-adjuntos": {
+      "post": {
+        "tags": [
+          "Solicitudes"
+        ],
+        "summary": "Fase 20: la misma solicitud sin cuenta con hasta 3 archivos opcionales (multipart: «solicitud» con el JSON, «archivos» y, en el mismo orden, «letreros» con el número del letrero de cada archivo; fase 20, fase 7). JPG, PNG, GIF, BMP, WebP y PDF hasta 10 MB; TIFF, SVG, EPS, RAW y AVIF hasta 25 MB, solo para descargar",
         "x-acceso": "publico"
       }
     },
@@ -1285,6 +1481,24 @@
         "x-acceso": "gestion"
       }
     },
+    "/api/v1/correos/estado-cola": {
+      "get": {
+        "tags": [
+          "Correos"
+        ],
+        "summary": "Fase 20: { enPausa, motivo, pendientes } para el aviso rojo «Correos en pausa» del panel (el motivo no trae datos personales)",
+        "x-acceso": "gestion"
+      }
+    },
+    "/api/v1/correos/reintentar-ahora": {
+      "post": {
+        "tags": [
+          "Correos"
+        ],
+        "summary": "Fase 20: adelanta a ahora el próximo intento de los correos pendientes y despierta la cola. 200 { reprogramados }",
+        "x-acceso": "gestion"
+      }
+    },
     "/api/v1/auditoria": {
       "get": {
         "tags": [
@@ -1330,662 +1544,12 @@
         "x-acceso": "cliente"
       }
     },
-    "/api/v1/indicadores/resumen": {
-      "get": {
-        "tags": [
-          "Indicadores"
-        ],
-        "summary": "Las siete tarjetas del dashboard y el saldo por cobrar, con su valor anterior y su variación (en puntos para los porcentajes)",
-        "x-acceso": "gestion",
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/periodo"
-          },
-          {
-            "$ref": "#/components/parameters/desde"
-          },
-          {
-            "$ref": "#/components/parameters/hasta"
-          },
-          {
-            "$ref": "#/components/parameters/anio"
-          },
-          {
-            "$ref": "#/components/parameters/mes"
-          },
-          {
-            "$ref": "#/components/parameters/comparar"
-          },
-          {
-            "$ref": "#/components/parameters/estadoPedido"
-          },
-          {
-            "$ref": "#/components/parameters/estadoPago"
-          },
-          {
-            "$ref": "#/components/parameters/categoria"
-          },
-          {
-            "$ref": "#/components/parameters/origen"
-          },
-          {
-            "$ref": "#/components/parameters/cliente"
-          },
-          {
-            "$ref": "#/components/parameters/alcanceSaldo"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Correcto",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Resumen"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Filtro inválido (errores por campo)"
-          },
-          "401": {
-            "description": "Sin sesión"
-          },
-          "403": {
-            "description": "Sin permiso (solo dueño y administrador)"
-          }
-        }
-      }
-    },
-    "/api/v1/indicadores/evolucion": {
-      "get": {
-        "tags": [
-          "Indicadores"
-        ],
-        "summary": "Serie de ingresos y pedidos del período y del período de comparación, alineadas por tramo",
-        "x-acceso": "gestion",
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/periodo"
-          },
-          {
-            "$ref": "#/components/parameters/desde"
-          },
-          {
-            "$ref": "#/components/parameters/hasta"
-          },
-          {
-            "$ref": "#/components/parameters/anio"
-          },
-          {
-            "$ref": "#/components/parameters/mes"
-          },
-          {
-            "$ref": "#/components/parameters/comparar"
-          },
-          {
-            "$ref": "#/components/parameters/estadoPedido"
-          },
-          {
-            "$ref": "#/components/parameters/estadoPago"
-          },
-          {
-            "$ref": "#/components/parameters/categoria"
-          },
-          {
-            "$ref": "#/components/parameters/origen"
-          },
-          {
-            "$ref": "#/components/parameters/cliente"
-          },
-          {
-            "$ref": "#/components/parameters/alcanceSaldo"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Correcto",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Evolucion"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Filtro inválido (errores por campo)"
-          },
-          "401": {
-            "description": "Sin sesión"
-          },
-          "403": {
-            "description": "Sin permiso (solo dueño y administrador)"
-          }
-        }
-      }
-    },
-    "/api/v1/indicadores/cobranza": {
-      "get": {
-        "tags": [
-          "Indicadores"
-        ],
-        "summary": "Pedidos y saldo por estado de pago (no pagado, abonado, pagado total) y el saldo total por cobrar",
-        "x-acceso": "gestion",
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/periodo"
-          },
-          {
-            "$ref": "#/components/parameters/desde"
-          },
-          {
-            "$ref": "#/components/parameters/hasta"
-          },
-          {
-            "$ref": "#/components/parameters/anio"
-          },
-          {
-            "$ref": "#/components/parameters/mes"
-          },
-          {
-            "$ref": "#/components/parameters/comparar"
-          },
-          {
-            "$ref": "#/components/parameters/estadoPedido"
-          },
-          {
-            "$ref": "#/components/parameters/estadoPago"
-          },
-          {
-            "$ref": "#/components/parameters/categoria"
-          },
-          {
-            "$ref": "#/components/parameters/origen"
-          },
-          {
-            "$ref": "#/components/parameters/cliente"
-          },
-          {
-            "$ref": "#/components/parameters/alcanceSaldo"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Correcto",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Cobranza"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Filtro inválido (errores por campo)"
-          },
-          "401": {
-            "description": "Sin sesión"
-          },
-          "403": {
-            "description": "Sin permiso (solo dueño y administrador)"
-          }
-        }
-      }
-    },
-    "/api/v1/indicadores/embudo": {
-      "get": {
-        "tags": [
-          "Indicadores"
-        ],
-        "summary": "Embudo del canal web: solicitudes en línea, cotizadas, aprobadas y pedidos concretados, con su porcentaje",
-        "x-acceso": "gestion",
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/periodo"
-          },
-          {
-            "$ref": "#/components/parameters/desde"
-          },
-          {
-            "$ref": "#/components/parameters/hasta"
-          },
-          {
-            "$ref": "#/components/parameters/anio"
-          },
-          {
-            "$ref": "#/components/parameters/mes"
-          },
-          {
-            "$ref": "#/components/parameters/comparar"
-          },
-          {
-            "$ref": "#/components/parameters/estadoPedido"
-          },
-          {
-            "$ref": "#/components/parameters/estadoPago"
-          },
-          {
-            "$ref": "#/components/parameters/categoria"
-          },
-          {
-            "$ref": "#/components/parameters/origen"
-          },
-          {
-            "$ref": "#/components/parameters/cliente"
-          },
-          {
-            "$ref": "#/components/parameters/alcanceSaldo"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Correcto",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Embudo"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Filtro inválido (errores por campo)"
-          },
-          "401": {
-            "description": "Sin sesión"
-          },
-          "403": {
-            "description": "Sin permiso (solo dueño y administrador)"
-          }
-        }
-      }
-    },
-    "/api/v1/indicadores/demanda": {
-      "get": {
-        "tags": [
-          "Indicadores"
-        ],
-        "summary": "Ingresos (pedidos entregados) por categoría o por tipo de letrero, con unidades y pedidos, de mayor a menor monto",
-        "x-acceso": "gestion",
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/periodo"
-          },
-          {
-            "$ref": "#/components/parameters/desde"
-          },
-          {
-            "$ref": "#/components/parameters/hasta"
-          },
-          {
-            "$ref": "#/components/parameters/anio"
-          },
-          {
-            "$ref": "#/components/parameters/mes"
-          },
-          {
-            "$ref": "#/components/parameters/comparar"
-          },
-          {
-            "$ref": "#/components/parameters/estadoPedido"
-          },
-          {
-            "$ref": "#/components/parameters/estadoPago"
-          },
-          {
-            "$ref": "#/components/parameters/categoria"
-          },
-          {
-            "$ref": "#/components/parameters/origen"
-          },
-          {
-            "$ref": "#/components/parameters/cliente"
-          },
-          {
-            "$ref": "#/components/parameters/alcanceSaldo"
-          },
-          {
-            "$ref": "#/components/parameters/agrupar"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Correcto",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Demanda"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Filtro inválido (errores por campo)"
-          },
-          "401": {
-            "description": "Sin sesión"
-          },
-          "403": {
-            "description": "Sin permiso (solo dueño y administrador)"
-          }
-        }
-      }
-    },
-    "/api/v1/indicadores/por-cobrar": {
-      "get": {
-        "tags": [
-          "Indicadores"
-        ],
-        "summary": "Listado paginado de pedidos con saldo, de mayor a menor saldo, con el total de todas las páginas",
-        "x-acceso": "gestion",
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/periodo"
-          },
-          {
-            "$ref": "#/components/parameters/desde"
-          },
-          {
-            "$ref": "#/components/parameters/hasta"
-          },
-          {
-            "$ref": "#/components/parameters/anio"
-          },
-          {
-            "$ref": "#/components/parameters/mes"
-          },
-          {
-            "$ref": "#/components/parameters/comparar"
-          },
-          {
-            "$ref": "#/components/parameters/estadoPedido"
-          },
-          {
-            "$ref": "#/components/parameters/estadoPago"
-          },
-          {
-            "$ref": "#/components/parameters/categoria"
-          },
-          {
-            "$ref": "#/components/parameters/origen"
-          },
-          {
-            "$ref": "#/components/parameters/cliente"
-          },
-          {
-            "$ref": "#/components/parameters/alcanceSaldo"
-          },
-          {
-            "name": "pagina",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "minimum": 1
-            }
-          },
-          {
-            "name": "tamano",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "minimum": 1,
-              "maximum": 100
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Correcto",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PorCobrar"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Filtro inválido (errores por campo)"
-          },
-          "401": {
-            "description": "Sin sesión"
-          },
-          "403": {
-            "description": "Sin permiso (solo dueño y administrador)"
-          }
-        }
-      }
-    },
-    "/api/v1/reportes/operativo": {
-      "get": {
-        "tags": [
-          "Reportes"
-        ],
-        "summary": "Reporte operativo: pedidos (con los anulados marcados y fuera de los totales), entregas del período y solicitudes. Todo el personal",
-        "x-acceso": "personal",
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/periodo"
-          },
-          {
-            "$ref": "#/components/parameters/desde"
-          },
-          {
-            "$ref": "#/components/parameters/hasta"
-          },
-          {
-            "$ref": "#/components/parameters/anio"
-          },
-          {
-            "$ref": "#/components/parameters/mes"
-          },
-          {
-            "$ref": "#/components/parameters/estadoPedido"
-          },
-          {
-            "$ref": "#/components/parameters/estadoPago"
-          },
-          {
-            "$ref": "#/components/parameters/cliente"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Correcto",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DocumentoReporte"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Filtro inválido (errores por campo) o reporte de más de 50.000 filas (código `reporte_muy_grande`: acota el rango)"
-          },
-          "401": {
-            "description": "Sin sesión"
-          },
-          "403": {
-            "description": "Sin permiso (solo el personal)"
-          }
-        }
-      }
-    },
-    "/api/v1/reportes/gerencial": {
-      "get": {
-        "tags": [
-          "Reportes"
-        ],
-        "summary": "Reporte gerencial: ingresos (los mismos del dashboard), costos de la cotización aceptada y margen sobre los pedidos con costo; ingresos y costos por tramo e ingresos por tipo de letrero, con sus gráficos. Solo dueño y administrador",
-        "x-acceso": "gestion",
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/periodo"
-          },
-          {
-            "$ref": "#/components/parameters/desde"
-          },
-          {
-            "$ref": "#/components/parameters/hasta"
-          },
-          {
-            "$ref": "#/components/parameters/anio"
-          },
-          {
-            "$ref": "#/components/parameters/mes"
-          },
-          {
-            "$ref": "#/components/parameters/estadoPedido"
-          },
-          {
-            "$ref": "#/components/parameters/estadoPago"
-          },
-          {
-            "$ref": "#/components/parameters/cliente"
-          },
-          {
-            "$ref": "#/components/parameters/comparar"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Correcto",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DocumentoReporte"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Filtro inválido (errores por campo) o reporte de más de 50.000 filas (código `reporte_muy_grande`: acota el rango)"
-          },
-          "401": {
-            "description": "Sin sesión"
-          },
-          "403": {
-            "description": "Sin permiso (solo dueño y administrador)"
-          }
-        }
-      }
-    },
-    "/api/v1/reportes/parametrizable": {
-      "get": {
-        "tags": [
-          "Reportes"
-        ],
-        "summary": "Reporte parametrizable: pedidos filtrados por fechas, estado, pago y cliente, con totales; con estadoPago=por_cobrar es el listado de cobranza. Solo dueño y administrador",
-        "x-acceso": "gestion",
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/periodo"
-          },
-          {
-            "$ref": "#/components/parameters/desde"
-          },
-          {
-            "$ref": "#/components/parameters/hasta"
-          },
-          {
-            "$ref": "#/components/parameters/anio"
-          },
-          {
-            "$ref": "#/components/parameters/mes"
-          },
-          {
-            "$ref": "#/components/parameters/estadoPedido"
-          },
-          {
-            "$ref": "#/components/parameters/estadoPago"
-          },
-          {
-            "$ref": "#/components/parameters/cliente"
-          },
-          {
-            "$ref": "#/components/parameters/alcanceSaldo"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Correcto",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DocumentoReporte"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Filtro inválido (errores por campo) o reporte de más de 50.000 filas (código `reporte_muy_grande`: acota el rango)"
-          },
-          "401": {
-            "description": "Sin sesión"
-          },
-          "403": {
-            "description": "Sin permiso (solo dueño y administrador)"
-          }
-        }
-      }
-    },
-    "/api/v1/reportes/operativo/exportaciones": {
+    "/api/v1/reportes/dashboard/exportaciones": {
       "post": {
         "tags": [
           "Reportes"
         ],
-        "summary": "Pide la exportación del reporte operativo a Excel, PDF o CSV: responde 202 con el trabajo, sin esperar el archivo. Un trabajo pendiente por persona a la vez; 10 pedidos por minuto",
-        "x-acceso": "personal",
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SolicitudExportacion"
-              }
-            }
-          }
-        },
-        "responses": {
-          "202": {
-            "description": "Aceptado: el trabajo queda pendiente (Location apunta a su estado)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/TrabajoExportacion"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Formato o filtro inválido (errores por campo) o reporte de más de 50.000 filas"
-          },
-          "401": {
-            "description": "Sin sesión"
-          },
-          "403": {
-            "description": "Sin permiso (solo el personal)"
-          },
-          "409": {
-            "description": "Ya hay un archivo en preparación para esta persona"
-          },
-          "429": {
-            "description": "Demasiados pedidos (10 por minuto por persona)"
-          }
-        }
-      }
-    },
-    "/api/v1/reportes/gerencial/exportaciones": {
-      "post": {
-        "tags": [
-          "Reportes"
-        ],
-        "summary": "Pide la exportación del reporte gerencial a Excel, PDF o CSV: responde 202 con el trabajo, sin esperar el archivo. Un trabajo pendiente por persona a la vez; 10 pedidos por minuto",
+        "summary": "Pide la exportación del dashboard a Excel o PDF, con lo mismo que muestra el dashboard (los mismos filtros): responde 202 con el trabajo, sin esperar el archivo. Un trabajo pendiente por persona a la vez; 10 pedidos por minuto",
         "x-acceso": "gestion",
         "requestBody": {
           "required": true,
@@ -2009,59 +1573,13 @@
             }
           },
           "400": {
-            "description": "Formato o filtro inválido (errores por campo) o reporte de más de 50.000 filas"
+            "description": "Formato o filtro inválido (errores por campo)"
           },
           "401": {
             "description": "Sin sesión"
           },
           "403": {
-            "description": "Sin permiso (solo dueño y administrador)"
-          },
-          "409": {
-            "description": "Ya hay un archivo en preparación para esta persona"
-          },
-          "429": {
-            "description": "Demasiados pedidos (10 por minuto por persona)"
-          }
-        }
-      }
-    },
-    "/api/v1/reportes/parametrizable/exportaciones": {
-      "post": {
-        "tags": [
-          "Reportes"
-        ],
-        "summary": "Pide la exportación del reporte parametrizable a Excel, PDF o CSV: responde 202 con el trabajo, sin esperar el archivo. Un trabajo pendiente por persona a la vez; 10 pedidos por minuto",
-        "x-acceso": "gestion",
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SolicitudExportacion"
-              }
-            }
-          }
-        },
-        "responses": {
-          "202": {
-            "description": "Aceptado: el trabajo queda pendiente (Location apunta a su estado)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/TrabajoExportacion"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Formato o filtro inválido (errores por campo) o reporte de más de 50.000 filas"
-          },
-          "401": {
-            "description": "Sin sesión"
-          },
-          "403": {
-            "description": "Sin permiso (solo dueño y administrador)"
+            "description": "Sin permiso (solo el dueño y el administrador)"
           },
           "409": {
             "description": "Ya hay un archivo en preparación para esta persona"
@@ -2118,7 +1636,7 @@
         "tags": [
           "Reportes"
         ],
-        "summary": "Descarga el archivo de una exportación lista (Excel, CSV o PDF), solo para quien la pidió y mientras no haya vencido (24 horas)",
+        "summary": "Descarga el archivo de una exportación lista (Excel o PDF), solo para quien la pidió y mientras no haya vencido (24 horas)",
         "x-acceso": "personal",
         "parameters": [
           {
@@ -2136,12 +1654,6 @@
             "description": "El archivo, como adjunto (Content-Disposition) y sin caché",
             "content": {
               "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
-                "schema": {
-                  "type": "string",
-                  "format": "binary"
-                }
-              },
-              "text/csv": {
                 "schema": {
                   "type": "string",
                   "format": "binary"
@@ -2169,6 +1681,59 @@
           },
           "410": {
             "description": "El archivo venció y se borró (código `exportacion_vencida`)"
+          }
+        }
+      }
+    },
+    "/api/v1/indicadores/tablero": {
+      "get": {
+        "tags": [
+          "Indicadores"
+        ],
+        "summary": "El dashboard de gestión: trabajos, categorías, dinero, tendencia mensual y origen y conversión, todo sobre los pedidos del período (fase 20)",
+        "x-acceso": "gestion",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/periodoTablero"
+          },
+          {
+            "$ref": "#/components/parameters/anioTablero"
+          },
+          {
+            "$ref": "#/components/parameters/mesTablero"
+          },
+          {
+            "$ref": "#/components/parameters/semana"
+          },
+          {
+            "$ref": "#/components/parameters/meses"
+          },
+          {
+            "$ref": "#/components/parameters/desdeTablero"
+          },
+          {
+            "$ref": "#/components/parameters/hastaTablero"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Correcto",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Tablero"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Filtro inválido (errores por campo)"
+          },
+          "401": {
+            "description": "Sin sesión"
+          },
+          "403": {
+            "description": "Sin permiso (solo dueño y administrador)"
           }
         }
       }
@@ -2288,501 +1853,6 @@
           }
         }
       },
-      "Tarjeta": {
-        "type": "object",
-        "required": [
-          "clave",
-          "unidad",
-          "valor",
-          "anterior",
-          "variacion",
-          "tipoVariacion"
-        ],
-        "properties": {
-          "clave": {
-            "type": "string",
-            "enum": [
-              "ingresos",
-              "pedidos",
-              "origen",
-              "concretadas",
-              "conversion",
-              "ticketPromedio",
-              "entregasATiempo"
-            ]
-          },
-          "unidad": {
-            "type": "string",
-            "enum": [
-              "pesos",
-              "cantidad",
-              "porcentaje"
-            ]
-          },
-          "valor": {
-            "type": [
-              "number",
-              "null"
-            ]
-          },
-          "anterior": {
-            "type": [
-              "number",
-              "null"
-            ]
-          },
-          "variacion": {
-            "type": [
-              "number",
-              "null"
-            ]
-          },
-          "tipoVariacion": {
-            "type": "string",
-            "enum": [
-              "porcentaje",
-              "puntos"
-            ]
-          },
-          "detalle": {
-            "type": "object",
-            "description": "pedidos: { porEstado: [{ estado, cantidad }] } (aceptado, en_proceso, terminado, entregado); origen: { presenciales, porcentajeEnLinea }; concretadas: { solicitudesEnLinea }"
-          }
-        },
-        "description": "ingresos: monto final de los pedidos ENTREGADOS en el periodo. pedidos: creados en el periodo, sin anulados. origen: SOLICITUDES en linea (valor) frente a presenciales. concretadas: solicitudes en linea con un pedido no anulado. conversion: concretadas / solicitudes en linea. ticketPromedio: ingresos / pedidos entregados. entregasATiempo: entregados con fecha real <= estimada."
-      },
-      "Resumen": {
-        "type": "object",
-        "required": [
-          "periodo",
-          "comparacion",
-          "tarjetas",
-          "saldo"
-        ],
-        "properties": {
-          "periodo": {
-            "$ref": "#/components/schemas/Periodo"
-          },
-          "comparacion": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/Periodo"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "tarjetas": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/Tarjeta"
-            },
-            "minItems": 7,
-            "maxItems": 7
-          },
-          "saldo": {
-            "type": "object",
-            "required": [
-              "alcance",
-              "valor",
-              "cantidad",
-              "anterior",
-              "variacion"
-            ],
-            "properties": {
-              "alcance": {
-                "type": "string",
-                "enum": [
-                  "periodo",
-                  "vigente"
-                ]
-              },
-              "valor": {
-                "type": "integer"
-              },
-              "cantidad": {
-                "type": "integer"
-              },
-              "anterior": {
-                "type": [
-                  "integer",
-                  "null"
-                ]
-              },
-              "variacion": {
-                "type": [
-                  "number",
-                  "null"
-                ]
-              }
-            }
-          }
-        }
-      },
-      "Evolucion": {
-        "type": "object",
-        "required": [
-          "periodo",
-          "comparacion",
-          "granularidad",
-          "serie"
-        ],
-        "properties": {
-          "periodo": {
-            "$ref": "#/components/schemas/Periodo"
-          },
-          "comparacion": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/Periodo"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "granularidad": {
-            "type": "string",
-            "enum": [
-              "dia",
-              "semana",
-              "mes"
-            ]
-          },
-          "serie": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "required": [
-                "desde",
-                "hasta",
-                "etiqueta",
-                "ingresos",
-                "pedidos",
-                "ingresosComparacion",
-                "pedidosComparacion"
-              ],
-              "properties": {
-                "desde": {
-                  "type": "string",
-                  "format": "date"
-                },
-                "hasta": {
-                  "type": "string",
-                  "format": "date"
-                },
-                "etiqueta": {
-                  "type": "string"
-                },
-                "ingresos": {
-                  "type": "integer"
-                },
-                "pedidos": {
-                  "type": "integer"
-                },
-                "ingresosComparacion": {
-                  "type": [
-                    "integer",
-                    "null"
-                  ]
-                },
-                "pedidosComparacion": {
-                  "type": [
-                    "integer",
-                    "null"
-                  ]
-                }
-              }
-            }
-          }
-        }
-      },
-      "Cobranza": {
-        "type": "object",
-        "required": [
-          "periodo",
-          "alcance",
-          "segmentos",
-          "saldoTotal",
-          "cantidadPorCobrar"
-        ],
-        "properties": {
-          "periodo": {
-            "$ref": "#/components/schemas/Periodo"
-          },
-          "alcance": {
-            "type": "string",
-            "enum": [
-              "periodo",
-              "vigente"
-            ]
-          },
-          "segmentos": {
-            "type": "array",
-            "minItems": 3,
-            "maxItems": 3,
-            "items": {
-              "type": "object",
-              "required": [
-                "estadoPago",
-                "cantidad",
-                "saldo"
-              ],
-              "properties": {
-                "estadoPago": {
-                  "type": "string",
-                  "enum": [
-                    "no_pagado",
-                    "abonado",
-                    "pagado_total"
-                  ]
-                },
-                "cantidad": {
-                  "type": "integer"
-                },
-                "saldo": {
-                  "type": "integer"
-                }
-              }
-            }
-          },
-          "saldoTotal": {
-            "type": "integer"
-          },
-          "cantidadPorCobrar": {
-            "type": "integer"
-          }
-        }
-      },
-      "Embudo": {
-        "type": "object",
-        "required": [
-          "periodo",
-          "pasos"
-        ],
-        "properties": {
-          "periodo": {
-            "$ref": "#/components/schemas/Periodo"
-          },
-          "pasos": {
-            "type": "array",
-            "minItems": 4,
-            "maxItems": 4,
-            "items": {
-              "type": "object",
-              "required": [
-                "clave",
-                "cantidad",
-                "porcentaje",
-                "porcentajePaso"
-              ],
-              "properties": {
-                "clave": {
-                  "type": "string",
-                  "enum": [
-                    "solicitudes",
-                    "cotizadas",
-                    "aprobadas",
-                    "concretadas"
-                  ]
-                },
-                "cantidad": {
-                  "type": "integer"
-                },
-                "porcentaje": {
-                  "type": [
-                    "number",
-                    "null"
-                  ]
-                },
-                "porcentajePaso": {
-                  "type": [
-                    "number",
-                    "null"
-                  ]
-                }
-              }
-            }
-          }
-        }
-      },
-      "Demanda": {
-        "type": "object",
-        "required": [
-          "periodo",
-          "agrupar",
-          "categorias"
-        ],
-        "properties": {
-          "periodo": {
-            "$ref": "#/components/schemas/Periodo"
-          },
-          "categorias": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "required": [
-                "nombre",
-                "monto",
-                "cantidad",
-                "pedidos"
-              ],
-              "properties": {
-                "idCategoria": {
-                  "type": "integer",
-                  "description": "Solo con agrupar=categoria."
-                },
-                "idProducto": {
-                  "type": "integer",
-                  "description": "Solo con agrupar=producto."
-                },
-                "nombre": {
-                  "type": "string"
-                },
-                "monto": {
-                  "type": "integer",
-                  "description": "Parte de los ingresos (pedidos entregados en el periodo) que corresponde a este grupo: el monto de cada pedido se reparte entre sus items segun su cantidad."
-                },
-                "cantidad": {
-                  "type": "integer",
-                  "description": "Unidades."
-                },
-                "pedidos": {
-                  "type": "integer"
-                }
-              }
-            }
-          },
-          "agrupar": {
-            "type": "string",
-            "enum": [
-              "categoria",
-              "producto"
-            ]
-          }
-        }
-      },
-      "PorCobrar": {
-        "type": "object",
-        "required": [
-          "periodo",
-          "alcance",
-          "elementos",
-          "total",
-          "pagina",
-          "tamano",
-          "totalPaginas",
-          "totalSaldo"
-        ],
-        "properties": {
-          "periodo": {
-            "$ref": "#/components/schemas/Periodo"
-          },
-          "alcance": {
-            "type": "string",
-            "enum": [
-              "periodo",
-              "vigente"
-            ]
-          },
-          "elementos": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "required": [
-                "idPedido",
-                "cliente",
-                "fechaPedido",
-                "fechaEntregaEstimada",
-                "diasDesdePedido",
-                "estadoPedido",
-                "estadoPago",
-                "montoTotalFinal",
-                "montoAbonado",
-                "saldoPendiente",
-                "listoSinPagar"
-              ],
-              "properties": {
-                "idPedido": {
-                  "type": "integer"
-                },
-                "cliente": {
-                  "type": "object",
-                  "required": [
-                    "idCliente",
-                    "nombre"
-                  ],
-                  "properties": {
-                    "idCliente": {
-                      "type": "integer"
-                    },
-                    "nombre": {
-                      "type": "string"
-                    }
-                  }
-                },
-                "fechaPedido": {
-                  "type": "string",
-                  "format": "date"
-                },
-                "fechaEntregaEstimada": {
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                },
-                "diasDesdePedido": {
-                  "type": "integer"
-                },
-                "estadoPedido": {
-                  "type": "string",
-                  "enum": [
-                    "aceptado",
-                    "en_proceso",
-                    "terminado",
-                    "entregado"
-                  ]
-                },
-                "estadoPago": {
-                  "type": "string",
-                  "enum": [
-                    "no_pagado",
-                    "abonado"
-                  ]
-                },
-                "montoTotalFinal": {
-                  "type": "integer"
-                },
-                "montoAbonado": {
-                  "type": "integer"
-                },
-                "saldoPendiente": {
-                  "type": "integer"
-                },
-                "listoSinPagar": {
-                  "type": "boolean"
-                }
-              }
-            }
-          },
-          "total": {
-            "type": "integer"
-          },
-          "pagina": {
-            "type": "integer"
-          },
-          "tamano": {
-            "type": "integer"
-          },
-          "totalPaginas": {
-            "type": "integer"
-          },
-          "totalSaldo": {
-            "type": "integer"
-          }
-        }
-      },
       "Columna": {
         "type": "object",
         "required": [
@@ -2819,180 +1889,6 @@
           }
         }
       },
-      "TablaReporte": {
-        "type": "object",
-        "required": [
-          "clave",
-          "titulo",
-          "columnas",
-          "filas",
-          "principal",
-          "totales"
-        ],
-        "properties": {
-          "clave": {
-            "type": "string"
-          },
-          "titulo": {
-            "type": "string"
-          },
-          "columnas": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/Columna"
-            }
-          },
-          "filas": {
-            "type": "array",
-            "items": {
-              "type": "array",
-              "items": {},
-              "description": "Una celda por columna: texto, número, fecha aaaa-mm-dd o null"
-            }
-          },
-          "principal": {
-            "type": "boolean",
-            "description": "La que lleva el CSV (un CSV es una sola tabla)"
-          },
-          "exclusion": {
-            "type": [
-              "object",
-              "null"
-            ],
-            "description": "Las filas cuya columna vale este valor (los anulados) se muestran pero no suman",
-            "properties": {
-              "columna": {
-                "type": "integer"
-              },
-              "valor": {
-                "type": "string"
-              }
-            }
-          },
-          "nota": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "totales": {
-            "type": "array",
-            "items": {
-              "type": [
-                "number",
-                "null"
-              ]
-            },
-            "description": "Una suma por columna (null en las que no suman)"
-          }
-        }
-      },
-      "GraficoReporte": {
-        "type": "object",
-        "properties": {
-          "clave": {
-            "type": "string"
-          },
-          "titulo": {
-            "type": "string"
-          },
-          "forma": {
-            "type": "string",
-            "enum": [
-              "barras",
-              "barras-horizontales"
-            ]
-          },
-          "etiquetas": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "series": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "nombre": {
-                  "type": "string"
-                },
-                "valores": {
-                  "type": "array",
-                  "items": {
-                    "type": "number"
-                  }
-                }
-              }
-            }
-          }
-        }
-      },
-      "DocumentoReporte": {
-        "type": "object",
-        "required": [
-          "reporte",
-          "titulo",
-          "emitidoEn",
-          "filtros",
-          "tablas",
-          "graficos",
-          "notas"
-        ],
-        "description": "El mismo documento que se exporta a Excel, CSV y PDF: lo que se ve es lo que sale.",
-        "properties": {
-          "reporte": {
-            "type": "string",
-            "enum": [
-              "operativo",
-              "gerencial",
-              "parametrizable"
-            ]
-          },
-          "titulo": {
-            "type": "string"
-          },
-          "emitidoEn": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "filtros": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "clave": {
-                  "type": "string"
-                },
-                "etiqueta": {
-                  "type": "string"
-                },
-                "valor": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "tablas": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/TablaReporte"
-            }
-          },
-          "graficos": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/GraficoReporte"
-            }
-          },
-          "notas": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          }
-        }
-      },
       "SolicitudExportacion": {
         "type": "object",
         "required": [
@@ -3003,14 +1899,13 @@
             "type": "string",
             "enum": [
               "xlsx",
-              "csv",
               "pdf"
             ]
           },
           "filtros": {
             "type": "object",
             "additionalProperties": true,
-            "description": "Los mismos filtros del reporte (periodo, desde, hasta, anio, mes, estadoPedido, estadoPago, cliente y, según el reporte, comparar o alcanceSaldo). Texto, número o lista de textos."
+            "description": "Los mismos filtros del dashboard (periodo, anio, mes, semana, meses, desde y hasta). Texto, número o lista de textos."
           }
         }
       },
@@ -3036,7 +1931,6 @@
             "type": "string",
             "enum": [
               "xlsx",
-              "csv",
               "pdf"
             ]
           },
@@ -3084,7 +1978,7 @@
               "string",
               "null"
             ],
-            "description": "reporte-operativo-2026-11-20.xlsx"
+            "description": "dashboard-2026-11-20.xlsx"
           },
           "error": {
             "type": [
@@ -3098,148 +1992,351 @@
             "description": "Pasó el plazo de descarga: el archivo ya no existe"
           }
         }
+      },
+      "ConversionOrigen": {
+        "type": "object",
+        "required": [
+          "solicitudes",
+          "concretadas",
+          "tasa"
+        ],
+        "properties": {
+          "solicitudes": {
+            "type": "integer"
+          },
+          "concretadas": {
+            "type": "integer",
+            "description": "Las que tienen un pedido no anulado."
+          },
+          "tasa": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "concretadas ÷ solicitudes × 100, con un decimal; nula sin solicitudes."
+          }
+        }
+      },
+      "Tablero": {
+        "type": "object",
+        "required": [
+          "periodo",
+          "comparacion",
+          "trabajos",
+          "categorias",
+          "dinero",
+          "tendencia",
+          "origen"
+        ],
+        "properties": {
+          "periodo": {
+            "$ref": "#/components/schemas/Periodo"
+          },
+          "comparacion": {
+            "description": "El período anterior de igual forma; si el elegido está en curso, cortado en los mismos días. Nulo si el período aún no empieza.",
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Periodo"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "trabajos": {
+            "type": "object",
+            "required": [
+              "total",
+              "anterior",
+              "variacion",
+              "porEstado"
+            ],
+            "properties": {
+              "total": {
+                "type": "integer",
+                "description": "Pedidos no anulados con fecha de pedido en el período."
+              },
+              "anterior": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "variacion": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "description": "% contra el período anterior; nula si el anterior no tiene pedidos."
+              },
+              "porEstado": {
+                "type": "array",
+                "description": "aceptado, en_proceso, terminado y entregado, en ese orden; su suma es el total.",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "estado",
+                    "cantidad"
+                  ],
+                  "properties": {
+                    "estado": {
+                      "type": "string"
+                    },
+                    "cantidad": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "categorias": {
+            "type": "array",
+            "description": "De mayor a menor monto. Un pedido con letreros de varias categorías cuenta en cada una; los montos suman el monto del período.",
+            "items": {
+              "type": "object",
+              "required": [
+                "idCategoria",
+                "nombre",
+                "trabajos",
+                "monto"
+              ],
+              "properties": {
+                "idCategoria": {
+                  "type": "integer"
+                },
+                "nombre": {
+                  "type": "string"
+                },
+                "trabajos": {
+                  "type": "integer"
+                },
+                "monto": {
+                  "type": "number"
+                }
+              }
+            }
+          },
+          "dinero": {
+            "type": "object",
+            "required": [
+              "monto",
+              "pagado",
+              "porcentajePagado",
+              "saldo",
+              "pedidosConSaldo",
+              "montoAnterior",
+              "variacionMonto"
+            ],
+            "properties": {
+              "monto": {
+                "type": "number"
+              },
+              "pagado": {
+                "type": "number",
+                "description": "monto − saldo."
+              },
+              "porcentajePagado": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "saldo": {
+                "type": "number"
+              },
+              "pedidosConSaldo": {
+                "type": "integer"
+              },
+              "montoAnterior": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "variacionMonto": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              }
+            }
+          },
+          "tendencia": {
+            "type": "object",
+            "required": [
+              "anio",
+              "categorias",
+              "meses"
+            ],
+            "properties": {
+              "anio": {
+                "type": "integer"
+              },
+              "categorias": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "idCategoria",
+                    "nombre"
+                  ],
+                  "properties": {
+                    "idCategoria": {
+                      "type": "integer"
+                    },
+                    "nombre": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "meses": {
+                "type": "array",
+                "description": "Enero a diciembre. `montos` va en el orden de `categorias`.",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "mes",
+                    "etiqueta",
+                    "total",
+                    "montos",
+                    "futuro"
+                  ],
+                  "properties": {
+                    "mes": {
+                      "type": "integer"
+                    },
+                    "etiqueta": {
+                      "type": "string"
+                    },
+                    "total": {
+                      "type": "number"
+                    },
+                    "montos": {
+                      "type": "array",
+                      "items": {
+                        "type": "number"
+                      }
+                    },
+                    "futuro": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "origen": {
+            "type": "object",
+            "required": [
+              "enLinea",
+              "presenciales",
+              "total",
+              "respondidas",
+              "rechazadas",
+              "porcentajeRechazo"
+            ],
+            "properties": {
+              "enLinea": {
+                "$ref": "#/components/schemas/ConversionOrigen"
+              },
+              "presenciales": {
+                "$ref": "#/components/schemas/ConversionOrigen"
+              },
+              "total": {
+                "$ref": "#/components/schemas/ConversionOrigen"
+              },
+              "respondidas": {
+                "type": "integer",
+                "description": "Cotizaciones respondidas en el período (aprobadas o rechazadas)."
+              },
+              "rechazadas": {
+                "type": "integer"
+              },
+              "porcentajeRechazo": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              }
+            }
+          }
+        }
       }
     },
     "parameters": {
-      "periodo": {
+      "periodoTablero": {
         "name": "periodo",
         "in": "query",
         "required": false,
-        "description": "Período relativo a hoy (Chile). Predeterminado: mes.",
+        "description": "Período del dashboard: `semana`, `mes` (por omisión) o `anio`.",
         "schema": {
           "type": "string",
           "enum": [
             "semana",
             "mes",
-            "anio"
+            "anio",
+            "rango"
           ]
         }
       },
-      "desde": {
-        "name": "desde",
-        "in": "query",
-        "required": false,
-        "description": "Inicio del rango propio (aaaa-mm-dd). Exige `hasta` y gana a todo lo demás.",
-        "schema": {
-          "type": "string",
-          "format": "date"
-        }
-      },
-      "hasta": {
-        "name": "hasta",
-        "in": "query",
-        "required": false,
-        "description": "Fin del rango propio (aaaa-mm-dd).",
-        "schema": {
-          "type": "string",
-          "format": "date"
-        }
-      },
-      "anio": {
+      "anioTablero": {
         "name": "anio",
         "in": "query",
         "required": false,
-        "description": "Año (2020 a 2100). Gana a `periodo`.",
+        "description": "Año del período (2020 a 2100). Sin él, el año de hoy en Chile.",
         "schema": {
           "type": "integer"
         }
       },
-      "mes": {
+      "mesTablero": {
         "name": "mes",
         "in": "query",
         "required": false,
-        "description": "Mes (1 a 12). Exige `anio`.",
+        "description": "Mes (1 a 12) con `periodo=mes`; exige `anio`. Sin él, el mes de hoy.",
         "schema": {
           "type": "integer"
         }
       },
-      "comparar": {
-        "name": "comparar",
+      "semana": {
+        "name": "semana",
         "in": "query",
         "required": false,
-        "description": "Período de comparación. Predeterminado: anterior.",
+        "description": "Con `periodo=semana`: la fecha de su lunes (aaaa-mm-dd). Sin ella, la semana de hoy.",
         "schema": {
           "type": "string",
-          "enum": [
-            "anterior",
-            "anio_anterior",
-            "ninguno"
-          ]
+          "format": "date"
         }
       },
-      "estadoPedido": {
-        "name": "estadoPedido",
+      "meses": {
+        "name": "meses",
         "in": "query",
         "required": false,
-        "description": "Lista separada por comas de aceptado, en_proceso, terminado, entregado (los anulados nunca cuentan).",
-        "schema": {
-          "type": "string"
-        }
-      },
-      "estadoPago": {
-        "name": "estadoPago",
-        "in": "query",
-        "required": false,
-        "description": "Lista separada por comas de no_pagado, abonado, pagado_total, o el atajo por_cobrar.",
-        "schema": {
-          "type": "string"
-        }
-      },
-      "categoria": {
-        "name": "categoria",
-        "in": "query",
-        "required": false,
-        "description": "Id de categoría: el pedido entra si alguno de sus ítems es de ella.",
-        "schema": {
-          "type": "integer"
-        }
-      },
-      "origen": {
-        "name": "origen",
-        "in": "query",
-        "required": false,
-        "description": "Origen del pedido o de la solicitud.",
+        "description": "Fase 20 (Fase 11): varios meses del año elegido, separados por coma (1 a 12, sin repetir). Exige «anio» y no va con «mes». Solo cuentan esos meses.",
         "schema": {
           "type": "string",
-          "enum": [
-            "online",
-            "presencial"
-          ]
+          "example": "1,3,5"
         }
       },
-      "cliente": {
-        "name": "cliente",
+      "desdeTablero": {
+        "name": "desde",
         "in": "query",
         "required": false,
-        "description": "Id del cliente.",
-        "schema": {
-          "type": "integer"
-        }
-      },
-      "alcanceSaldo": {
-        "name": "alcanceSaldo",
-        "in": "query",
-        "required": false,
-        "description": "periodo (predeterminado) o vigente: toda la deuda, sin límite de fecha (saldo, cobranza y por cobrar).",
+        "description": "Con periodo=rango: el primer día (aaaa-mm-dd).",
         "schema": {
           "type": "string",
-          "enum": [
-            "periodo",
-            "vigente"
-          ]
+          "format": "date"
         }
       },
-      "agrupar": {
-        "name": "agrupar",
+      "hastaTablero": {
+        "name": "hasta",
         "in": "query",
         "required": false,
-        "description": "Solo en /demanda: categoria (predeterminado) o producto (tipo de letrero).",
+        "description": "Con periodo=rango: el último día (aaaa-mm-dd).",
         "schema": {
           "type": "string",
-          "enum": [
-            "categoria",
-            "producto"
-          ]
+          "format": "date"
         }
       }
     }

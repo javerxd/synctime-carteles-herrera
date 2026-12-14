@@ -52,7 +52,7 @@ export function Confirmacion({
       enfoqueInicial={refCancelar} ancho="30rem"
       pie={(
         <>
-          <Boton ref={refCancelar} variante="secundario" onClick={alCerrar} disabled={envio.enviando}>Cancelar</Boton>
+          <Boton ref={refCancelar} variante="fantasma" onClick={alCerrar} disabled={envio.enviando}>Cancelar</Boton>
           <Boton variante={variante} iconoInicio={icono} onClick={() => envio.ejecutar(alConfirmar)} cargando={envio.enviando}>{accion}</Boton>
         </>
       )}>

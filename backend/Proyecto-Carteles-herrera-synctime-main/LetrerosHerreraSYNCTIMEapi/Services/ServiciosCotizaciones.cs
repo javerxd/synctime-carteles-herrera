@@ -41,6 +41,9 @@ public static class CodigosConflicto
     public const string FacturaDistinta = "factura_distinta";
     // Fase 18 (H3): un pedido no pasa a «en proceso» sin un abono vigente.
     public const string SinAbono = "sin_abono";
+    // Fase 20 (Fase 8): no se entrega con saldo pendiente, y el monto de un pedido que nace de una cotizacion no cambia.
+    public const string SaldoPendiente = "saldo_pendiente";
+    public const string MontoBloqueado = "monto_bloqueado";
 }
 
 public sealed record FiltroCotizaciones(string? Estado, DateOnly? Desde, DateOnly? Hasta, int? IdCliente, string? Orden);
@@ -129,7 +132,8 @@ public sealed class ServicioCotizaciones(
         // Outbox: el correo se escribe en la cola con el mismo COMMIT que la cotizacion. Solo a un correo
         // confirmado: el de un cliente presencial lo pudo escribir mal el personal. Fase 11: es un aviso de estado
         // (opcional), con el enlace de baja, y no sale si el cliente apago esa preferencia o dio de baja la cuenta.
-        var destino = await avisosAlCliente.DestinoAsync(solicitud.IdCliente, ct);
+        // Fase 20: si la envió otra persona con el teléfono de este cliente, no se avisa a la cuenta; el taller la contacta.
+        var destino = solicitud.CorreoDistinto ? null : await avisosAlCliente.DestinoAsync(solicitud.IdCliente, ct);
         var avisa = destino is not null;
         if (destino is not null)
         {
@@ -174,7 +178,9 @@ public sealed class ServicioCotizaciones(
         cotizacion.OtrosCostos = entrada.OtrosCostos!.Value;
         cotizacion.CostoInstalacion = entrada.CostoInstalacion!.Value;
         cotizacion.CostoTraslado = entrada.CostoTraslado!.Value;
-        cotizacion.Descuento = entrada.Descuento ?? 0;
+        cotizacion.Descuento = ValidacionCotizacion.DescuentoEnPesos(entrada);
+        cotizacion.DescuentoPorcentaje = entrada.DescuentoPorcentaje;
+        cotizacion.RequiereInstalacion = ValidacionCotizacion.RequiereInstalacion(entrada);
         cotizacion.Observaciones = ValidacionCotizacion.Limpiar(entrada.Observaciones);
         // Toda edicion cambia la version, aunque solo cambien las lineas.
         db.Entry(cotizacion).Property(c => c.Observaciones).IsModified = true;
@@ -213,7 +219,7 @@ public sealed class ServicioCotizaciones(
 
         var cotizacion = await db.Cotizaciones.Include(c => c.Solicitud)
             .FirstOrDefaultAsync(c => c.IdCotizacion == id && !c.EliminadoLogico && !c.Solicitud!.EliminadoLogico
-                && (quien.IdCliente == null || c.Solicitud.IdCliente == quien.IdCliente), ct);
+                && (quien.IdCliente == null || (c.Solicitud.IdCliente == quien.IdCliente && !c.Solicitud.CorreoDistinto)), ct);
         if (cotizacion is null)
             return new ResultadoCotizacion.NoEncontrada();
         if (!version.AsSpan().SequenceEqual(cotizacion.RowVersion))
@@ -330,7 +336,8 @@ public sealed class ServicioCotizaciones(
     {
         var fila = await db.Cotizaciones.AsNoTracking()
             .Where(c => c.IdCotizacion == id && !c.EliminadoLogico && !c.Solicitud!.EliminadoLogico
-                && (idClienteDueno == null || c.Solicitud.IdCliente == idClienteDueno))
+                // Fase 20: lo que otra persona envió sin cuenta con el teléfono de este cliente no es suyo.
+                && (idClienteDueno == null || (c.Solicitud.IdCliente == idClienteDueno && !c.Solicitud.CorreoDistinto)))
             .Select(c => new
             {
                 c.IdCotizacion,
@@ -344,6 +351,8 @@ public sealed class ServicioCotizaciones(
                 c.CostoInstalacion,
                 c.CostoTraslado,
                 c.Descuento,
+                c.DescuentoPorcentaje,
+                c.RequiereInstalacion,
                 c.TotalCotizacion,
                 c.RowVersion,
                 c.FechaRespuesta,
@@ -381,7 +390,8 @@ public sealed class ServicioCotizaciones(
             MedidasSolicitud.Numero(fila.IdSolicitud), fila.FechaCotizacion, fila.Estado, fila.Cliente, items, materiales,
             fila.CostoMaterialesTotal, (int)fila.CostoManoObra, (int)fila.OtrosCostos, (int)fila.CostoInstalacion, (int)fila.CostoTraslado, fila.TotalCotizacion,
             ValidacionCotizacion.Redondear(fila.TotalCotizacion), fila.Observaciones, new PersonaDelTaller(fila.IdEmpleado, fila.ElaboradaPor),
-            respuesta, fila.Pedido?.IdPedido, fila.Pedido?.EliminadoLogico == true, fila.RowVersion, (int)fila.Descuento);
+            respuesta, fila.Pedido?.IdPedido, fila.Pedido?.EliminadoLogico == true, fila.RowVersion, (int)fila.Descuento,
+            fila.DescuentoPorcentaje, fila.RequiereInstalacion);
     }
 
     // Listado del personal: filtros por estado, fecha (de Chile, incluidas) y cliente; busqueda por numero
@@ -472,7 +482,9 @@ internal static class ConsultasDeCotizacion
         OtrosCostos = entrada.OtrosCostos!.Value,
         CostoInstalacion = entrada.CostoInstalacion!.Value,
         CostoTraslado = entrada.CostoTraslado!.Value,
-        Descuento = entrada.Descuento ?? 0,
+        Descuento = ValidacionCotizacion.DescuentoEnPesos(entrada),
+        DescuentoPorcentaje = entrada.DescuentoPorcentaje,
+        RequiereInstalacion = ValidacionCotizacion.RequiereInstalacion(entrada),
         Estado = EstadosCotizacion.Pendiente,
         Materiales = Lineas(entrada.Materiales)
     };
@@ -491,20 +503,23 @@ internal static class ConsultasDeCotizacion
             Piezas = l.PorMedidas ? l.Piezas : null,
         }).ToList();
 
-    // Fase 19 (E): pone a cada linea por medidas el tipo de calculo de su material y calcula su cantidad y su medida aplicada.
-    // Va antes de Validar: un material que no existe queda sin tipo y lo explica ValidarMaterialesAsync.
+    // Fase 19 (E): pone a cada linea el tipo de calculo de su material y calcula su cantidad y su medida aplicada.
+    // Fase 20 (Fase 5): a todas las lineas, no solo a las por medidas: el tipo decide los decimales de la cantidad y
+    // la medida aplicada (que ya no se escribe a mano). Va antes de Validar: un material que no existe queda sin tipo
+    // y lo explica ValidarMaterialesAsync.
     public static async Task<EntradaCotizacion> ConMedidasAsync(LetrerosHerreradbContext db, EntradaCotizacion entrada, CancellationToken ct)
     {
         var lineas = entrada.Materiales;
-        if (lineas is null || !lineas.Any(l => l.PorMedidas) || lineas.Count > ValidacionCotizacion.MaxLineas)
+        if (lineas is null || lineas.Count == 0 || lineas.Count > ValidacionCotizacion.MaxLineas)
             return entrada;
         var ids = lineas.Select(l => l.IdMaterial).Distinct().ToList();
         var unidades = await db.Materiales.AsNoTracking().Where(m => ids.Contains(m.IdMaterial))
             .ToDictionaryAsync(m => m.IdMaterial, m => m.UnidadMedida, ct);
         return entrada with
         {
-            Materiales = lineas.Select(l => !l.PorMedidas ? l
-                : CalculoMedidas.Resolver(l with { Tipo = CalculoMedidas.TipoDe(unidades.GetValueOrDefault(l.IdMaterial)) })).ToList(),
+            Materiales = lineas.Select(l => unidades.TryGetValue(l.IdMaterial, out var unidad)
+                ? CalculoMedidas.Resolver(l with { Tipo = CalculoMedidas.TipoDe(unidad) })
+                : l).ToList(),
         };
     }
 }
