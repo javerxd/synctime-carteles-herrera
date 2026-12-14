@@ -41,3 +41,10 @@ targetRules = ["generic-api-key"]
 paths = ['''Fase18CorreccionesTests\.cs$''']
 regexes = ['''otra-clave-inventada-9''']
 condition = "AND"
+
+[[allowlists]]
+description = "Fase 20 (14-12-2026): la contraseña INVENTADA «otra-clave-equivocada-1» de la prueba de cuenta deshabilitada con clave incorrecta. Solo esa cadena, en ese archivo y con esa regla."
+targetRules = ["generic-api-key"]
+paths = ['''Fase20CotizarSinCuentaTests\.cs$''']
+regexes = ['''otra-clave-equivocada-1''']
+condition = "AND"

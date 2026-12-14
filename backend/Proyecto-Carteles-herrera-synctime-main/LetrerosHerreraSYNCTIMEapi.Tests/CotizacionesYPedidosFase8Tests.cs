@@ -531,7 +531,7 @@ public sealed class CotizacionesYPedidosFase8Tests(ApiFixture api)
         // Desde la Fase 20 la API no entrega con saldo; un pedido asi queda de antes, y se arma directo en la base.
         await AvanzarAsync(admin, await ConAbonoAsync(admin, pedido, 30_000), "en_proceso", "terminado");
         await api.ConsultarAsync(db => db.Pedidos.Where(p => p.IdPedido == id)
-            .ExecuteUpdateAsync(s => s.SetProperty(p => p.EstadoPedido, "entregado").SetProperty(p => p.FechaEntregaReal, DateTime.Now)));
+            .ExecuteUpdateAsync(s => s.SetProperty(p => p.EstadoPedido, "entregado").SetProperty(p => p.FechaEntregaReal, HoraChile.Convertir(DateTimeOffset.UtcNow))));
         var entregado = await admin.GetAsync($"/api/v1/pedidos/{id}").EsperarAsync(HttpStatusCode.OK);
         Assert.False(entregado.GetProperty("cicloCerrado").GetBoolean());
         var pagado = await Abonar(admin, id, 50_000).EsperarAsync(HttpStatusCode.Created);
@@ -568,7 +568,7 @@ public sealed class CotizacionesYPedidosFase8Tests(ApiFixture api)
         var terminado = await AvanzarAsync(admin, await ConAbonoAsync(admin, await PedidoAsync(40_000), 10_000), "en_proceso", "terminado");
         var idEntregado = terminado.GetProperty("idPedido").GetInt32();
         await api.ConsultarAsync(db => db.Pedidos.Where(p => p.IdPedido == idEntregado)
-            .ExecuteUpdateAsync(s => s.SetProperty(p => p.EstadoPedido, "entregado").SetProperty(p => p.FechaEntregaReal, DateTime.Now)));
+            .ExecuteUpdateAsync(s => s.SetProperty(p => p.EstadoPedido, "entregado").SetProperty(p => p.FechaEntregaReal, HoraChile.Convertir(DateTimeOffset.UtcNow))));
         var entregadoSinPagar = await admin.GetAsync($"/api/v1/pedidos/{idEntregado}").EsperarAsync(HttpStatusCode.OK);
 
         // El resumen cubre todo el filtro, aunque la pagina traiga una sola fila.

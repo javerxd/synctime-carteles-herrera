@@ -10,6 +10,7 @@ import { EstructuraLateral } from '../estructuras/EstructuraLateral';
 import Auditoria from '../paginas/auditoria/Auditoria';
 import { textoValor } from '../paginas/auditoria/reglasAuditoria';
 import { CampoRut } from '../paginas/compartidos/CampoRut';
+import { formatearFechaHora } from '../utilidades/formato';
 
 // Fase 20 (revisión de la profesora Morelia, cierre): correcciones de diseño en todo el sistema.
 //   1. Los campos de una misma fila quedan parejos: la etiqueta y el cuadro no suben ni bajan porque un vecino tenga una ayuda
@@ -125,7 +126,7 @@ describe('el detalle de la auditoría se abre en una ventana', () => {
     fireEvent.click(boton);
     const ventana = await screen.findByRole('dialog', { name: 'Detalle del registro de auditoría' });
     const dato = (etiqueta) => within(ventana).getByText(etiqueta, { selector: 'dt' }).nextElementSibling;
-    expect(dato('Fecha (Chile)')).toHaveTextContent('13-12-2026 23:48');
+    expect(dato('Fecha (Chile)')).toHaveTextContent(formatearFechaHora(REGISTRO.fecha));
     expect(dato('Quién')).toHaveTextContent('Marta Fuentes');
     expect(dato('Quién')).toHaveTextContent('dueño');
     expect(dato('Acción')).toHaveTextContent('Creó');
