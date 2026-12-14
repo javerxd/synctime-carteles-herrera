@@ -89,3 +89,33 @@ export async function todasLasPaginas(ruta, parametros = {}, { maximo = 10 } = {
   }
   return filas;
 }
+
+/**
+ * Fase 20 (Fase 3 del prompt): el contenido de la portada. Las tres tarjetas de «Sobre nosotros» se editan (no se crean ni
+ * borran); la trayectoria es una sola ficha; los hitos (hasta cinco) y los testimonios se crean, editan y eliminan. Todo con la
+ * versión vista (If-Match).
+ */
+export const nosotros = {
+  tarjetas: () => api.get('/nosotros/tarjetas'),
+  editarTarjeta: (orden, datos, rowVersion) => api.put(`/nosotros/tarjetas/${orden}`, datos, siVersion(rowVersion)),
+  trayectoria: () => api.get('/nosotros/trayectoria'),
+  editarTrayectoria: (datos, rowVersion) => api.put('/nosotros/trayectoria', datos, siVersion(rowVersion)),
+  hitos: () => api.get('/nosotros/hitos'),
+  crearHito: (datos) => api.post('/nosotros/hitos', datos),
+  editarHito: (id, datos, rowVersion) => api.put(`/nosotros/hitos/${id}`, datos, siVersion(rowVersion)),
+  async eliminarHito(id, rowVersion) {
+    await api.delete(`/nosotros/hitos/${id}`, siVersion(rowVersion));
+  },
+};
+
+// Fase 20 (Fase 10): reseñas de Google copiadas a mano, y la nota promedio y el total del perfil.
+export const testimonios = {
+  listar: () => api.get('/testimonios'),
+  resumen: () => api.get('/testimonios/resumen'),
+  guardarResumen: (datos, rowVersion) => api.put('/testimonios/resumen', datos, siVersion(rowVersion)),
+  crear: (datos) => api.post('/testimonios', datos),
+  editar: (id, datos, rowVersion) => api.put(`/testimonios/${id}`, datos, siVersion(rowVersion)),
+  async eliminar(id, rowVersion) {
+    await api.delete(`/testimonios/${id}`, siVersion(rowVersion));
+  },
+};

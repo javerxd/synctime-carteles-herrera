@@ -36,7 +36,7 @@ export function ComprobandoSesion() {
 /**
  * Protege las rutas del panel del taller. Sin sesión del personal, lleva al ingreso y recuerda
  * adónde quería ir; con sesión pero sin el rol, muestra la página 403 en vez de esconder el motivo.
- * Los roles reales son dueño, administrador, diseñador y operario (docs/api/permisos.md).
+ * Los roles reales son dueño, administrador y operario (docs/api/permisos.md).
  */
 export function RequierePersonal({ roles, children }) {
   const { usuario, esPersonal, tieneRol, motivoCierre, comprobando, falloComprobacion } = useSesion();

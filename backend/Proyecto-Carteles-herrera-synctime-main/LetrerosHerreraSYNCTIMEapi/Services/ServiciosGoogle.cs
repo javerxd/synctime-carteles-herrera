@@ -26,6 +26,8 @@ public abstract record ResultadoGoogle
     public sealed record CuentaExistente : ResultadoGoogle;
     // El token, el nonce o la cuenta no sirven. Una sola respuesta para todos los motivos: no se revela cual fue.
     public sealed record TokenInvalido : ResultadoGoogle;
+    // Fase 20: la cuenta la deshabilitó el personal: se muestra el mensaje (una baja sigue siendo TokenInvalido).
+    public sealed record CuentaDeshabilitada : ResultadoGoogle;
     public sealed record PaseInvalido : ResultadoGoogle;
     public sealed record NoDisponible : ResultadoGoogle;
     public sealed record NoConfigurado : ResultadoGoogle;
@@ -97,11 +99,21 @@ public sealed class ServicioGoogle(
 
         var vinculada = await db.IdentidadesExternas.Include(i => i.Cliente).Include(i => i.Empleado)
             .FirstOrDefaultAsync(i => i.Proveedor == ReglasGoogle.Proveedor && i.Sub == identidad.Sub, ct);
+        if (vinculada?.Cliente is { Activo: false, InhabilitadoEn: null })
+            return new ResultadoGoogle.CuentaDeshabilitada();
         // Fase 14C: la identidad es de un cliente o de un empleado. Un empleado entra solo si sigue activo.
         var habilitada = vinculada?.Cliente is { Activo: true, InhabilitadoEn: null } || vinculada?.Empleado is { Activo: true };
         var conElCorreo = vinculada is not null ? null : await db.Clientes.AsNoTracking().Where(c => c.Email == identidad.Correo)
-            .Select(c => new { c.Activo, c.InhabilitadoEn, TieneAccesoWeb = c.PasswordHash != null || c.IdentidadesExternas.Any() })
+            .Select(c => new
+            {
+                c.Activo,
+                c.InhabilitadoEn,
+                TieneAccesoWeb = c.PasswordHash != null || c.IdentidadesExternas.Any(),
+                CotizoSinCuenta = c.Solicitudes.Any(s => s.SolicitanteCorreo == c.Email && !s.CorreoDistinto)
+            })
             .FirstOrDefaultAsync(ct);
+        if (conElCorreo is { Activo: false, InhabilitadoEn: null })
+            return new ResultadoGoogle.CuentaDeshabilitada();
         if (conElCorreo is { } existente)
         {
             // Una cuenta dada de baja o desactivada no entra ni se vuelve a crear por Google: igual que un token malo, sin decir que existia.
@@ -111,8 +123,10 @@ public sealed class ServicioGoogle(
                 return new ResultadoGoogle.TokenInvalido();
             }
             // Un cliente del local con correo pero sin acceso web: no tiene contraseña que usar ni se puede recuperar. Se le dice como activarlo.
+            // Fase 20: si cotizó sin cuenta con ese correo, crea su acceso con el código que llega a ese correo.
             if (!existente.TieneAccesoWeb)
-                return new ResultadoGoogle.Conflicto("sin_acceso_web", ServicioMiCuenta.MensajeTelefonoDelTaller);
+                return new ResultadoGoogle.Conflicto("sin_acceso_web",
+                    existente.CotizoSinCuenta ? ServicioMiCuenta.MensajeActivarConCodigo : ServicioMiCuenta.MensajeTelefonoDelTaller);
         }
         var correoTieneCuenta = conElCorreo is not null;
         // Fase 14C: el correo de un empleado. Desactivado, igual que un token malo: no se revela que la cuenta existia.

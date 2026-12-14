@@ -71,9 +71,12 @@ export const LIMITES = {
   nombreMaterial: 100, unidad: 20, titulo: 100, descripcionPublicacion: 1000, nombrePersona: MAXIMO_CARACTERES, correo: 254, medidaCm: 5000,
 };
 
-export const CATEGORIA_VACIA = { nombre: '', descripcion: '' };
-export const categoriaDesdeApi = (c) => ({ nombre: c?.nombre ?? '', descripcion: c?.descripcion ?? '' });
-export const categoriaParaApi = (f) => ({ nombre: texto(f.nombre), descripcion: opcional(f.descripcion) });
+// Fase 20: la categoría es un servicio de la portada, con su imagen representativa (opcional).
+export const imagenDesdeApi = (r) =>
+  r?.imagen ? { idImagen: r.idImagen ?? r.imagen.idImagen ?? null, urlMiniatura: r.imagen.urlMiniatura, urlGrande: r.imagen.urlGrande } : null;
+export const CATEGORIA_VACIA = { nombre: '', descripcion: '', imagen: null };
+export const categoriaDesdeApi = (c) => ({ nombre: c?.nombre ?? '', descripcion: c?.descripcion ?? '', imagen: imagenDesdeApi(c) });
+export const categoriaParaApi = (f) => ({ nombre: texto(f.nombre), descripcion: opcional(f.descripcion), idImagen: f.imagen?.idImagen ?? null });
 export function validarCategoria(f) {
   return limpiar({
     nombre: largo(f.nombre, { min: 2, max: LIMITES.nombreCategoria, vacio: 'Escribe el nombre de la categoría.', etiqueta: 'El nombre' }),
@@ -102,13 +105,26 @@ export function validarProducto(f) {
 
 // ── Materiales ──
 
+// Fase 20 (Fase 5): la unidad es una lista cerrada, la misma de la API (UnidadesMaterial) y del CHECK de la base.
+export const OPCIONES_UNIDAD = [
+  { valor: 'm', texto: 'm · metro lineal (longitud)' },
+  { valor: 'm²', texto: 'm² · metro cuadrado (área)' },
+  { valor: 'L', texto: 'L · litro (volumen)' },
+  { valor: 'g', texto: 'g · gramo (masa)' },
+  { valor: 'unidad', texto: 'unidad · piezas' },
+];
+const UNIDADES = new Set(OPCIONES_UNIDAD.map((o) => o.valor));
+
 export const MATERIAL_VACIO = { nombre: '', unidadMedida: '', costoUnitarioAprox: '' };
-export const materialDesdeApi = (m) => ({ nombre: m?.nombre ?? '', unidadMedida: m?.unidadMedida ?? '', costoUnitarioAprox: entero(m?.costoUnitarioAprox) });
+// Una unidad que no está en la lista (no debería quedar ninguna tras la migración) obliga a elegir una.
+export const materialDesdeApi = (m) => ({
+  nombre: m?.nombre ?? '', unidadMedida: UNIDADES.has(m?.unidadMedida) ? m.unidadMedida : '', costoUnitarioAprox: entero(m?.costoUnitarioAprox),
+});
 export const materialParaApi = (f) => ({ nombre: texto(f.nombre), unidadMedida: texto(f.unidadMedida), costoUnitarioAprox: montoParaApi(f.costoUnitarioAprox) });
 export function validarMaterial(f) {
   return limpiar({
     nombre: largo(f.nombre, { min: 2, max: LIMITES.nombreMaterial, vacio: 'Escribe el nombre del material.', etiqueta: 'El nombre' }),
-    unidadMedida: largo(f.unidadMedida, { min: 1, max: LIMITES.unidad, vacio: 'Escribe la unidad de medida, por ejemplo m2.', etiqueta: 'La unidad' }),
+    unidadMedida: UNIDADES.has(f.unidadMedida) ? null : 'Elige la unidad de medida.',
     costoUnitarioAprox: errorPesos(f.costoUnitarioAprox, { requerido: true, etiqueta: 'el costo unitario aproximado' }),
   });
 }
@@ -140,7 +156,7 @@ export const publicacionDesdeApi = (p) => ({
   idProducto: entero(p?.idProducto),
   titulo: p?.titulo ?? '',
   descripcion: p?.descripcion ?? '',
-  imagen: p?.imagen ? { idImagen: p.idImagen ?? p.imagen.idImagen ?? null, urlMiniatura: p.imagen.urlMiniatura, urlGrande: p.imagen.urlGrande } : null,
+  imagen: imagenDesdeApi(p),
   ancho: mmACm(p?.anchoMm),
   alto: mmACm(p?.altoMm),
   precioReferencial: entero(p?.precioReferencial),
@@ -176,7 +192,6 @@ export function validarPublicacion(f, { logoAutorizado = false } = {}) {
     descripcion: largo(f.descripcion, { max: LIMITES.descripcionPublicacion, etiqueta: 'La descripción' }),
     ancho: errorMedida(f.ancho, 'el ancho'),
     alto: errorMedida(f.alto, 'el alto'),
-    precioReferencial: errorPesos(f.precioReferencial, { etiqueta: 'el precio' }),
     visible: f.visible && !puedeSerVisible({ incluyeLogoCliente: f.incluyeLogoCliente, logoAutorizado }) ? MENSAJE_LOGO : null,
   };
   if (!errores.ancho && !errores.alto && (numero(f.ancho) === null) !== (numero(f.alto) === null)) {
@@ -190,9 +205,26 @@ export function validarPublicacion(f, { logoAutorizado = false } = {}) {
 export const ROLES = {
   dueño: 'Dueño',
   administrador: 'Administrador',
-  diseñador: 'Diseñador',
   operario: 'Operario',
 };
+
+/**
+ * Fase 20 (Personal): hay un solo dueño (el primero que se creó). El dueño asigna administrador u operario; el
+ * administrador, solo operario. Lo mismo valida la API (403 solo_dueno, 409 un_solo_dueno).
+ */
+export const MENSAJE_SOLO_DUENO = 'Solo el dueño gestiona a los administradores y su propia ficha. Tú puedes gestionar operarios.';
+
+export function rolesAsignables(miRol) {
+  if (miRol === 'dueño') return ['administrador', 'operario'];
+  if (miRol === 'administrador') return ['operario'];
+  return [];
+}
+
+/** ¿Puede quien tiene `miRol` editar o desactivar a una persona con `rolPersona`? (Su propia ficha la edita cada uno.) */
+export function puedeGestionarPersona(miRol, rolPersona) {
+  if (miRol === 'dueño') return true;
+  return miRol === 'administrador' && rolPersona === 'operario';
+}
 
 const CORREO = /^[^\s@;,"]+@[^\s@;,"]+\.[^\s@;,"]+$/;
 
@@ -215,7 +247,7 @@ export function requierePasswordEmpleado(f, registro) {
 
 export function empleadoParaApi(f, { nuevo = false, requierePassword = false } = {}) {
   const datos = {
-    rut: texto(f.rut), nombre: texto(f.nombre), apellido: texto(f.apellido), telefono: texto(f.telefono).replace(/\s/g, ''),
+    rut: rutCorto(texto(f.rut)), nombre: texto(f.nombre), apellido: texto(f.apellido), telefono: texto(f.telefono).replace(/\s/g, ''),
     email: texto(f.email).toLowerCase(), rol: f.rol,
   };
   if (nuevo) return { ...datos, password: f.password, passwordActual: f.passwordActual };

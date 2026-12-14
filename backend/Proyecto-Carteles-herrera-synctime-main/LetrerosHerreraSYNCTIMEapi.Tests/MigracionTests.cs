@@ -421,11 +421,31 @@ public sealed class MigracionTests(ApiFixture api)
     }
 
     [Fact]
+    public async Task LasExportaciones_SoloSonDelDashboard_EnExcelOPdf()
+    {
+        // Fase 20 (Fase 11): los reportes operativo, gerencial y parametrizable, y el CSV, se eliminaron.
+        var reporte = (await Valores("SELECT definition AS Value FROM sys.check_constraints WHERE name = 'ck_trabajos_exportacion_reporte'")).Single();
+        var formato = (await Valores("SELECT definition AS Value FROM sys.check_constraints WHERE name = 'ck_trabajos_exportacion_formato'")).Single();
+
+        Assert.Contains("'dashboard'", reporte);
+        Assert.DoesNotContain("operativo", reporte);
+        Assert.Contains("'xlsx'", formato);
+        Assert.Contains("'pdf'", formato);
+        Assert.DoesNotContain("csv", formato);
+    }
+
+    [Fact]
     public async Task Migrations_CreateEveryCheckConstraint()
     {
         var restricciones = await Valores("SELECT name AS Value FROM sys.check_constraints");
 
-        Assert.Equal(78, restricciones.Count);   // 69 + las 6 de trabajos_exportacion (fase 13A) + la del proveedor de identidades_externas (fase 14A) + la del destino (fase 14C) + ck_cot_mat_medidas (fase 19)
+        Assert.Equal(91, restricciones.Count);   // 69 + las 6 de trabajos_exportacion (fase 13A) + la del proveedor de identidades_externas (fase 14A) + la del destino (fase 14C) + ck_cot_mat_medidas (fase 19) + 3 de la portada (fase 20) + 3 de unidades y redondeo (fase 20, Fase 5) + ck_adjuntos_solicitud_letrero (fase 20, Fase 7) + 2 de descuento e instalación (fase 20, Fase 8) + 4 de las reseñas de Google (fase 20, Fase 10)
+        // Fase 20 (Fase 10): estrellas de 1 a 5, y un solo resumen de Google con nota de 1,0 a 5,0 y total positivo.
+        foreach (var nombre in new[] { "ck_testimonios_estrellas", "ck_resumen_resenas_google_unico", "ck_resumen_resenas_google_nota", "ck_resumen_resenas_google_total" })
+            Assert.Contains(nombre, restricciones);
+        // Fase 20: el orden y el encuadre de las tarjetas de «Sobre nosotros», y una sola fila de trayectoria.
+        foreach (var nombre in new[] { "ck_nosotros_tarjetas_orden", "ck_nosotros_tarjetas_encuadre", "ck_trayectoria_unica" })
+            Assert.Contains(nombre, restricciones);
         foreach (var nombre in new[] { "ck_trabajos_exportacion_reporte", "ck_trabajos_exportacion_formato", "ck_trabajos_exportacion_estado",
             "ck_trabajos_exportacion_intentos", "ck_trabajos_exportacion_listo", "ck_trabajos_exportacion_fallido", "ck_identidades_externas_proveedor", "ck_identidades_externas_destino", "ck_cot_mat_medidas" })
             Assert.Contains(nombre, restricciones);
@@ -480,7 +500,7 @@ public sealed class MigracionTests(ApiFixture api)
         var definicion = Assert.Single(await Valores("SELECT definition AS Value FROM sys.check_constraints WHERE name = 'ck_empleados_rol'"));
 
         Assert.Contains("dueño", definicion);
-        Assert.Contains("diseñador", definicion);
+        Assert.DoesNotContain("diseñador", definicion);
     }
 
     [Fact]
@@ -494,7 +514,10 @@ public sealed class MigracionTests(ApiFixture api)
             ["fk_adjuntos_solicitud_solicitud", "fk_codigos_cuenta_cliente", "fk_codigos_cuenta_empleado", "fk_cot_mat_cotizacion", "fk_cotizaciones_solicitud",
              // Fase 14A: la identidad de Google se va con su cuenta.
              // Fase 14C: la del empleado tambien.
-             "fk_identidades_externas_cliente", "fk_identidades_externas_empleado", "fk_producto_medidas_fijas_producto", "fk_producto_opciones_producto", "fk_sol_detalles_solicitud", "fk_solicitudes_historial_solicitud", "fk_tokens_renovacion_cliente", "fk_tokens_renovacion_empleado"],
+             "fk_identidades_externas_cliente", "fk_identidades_externas_empleado", "fk_producto_medidas_fijas_producto", "fk_producto_opciones_producto",
+             // Fase 20 (Fase 10): sin «Valóranos!», las reseñas ya no dependen de un pedido.
+             "fk_sol_detalles_solicitud", "fk_solicitudes_historial_solicitud",
+             "fk_tokens_renovacion_cliente", "fk_tokens_renovacion_empleado"],
             enCascada.Order());
     }
 

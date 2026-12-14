@@ -12,6 +12,8 @@ public static class CodigosMantenedores
     public const string EnUso = "en_uso";
     public const string Propio = "propio";
     public const string UltimoDueno = "ultimo_dueno";
+    public const string SoloDueno = "solo_dueno";
+    public const string UnSoloDueno = "un_solo_dueno";
     public const string LogoSinAutorizacion = "logo_sin_autorizacion";
     public const string UltimoDestino = "ultimo_destino";
     public const string ReemplazoPendiente = "reemplazo_pendiente";
@@ -47,9 +49,44 @@ public static class FiltroActivo
     }
 }
 
-public sealed record EntradaCategoria(string? Nombre, string? Descripcion);
+// Fase 20: la imagen del servicio en la portada (opcional; la sube antes /api/v1/imagenes).
+public sealed record EntradaCategoria(string? Nombre, string? Descripcion, int? IdImagen = null);
 public sealed record EntradaProducto(int? IdCategoria, string? Nombre, string? Descripcion, decimal? PrecioBaseRef);
 public sealed record EntradaMaterialMantenedor(string? Nombre, string? UnidadMedida, decimal? CostoUnitarioAprox);
+
+// Fase 20 (Fase 5 del prompt maestro): las unidades de un material son una lista cerrada, la misma del CHECK
+// ck_materiales_unidad y del <select> del mantenedor. Deciden el calculo de la cotizacion: m (metro lineal),
+// m² (area), L (volumen) y g (masa) con decimales, y unidad (piezas) entera.
+public static class UnidadesMaterial
+{
+    public const string Metro = "m";
+    public const string MetroCuadrado = "m²";
+    public const string Litro = "L";
+    public const string Gramo = "g";
+    public const string Unidad = "unidad";
+
+    public static readonly string[] Todas = [Metro, MetroCuadrado, Litro, Gramo, Unidad];
+
+    // Exacta (ordinal): «l» o «M²» no son unidades validas.
+    public static bool Existe(string? unidad) => unidad is not null && Todas.Contains(unidad, StringComparer.Ordinal);
+
+    private static readonly Dictionary<string, string> Anteriores = new(StringComparer.Ordinal)
+    {
+        ["m2"] = MetroCuadrado, ["m²"] = MetroCuadrado, ["mt2"] = MetroCuadrado, ["mts2"] = MetroCuadrado,
+        ["metro cuadrado"] = MetroCuadrado, ["metros cuadrados"] = MetroCuadrado,
+        ["m"] = Metro, ["ml"] = Metro, ["mt"] = Metro, ["mts"] = Metro, ["metro"] = Metro, ["metros"] = Metro,
+        ["metro lineal"] = Metro, ["metros lineales"] = Metro,
+        ["l"] = Litro, ["lt"] = Litro, ["lts"] = Litro, ["litro"] = Litro, ["litros"] = Litro,
+        ["g"] = Gramo, ["gr"] = Gramo, ["grs"] = Gramo, ["gramo"] = Gramo, ["gramos"] = Gramo,
+        ["u"] = Unidad, ["un"] = Unidad, ["und"] = Unidad, ["unidad"] = Unidad, ["unidades"] = Unidad,
+        ["pieza"] = Unidad, ["piezas"] = Unidad,
+    };
+
+    // La unidad nueva de una unidad escrita antes de la lista cerrada, o null si no hay un mapeo seguro (la
+    // migracion UnidadesMaterialesYRedondeoClp se detiene en ese caso: nada desconocido pasa a «unidad»).
+    public static string? Mapear(string? anterior) =>
+        Anteriores.TryGetValue((anterior ?? "").Trim().ToLowerInvariant(), out var nueva) ? nueva : null;
+}
 public sealed record EntradaEmpleado(string? Rut, string? Nombre, string? Apellido, string? Telefono, string? Email, string? Rol);
 public sealed record EntradaCartel(bool AbiertoEnLocal, string? MensajeEstado, string? TiempoEstimadoRegreso);
 
@@ -131,7 +168,8 @@ public static class ValidacionMantenedores
     {
         var errores = new Dictionary<string, string[]>();
         Texto(errores, "nombre", e.Nombre, 2, LargoNombreMaterial, "El nombre");
-        Texto(errores, "unidadMedida", e.UnidadMedida, 1, LargoUnidad, "La unidad de medida");
+        if (!UnidadesMaterial.Existe(e.UnidadMedida?.Trim()))
+            errores["unidadMedida"] = ["Elige la unidad de medida: m (metro lineal), m² (área), L (volumen), g (masa) o unidad (piezas)."];
         if (e.CostoUnitarioAprox is not decimal costo)
             errores["costoUnitarioAprox"] = ["Escribe el costo unitario aproximado."];
         else if (!Reglas.EsMontoEnPesos(costo))
@@ -195,6 +233,21 @@ public static class ReglasPersonal
 {
     public const string MensajePropio = "No puedes desactivarte ni cambiarte el rol a ti mismo. Pídeselo a otra persona de gestión.";
     public const string MensajeUltimoDueno = "Debe quedar al menos un dueño activo en el taller.";
+    public const string MensajeSoloDueno = "Solo el dueño gestiona a los administradores. Tú puedes crear, editar y desactivar operarios.";
+    public const string MensajeUnSoloDueno = "El taller tiene un solo dueño: el primero que se creó. Elige administrador u operario.";
+
+    // Fase 20 (Personal): hay un solo dueño; solo él gestiona administradores (y su propia ficha); el administrador
+    // gestiona operarios. rolActual null es un alta. null si se puede; si no, SoloDueno (403) o UnSoloDueno (409).
+    public static string? RevisarPermiso(string rolQuienCambia, string? rolActual, string rolNuevo)
+    {
+        if (rolNuevo == Security.Roles.Dueno && rolActual != Security.Roles.Dueno)
+            return CodigosMantenedores.UnSoloDueno;
+        if (rolQuienCambia == Security.Roles.Dueno)
+            return null;
+        var soloOperarios = rolQuienCambia == Security.Roles.Administrador
+            && rolNuevo == Security.Roles.Operario && rolActual is null or Security.Roles.Operario;
+        return soloOperarios ? null : CodigosMantenedores.SoloDueno;
+    }
 
     // null si el cambio se puede hacer; si no, el codigo del 409. duenosActivos cuenta al empleado si hoy es
     // dueño activo.

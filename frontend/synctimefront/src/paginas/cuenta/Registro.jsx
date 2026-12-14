@@ -30,7 +30,7 @@ export default function Registro() {
   const documentos = useConsulta('documentos-legales', publico.documentosLegales);
   const formulario = useFormulario({ inicial: VACIO, validar: validarRegistro, orden: ORDEN_REGISTRO });
   const { datos, refFormulario, propiedades } = formulario;
-  const [estado, setEstado] = useState({ enviando: false, error: null });
+  const [estado, setEstado] = useState({ enviando: false, error: null, codigo: null });
   const refResultado = useRef(null);
 
   useEffect(() => {
@@ -84,7 +84,7 @@ export default function Registro() {
       }
       // 409: el correo, el teléfono o el RUT ya tienen cuenta, o los documentos cambiaron mientras tanto.
       if (error?.estado === 409) documentos.recargar();
-      setEstado({ enviando: false, error: error?.message || 'No pudimos crear tu cuenta. Inténtalo de nuevo en unos minutos.' });
+      setEstado({ enviando: false, error: error?.message || 'No pudimos crear tu cuenta. Inténtalo de nuevo en unos minutos.', codigo: error?.codigo ?? null });
     }
   }
 
@@ -104,7 +104,12 @@ export default function Registro() {
 
         <form ref={refFormulario} className={estilos.formulario} onSubmit={enviar} noValidate>
           <div ref={refResultado} tabIndex={-1} className={estilos.resultado}>
-            {estado.error && <Aviso tono="peligro" titulo={estado.error} />}
+            {/* Fase 20: el correo ya envió una solicitud sin cuenta; el acceso se crea con un código, no con un registro nuevo. */}
+            {estado.error && estado.codigo === 'activar_con_codigo' ? (
+              <Aviso tono="aviso" titulo={estado.error}>
+                <Enlace como={Link} to="/cuenta/recuperar" state={{ correo: formulario.datos.correo }}>Crear mi acceso con un código</Enlace>
+              </Aviso>
+            ) : estado.error && <Aviso tono="peligro" titulo={estado.error} />}
           </div>
 
           <Campo etiqueta="Nombre" soloLetras requerido maxLength={LIMITES.nombre} autoComplete="given-name" {...texto('nombre')} />

@@ -131,6 +131,11 @@ export function textoFranja(desde, hasta) {
   return `${corta(desde)} a ${corta(hasta)}`;
 }
 
+/** Fase 20 (Personal): «Hugo Vera está en el local atendiendo de 13:00 a 17:00». */
+export function textoAtencion(nombre, desde, hasta) {
+  return `${String(nombre ?? '').trim()} está en el local atendiendo de ${textoFranja(desde, hasta)}`;
+}
+
 /**
  * Disponibilidad de todo el personal (GET /disponibilidad) agrupada por persona, con sus franjas por día.
  * Acepta personas con sus franjas ([{ idEmpleado, nombre, franjas }]) o una fila por franja.

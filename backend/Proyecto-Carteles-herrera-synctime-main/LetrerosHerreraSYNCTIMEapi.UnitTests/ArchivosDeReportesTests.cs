@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using DocumentFormat.OpenXml.Packaging;
 using DocumentFormat.OpenXml.Spreadsheet;
 using LetrerosHerreraSYNCTIMEapi.Infraestructura.Reportes;
@@ -260,6 +260,41 @@ public class ArchivosDeReportesTests
         Assert.All(fuentes, f => Assert.Contains("PlusJakartaSans", f!.Replace(" ", "")));
     }
 
+    // Fase 20 (Fase 11): con las nueve columnas del reporte de pedidos y cifras grandes, nada se sale del margen derecho de 15 mm
+    // (antes la columna «Saldo» quedaba cortada fuera de la hoja).
+    [Fact]
+    public void Pdf_ConNueveColumnas_ElSaldoNoSeSaleDelMargenDerecho()
+    {
+        var filas = Enumerable.Range(1, 40).Select(i => new object?[]
+        {
+            i * 1_000, $"Cliente con un nombre bastante largo número {i}", new DateOnly(2026, 11, 5), new DateOnly(2026, 12, 20),
+            "En proceso", "Abonado", 123_456_789, 23_456_789, 100_000_000
+        }).ToList();
+        var tabla = new TablaReporte("pedidos", "Pedidos",
+        [
+            new ColumnaReporte("id", "Pedido N.º", TiposColumna.Entero),
+            new ColumnaReporte("cliente", "Cliente", TiposColumna.Texto),
+            new ColumnaReporte("fecha", "Fecha del pedido", TiposColumna.Fecha),
+            new ColumnaReporte("estimada", "Entrega estimada", TiposColumna.Fecha),
+            new ColumnaReporte("estado", "Estado del pedido", TiposColumna.Texto),
+            new ColumnaReporte("pago", "Estado de pago", TiposColumna.Texto),
+            new ColumnaReporte("monto", "Monto", TiposColumna.Pesos, Suma: true),
+            new ColumnaReporte("abonado", "Abonado", TiposColumna.Pesos, Suma: true),
+            new ColumnaReporte("saldo", "Saldo", TiposColumna.Pesos, Suma: true)
+        ], filas, Principal: true);
+        var documento = new DocumentoReporte("parametrizable", "Reporte parametrizable", Emision, [], [tabla], [], []);
+
+        using var pdf = PdfDocument.Open(GeneradorPdf.Generar(documento));
+        const double margen = 15 / 25.4 * 72;
+        for (var i = 1; i <= pdf.NumberOfPages; i++)
+        {
+            var pagina = pdf.GetPage(i);
+            var fuera = pagina.GetWords().Where(w => w.BoundingBox.Right > pagina.Width - margen + 0.5).Select(w => w.Text).ToList();
+            Assert.True(fuera.Count == 0, $"Página {i}: se salen del margen {string.Join(", ", fuera.Take(5))}");
+        }
+        Assert.Contains("$100.000.000", TextoDe(pdf.GetPage(1)));
+    }
+
     [Fact]
     public void Pdf_EsUnaHojaA4Horizontal()
     {
@@ -396,7 +431,6 @@ public class ArchivosDeReportesTests
         var documento = Documento(pedidos: 60, conGraficos: true);
         File.WriteAllBytes(Path.Combine(carpeta, "ejemplo.pdf"), GeneradorPdf.Generar(documento));
         File.WriteAllBytes(Path.Combine(carpeta, "ejemplo.xlsx"), GeneradorExcel.Generar(documento));
-        File.WriteAllBytes(Path.Combine(carpeta, "ejemplo.csv"), GeneradorCsv.Generar(documento));
     }
 
     // Medicion (no es una prueba): con SYNCTIME_MEDIR_REPORTES=1 escribe cuanto tardan y pesan los tres formatos con 10.000 y 50.000 filas.
@@ -410,7 +444,7 @@ public class ArchivosDeReportesTests
         {
             var documento = Documento(pedidos: filas);
             foreach (var (nombre, generar) in new (string, Func<byte[]>)[]
-                { ("csv", () => GeneradorCsv.Generar(documento)), ("xlsx", () => GeneradorExcel.Generar(documento)), ("pdf", () => GeneradorPdf.Generar(documento)) })
+                { ("xlsx", () => GeneradorExcel.Generar(documento)), ("pdf", () => GeneradorPdf.Generar(documento)) })
             {
                 var memoria = GC.GetTotalMemory(true);
                 var reloj = Stopwatch.StartNew();

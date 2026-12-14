@@ -1,0 +1,100 @@
+/* Fase 20 (Fase 10): los «3 pasos» de /consultas, en la columna derecha: el título y, debajo, una línea de tiempo numerada. */
+.bloque {
+  display: grid;
+  gap: var(--espacio-6);
+  align-content: start;
+  padding: var(--espacio-8);
+  border: 1px solid var(--color-borde);
+  border-radius: var(--radio-lg);
+  background: var(--color-superficie);
+  box-shadow: var(--sombra-reposo);
+}
+
+@media (max-width: 40rem) {
+  .bloque {
+    padding: var(--espacio-6);
+  }
+}
+
+.titulo {
+  margin: 0;
+  font-size: clamp(1.5rem, 1.2rem + 1vw, 2rem);
+  font-weight: 800;
+  line-height: 1.15;
+  text-wrap: balance;
+}
+
+.titulo span {
+  display: block;
+  color: var(--color-texto-secundario);
+}
+
+.bajada {
+  margin: var(--espacio-3) 0 0;
+  color: var(--color-texto-secundario);
+}
+
+.pasos {
+  display: grid;
+  gap: var(--espacio-6);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.paso {
+  position: relative;
+  display: grid;
+  grid-template-columns: 2.25rem minmax(0, 1fr);
+  gap: var(--espacio-4);
+}
+
+/* La línea punteada que une los números */
+.paso:not(:last-child)::before {
+  content: '';
+  position: absolute;
+  top: 2.5rem;
+  bottom: calc(-1 * var(--espacio-6) + 0.25rem);
+  left: calc(1.125rem - 0.5px);
+  border-left: 1px dashed var(--color-borde-fuerte);
+}
+
+.numero {
+  display: grid;
+  place-items: center;
+  inline-size: 2.25rem;
+  block-size: 2.25rem;
+  border: 1px solid var(--color-borde-fuerte);
+  border-radius: 50%;
+  background: var(--color-superficie);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.paso:first-child .numero {
+  border-color: var(--color-acento);
+  background: var(--color-acento);
+  color: var(--color-sobre-acento);
+}
+
+.cuerpo {
+  display: grid;
+  justify-items: start;
+  gap: var(--espacio-1);
+}
+
+.tituloPaso {
+  margin: 0;
+  font-size: var(--tamano-lg);
+  font-weight: var(--peso-seminegrita);
+}
+
+.textoPaso {
+  margin: 0;
+  color: var(--color-texto-secundario);
+  line-height: var(--interlineado-texto);
+}
+
+.accion {
+  margin-top: var(--espacio-2);
+}

@@ -25,7 +25,7 @@ public static class CotizacionLista
                 new DatoCorreo("Instalación", Partida(cotizacion.CostoInstalacion)),
                 new DatoCorreo("Traslado", Partida(cotizacion.CostoTraslado)),
                 // Fase 19 (E): el descuento ya va restado del total.
-                new DatoCorreo("Descuento", cotizacion.Descuento > 0 ? $"−{FormatoChile.Pesos(cotizacion.Descuento)}" : "Sin descuento"),
+                new DatoCorreo("Descuento", Descuento(cotizacion)),
                 new DatoCorreo("Total", $"{total} (IVA incluido)"));
 
         if (cotizacion.Items.Count > 0)
@@ -49,6 +49,12 @@ public static class CotizacionLista
     }
 
     public const string SinCosto = "Sin costo";
+
+    // Fase 20: un descuento dado en porcentaje se muestra en «%», como en la cotización del cliente.
+    private static string Descuento(FichaCotizacion cotizacion) => cotizacion.Descuento <= 0 ? "Sin descuento"
+        : cotizacion.DescuentoPorcentaje is decimal porcentaje
+            ? $"−{porcentaje.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture).Replace('.', ',')} %"
+            : $"−{FormatoChile.Pesos(cotizacion.Descuento)}";
 
     private static string Partida(int monto) => monto > 0 ? FormatoChile.Pesos(monto) : SinCosto;
 

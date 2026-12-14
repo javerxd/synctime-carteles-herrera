@@ -9,7 +9,7 @@ namespace LetrerosHerreraSYNCTIMEapi.Services;
 public static class ValidadorCatalogo
 {
     public static async Task ValidarAsync(LetrerosHerreradbContext db, IReadOnlyList<EntradaDetalle>? detalles,
-        Dictionary<string, string[]> errores, CancellationToken ct)
+        Dictionary<string, string[]> errores, CancellationToken ct, bool exigirDiseno = false)
     {
         if (detalles is not { Count: > 0 and <= ValidacionSolicitud.MaxDetalles })
             return;
@@ -49,6 +49,8 @@ public static class ValidadorCatalogo
             }
             if (ReglasCatalogo.ValidarOpciones(detalle.Opciones, producto) is { } error)
                 errores[$"{campo}.opciones"] = [error];
+            else if (exigirDiseno && ReglasCatalogo.FaltaDiseno(detalle.Opciones, producto) is { } falta)
+                errores[$"{campo}.diseno"] = [falta];
         }
     }
 }

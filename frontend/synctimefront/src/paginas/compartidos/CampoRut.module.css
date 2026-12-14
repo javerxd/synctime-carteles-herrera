@@ -1,0 +1,26 @@
+/* Fase 20 (cierre): el selector RUN / RUT va en el renglón de la etiqueta, a la derecha, puesto encima sin ocupar lugar: el
+   cuadro del RUN queda a la misma altura que los de los campos vecinos (antes, encima del campo, lo bajaba). Mide 28 px de alto,
+   más que los 24 px mínimos de WCAG 2.5.8, y queda centrado en el renglón de la etiqueta. */
+.rut {
+  position: relative;
+  min-width: 0;
+}
+
+.tipo {
+  position: absolute;
+  top: calc((var(--tamano-sm) * var(--interlineado-compacto) - 1.75rem) / 2);
+  right: 0;
+  z-index: 1;
+}
+
+.tipo select {
+  min-height: 1.75rem;
+  padding: 0 var(--espacio-2);
+  border: 1px solid var(--color-borde-control);
+  border-radius: var(--radio-md);
+  background: var(--color-superficie);
+  color: var(--color-texto);
+  font: inherit;
+  font-size: var(--tamano-xs);
+  font-weight: var(--peso-medio);
+}

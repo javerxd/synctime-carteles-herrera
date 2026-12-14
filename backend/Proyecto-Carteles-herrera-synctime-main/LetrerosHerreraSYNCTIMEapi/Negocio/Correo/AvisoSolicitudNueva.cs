@@ -170,7 +170,12 @@ public static class AvisoSolicitudNueva
 // «no respondas»; «Responder» va al correo de contacto del taller.
 public static class ConfirmacionSolicitud
 {
-    public static MensajeCorreo Componer(ComprobanteSolicitud solicitud, string para, string correoContacto, string? urlPublica)
+    // Fase 20: cómo sigue su solicitud quien la recibe. Con cuenta, en «Mis solicitudes». Sin cuenta, creando su acceso con un
+    // código que llega a ese correo. Si escribió un correo distinto al de la ficha del cliente, el correo no dice nada de eso.
+    public enum Seguimiento { MisSolicitudes, CrearAcceso, Ninguno }
+
+    public static MensajeCorreo Componer(ComprobanteSolicitud solicitud, string para, string correoContacto, string? urlPublica,
+        Seguimiento seguimiento = Seguimiento.MisSolicitudes)
     {
         var nombre = AvisoSolicitudNueva.Linea(solicitud.Cliente.Nombre);
         var cuerpo = new CuerpoCorreo()
@@ -189,8 +194,13 @@ public static class ConfirmacionSolicitud
             cuerpo.Cita("Descripción", AvisoSolicitudNueva.Linea(solicitud.DescripcionGeneral));
         if (solicitud.Adjuntos.Count > 0)
             cuerpo.Lista("Archivos adjuntos", solicitud.Adjuntos.Select(a => AvisoSolicitudNueva.Linea(a.Nombre)));
-        if (UrlMisSolicitudes(urlPublica) is { } url)
+        if (seguimiento == Seguimiento.MisSolicitudes && UrlDelSitio(urlPublica, "/cuenta/solicitudes") is { } url)
             cuerpo.Boton("Ver mis solicitudes", url);
+        else if (seguimiento == Seguimiento.CrearAcceso && UrlDelSitio(urlPublica, "/cuenta/recuperar") is { } acceso)
+        {
+            cuerpo.Parrafo("¿Quieres seguir tus solicitudes en línea? Crea tu acceso con este mismo correo: te enviaremos un código para elegir tu contraseña.");
+            cuerpo.Boton("Crear mi acceso", acceso);
+        }
 
         return CorreoParaCliente.Componer(
             TiposCorreo.ConfirmacionSolicitud,
@@ -212,11 +222,11 @@ public static class ConfirmacionSolicitud
         _ => estado
     };
 
-    private static string? UrlMisSolicitudes(string? urlPublica)
+    private static string? UrlDelSitio(string? urlPublica, string ruta)
     {
         if (string.IsNullOrWhiteSpace(urlPublica))
             return null;
-        return Uri.TryCreate($"{urlPublica.Trim().TrimEnd('/')}/cuenta/solicitudes", UriKind.Absolute, out var url)
+        return Uri.TryCreate($"{urlPublica.Trim().TrimEnd('/')}{ruta}", UriKind.Absolute, out var url)
                && (url.Scheme == Uri.UriSchemeHttps || url.Scheme == Uri.UriSchemeHttp)
             ? url.ToString()
             : null;

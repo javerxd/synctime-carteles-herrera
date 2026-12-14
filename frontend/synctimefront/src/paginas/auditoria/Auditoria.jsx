@@ -1,8 +1,8 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { NavLink } from 'react-router-dom';
 import { CircleCheck, CircleSlash } from 'lucide-react';
 import {
-  Aviso, BarraFiltros, Boton, Campo, EstadoVacio, Insignia, Paginacion, TablaAdaptable,
+  Aviso, BarraFiltros, Boton, Campo, Dialogo, EstadoVacio, Insignia, Paginacion, TablaAdaptable,
 } from '../../componentes/ui';
 import { auditoria } from '../../api/auditoria';
 import { empleados as apiEmpleados } from '../../api/pedidos';
@@ -40,38 +40,81 @@ function Cabecera({ refTitulo, vista }) {
   );
 }
 
-/** El detalle de un registro: los campos cambiados (antes → después solo si vienen) y los demás datos. */
-function Detalle({ registro }) {
+/** Los campos cambiados (antes → después solo si vienen) y los demás datos de un registro, como pares de una lista. */
+function DatosDelDetalle({ registro }) {
   const { cambios, otros } = detalleLegible(registro.detalle);
   const datos = registro.ip ? [...otros, { etiqueta: 'IP', valor: registro.ip }] : otros;
-  if (!cambios.length && !datos.length) return <span className={estilos.tenue}>—</span>;
   return (
-    <details className={estilos.detalle}>
-      <summary>Ver detalle<span className="solo-lectores"> del registro {registro.idAuditoria}</span></summary>
-      <dl className={estilos.lista}>
-        {cambios.map((c, i) => (
-          <div key={`c-${i}-${c.campo}`} className={estilos.fila}>
-            <dt>{c.etiqueta}</dt>
+    <>
+      {cambios.map((c, i) => (
+        <div key={`c-${i}-${c.campo}`} className={estilos.fila}>
+          <dt>{c.etiqueta}</dt>
+          <dd>
+            {c.conValores ? (
+              <>
+                <span className={estilos.valor}>{c.antes ?? '—'}</span>
+                <span aria-hidden="true"> → </span>
+                <span className="solo-lectores"> pasó a </span>
+                <span className={estilos.valor}>{c.despues ?? '—'}</span>
+              </>
+            ) : <span className={estilos.tenue}>cambió</span>}
+          </dd>
+        </div>
+      ))}
+      {datos.map((o, i) => (
+        <div key={`o-${i}-${o.etiqueta}`} className={estilos.fila}>
+          <dt>{o.etiqueta}</dt>
+          <dd className={estilos.valor}>{o.valor}</dd>
+        </div>
+      ))}
+    </>
+  );
+}
+
+/**
+ * Fase 20 (cierre): el detalle de un registro en una ventana, con todo el registro (fecha, quién, acción y registro) y luego
+ * su detalle, cada dato en su renglón. Antes se desplegaba dentro de la fila, apretado y difícil de leer.
+ */
+function VentanaDetalle({ registro, alCerrar }) {
+  return (
+    <Dialogo abierto={Boolean(registro)} alCerrar={alCerrar} titulo="Detalle del registro de auditoría" ancho="38rem"
+      pie={<Boton variante="secundario" onClick={alCerrar}>Cerrar</Boton>}>
+      {registro && (
+        <dl className={estilos.lista}>
+          <div className={estilos.fila}>
+            <dt>Fecha (Chile)</dt>
+            <dd className="cifras">{formatearFechaHora(registro.fecha)}</dd>
+          </div>
+          <div className={estilos.fila}>
+            <dt>Quién</dt>
             <dd>
-              {c.conValores ? (
-                <>
-                  <span className={estilos.valor}>{c.antes ?? '—'}</span>
-                  <span aria-hidden="true"> → </span>
-                  <span className="solo-lectores"> pasó a </span>
-                  <span className={estilos.valor}>{c.despues ?? '—'}</span>
-                </>
-              ) : <span className={estilos.tenue}>cambió</span>}
+              {nombreUsuario(registro.usuario)}
+              {registro.rol && registro.rol !== 'sistema' && <span className={estilos.tenue}> ({registro.rol})</span>}
             </dd>
           </div>
-        ))}
-        {datos.map((o, i) => (
-          <div key={`o-${i}-${o.etiqueta}`} className={estilos.fila}>
-            <dt>{o.etiqueta}</dt>
-            <dd className={estilos.valor}>{o.valor}</dd>
+          <div className={estilos.fila}>
+            <dt>Acción</dt>
+            <dd>{textoAccion(registro)}</dd>
           </div>
-        ))}
-      </dl>
-    </details>
+          <div className={estilos.fila}>
+            <dt>Registro</dt>
+            <dd className="cifras">{textoEntidad(registro)}</dd>
+          </div>
+          <DatosDelDetalle registro={registro} />
+        </dl>
+      )}
+    </Dialogo>
+  );
+}
+
+/** «Ver detalle»: botón azul que abre la ventana (si el registro no trae detalle ni IP, una raya). */
+function BotonDetalle({ registro, alVer }) {
+  const { cambios, otros } = detalleLegible(registro.detalle);
+  if (!cambios.length && !otros.length && !registro.ip) return <span className={estilos.tenue}>—</span>;
+  return (
+    <Boton variante="info" tamano="compacto" onClick={() => alVer(registro)} className={estilos.sinCorte}>
+      Ver detalle<span className="solo-lectores"> del registro {registro.idAuditoria}</span>
+    </Boton>
   );
 }
 
@@ -98,6 +141,7 @@ export default function Auditoria() {
   } = useListadoEnDireccion(FILTROS_AUDITORIA, { clave: 'auditoria', consultar: (f, senal) => auditoria.listar(parametrosAuditoria(f), { senal }) });
   const datos = consulta.datos;
   const total = datos?.total ?? 0;
+  const [registroAbierto, setRegistroAbierto] = useState(null);
 
   const columnas = [
     { clave: 'fecha', encabezado: 'Fecha (Chile)', principal: true, render: (r) => <span className={`cifras ${estilos.sinCorte}`}>{formatearFechaHora(r.fecha)}</span> },
@@ -112,7 +156,7 @@ export default function Auditoria() {
     },
     { clave: 'accion', encabezado: 'Acción', render: textoAccion },
     { clave: 'entidad', encabezado: 'Registro', render: (r) => <span className="cifras">{textoEntidad(r)}</span> },
-    { clave: 'detalle', encabezado: 'Detalle', render: (r) => <Detalle registro={r} /> },
+    { clave: 'detalle', encabezado: 'Detalle', render: (r) => <BotonDetalle registro={r} alVer={setRegistroAbierto} /> },
   ];
 
   return (
@@ -155,6 +199,8 @@ export default function Auditoria() {
               accion={hayFiltros ? <Boton variante="secundario" onClick={limpiar}>Limpiar filtros</Boton> : null} />
           )} />
       )}
+
+      <VentanaDetalle registro={registroAbierto} alCerrar={() => setRegistroAbierto(null)} />
       <Paginacion pagina={filtros.pagina} totalPaginas={consulta.cargando ? 0 : datos?.totalPaginas ?? 0} etiqueta="Paginación de la bitácora"
         alCambiar={(numero) => { cambiar({ pagina: numero }); refTitulo.current?.focus(); }} />
     </div>

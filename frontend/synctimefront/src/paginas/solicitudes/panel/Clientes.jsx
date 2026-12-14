@@ -20,14 +20,17 @@ import { telefonoVisible } from '../reglasSolicitud';
 import { clienteParaApi, EDITAN_CLIENTES, ORDEN_CLIENTE, validarCliente } from './reglasClientes';
 import estilosPanel from '../../panel/Panel.module.css';
 import estilos from '../Solicitudes.module.css';
+import { CampoRut } from '../../compartidos/CampoRut';
 
 const POR_PAGINA = 20;
 const correoDe = (c) => c.email ?? c.correo ?? null;
 
-// Fase 19: el listado muestra los activos por omisión (un cliente desactivado deja de aparecer), y se pueden ver los otros.
-const ESTADOS_LISTADO = { '': { texto: 'Activos', activo: true }, inactivos: { texto: 'Inactivos', activo: false }, todos: { texto: 'Todos', activo: undefined } };
+// Fase 19: el listado muestra los habilitados por omisión (un cliente deshabilitado deja de aparecer), y se pueden ver los otros.
+const ESTADOS_LISTADO = {
+  '': { texto: 'Habilitados', activo: true }, inactivos: { texto: 'Deshabilitados', activo: false }, todos: { texto: 'Todos', activo: undefined },
+};
 
-/** Fase 19: «Editar» y «Desactivar» (o «Activar», si está inactivo) al final de cada fila. */
+/** Fase 19: «Editar» y «Deshabilitar» (o «Habilitar») al final de cada fila. Fase 20: deshabilitar le envía un correo. */
 function AccionesCliente({ cliente, alCambiar }) {
   const [enviando, setEnviando] = useState(false);
   const ocupado = useRef(false);
@@ -43,14 +46,14 @@ function AccionesCliente({ cliente, alCambiar }) {
     try {
       const confirmado = activo
         ? await confirmarDesactivar(nombre)
-        : await confirmarGuardar({ titulo: `¿Activar a ${nombre}?`, texto: 'Volverá a aparecer en el sistema.', boton: 'Sí, activar' });
+        : await confirmarGuardar({ titulo: `¿Habilitar a ${nombre}?`, texto: 'Volverá a aparecer en el sistema y podrá ingresar de nuevo.', boton: 'Sí, habilitar' });
       if (!confirmado) return;
       setEnviando(true);
       const actual = await clientes.obtener(cliente.idCliente);
       await clientes.actualizar(cliente.idCliente, { ...clienteParaApi(formularioDesde(actual)), activo: !activo }, actual.rowVersion);
       cambiado = true;
     } catch (falla) {
-      await mostrarError(activo ? 'No pudimos desactivarlo' : 'No pudimos activarlo',
+      await mostrarError(activo ? 'No pudimos deshabilitarlo' : 'No pudimos habilitarlo',
         falla?.codigo === 'version_obsoleta' ? 'Otra persona lo modificó. El listado se actualiza; vuelve a intentarlo.' : falla?.message || 'Inténtalo de nuevo.');
       if (falla?.codigo === 'version_obsoleta' || falla?.estado === 404) alCambiar();
     } finally {
@@ -58,7 +61,7 @@ function AccionesCliente({ cliente, alCambiar }) {
       if (montado.current) setEnviando(false);
     }
     if (cambiado) {
-      avisoExito(activo ? `${nombre} quedó desactivado` : `${nombre} quedó activo`);
+      avisoExito(activo ? `${nombre} quedó deshabilitado` : `${nombre} quedó habilitado`);
       alCambiar();
     }
   }
@@ -68,9 +71,9 @@ function AccionesCliente({ cliente, alCambiar }) {
       <Boton como={Link} to={`/panel/clientes/${cliente.idCliente}`} variante="secundario" tamano="compacto" iconoInicio={Pencil}
         aria-label={`Editar a ${nombre}`}>Editar</Boton>
       <Boton variante={activo ? 'peligro' : 'secundario'} tamano="compacto" iconoInicio={Power} cargando={enviando}
-        textoCargando={activo ? 'Desactivando…' : 'Activando…'} onClick={cambiarEstado}
-        aria-label={`${enviando ? (activo ? 'Desactivando' : 'Activando') : activo ? 'Desactivar' : 'Activar'} a ${nombre}`}>
-        {activo ? 'Desactivar' : 'Activar'}
+        textoCargando={activo ? 'Deshabilitando…' : 'Habilitando…'} onClick={cambiarEstado}
+        aria-label={`${enviando ? (activo ? 'Deshabilitando' : 'Habilitando') : activo ? 'Deshabilitar' : 'Habilitar'} a ${nombre}`}>
+        {activo ? 'Deshabilitar' : 'Habilitar'}
       </Boton>
     </div>
   );
@@ -123,11 +126,12 @@ export default function Clientes() {
       render: (c) => <Link to={`/panel/clientes/${c.idCliente}`} className={estilos.enlaceFila}>{nombreCompleto(c)}</Link>,
     },
     { clave: 'telefono', encabezado: 'Teléfono', render: (c) => <span className="cifras">{telefonoVisible(c.telefono)}</span> },
-    { clave: 'rut', encabezado: 'RUT', render: (c) => <span className="cifras">{c.rut ? formatearRut(c.rut) : '—'}</span> },
+    // Fase 20 (Personal): RUN o RUT, en una columna que no lo corta (xx.xxx.xxx-x completo).
+    { clave: 'rut', encabezado: 'RUN o RUT', render: (c) => <span className={`cifras ${estilos.rutColumna}`}>{c.rut ? formatearRut(c.rut) : '—'}</span> },
     { clave: 'correo', encabezado: 'Correo', render: (c) => <span className={estilos.correo}>{correoDe(c) ?? '—'}</span> },
     {
       clave: 'estado', encabezado: 'Estado',
-      render: (c) => (c.activo === false ? <Insignia tono="neutro">Inactivo</Insignia> : <Insignia tono="exito">Activo</Insignia>),
+      render: (c) => (c.activo === false ? <Insignia tono="neutro">Deshabilitado</Insignia> : <Insignia tono="exito">Habilitado</Insignia>),
     },
     {
       clave: 'cuenta', encabezado: 'Cuenta web',
@@ -141,9 +145,9 @@ export default function Clientes() {
       <div className={estilosPanel.cabecera}>
         <div>
           <h1 ref={refTitulo} tabIndex={-1} className={estilosPanel.titulo}>Clientes</h1>
-          <p className={estilosPanel.bajada}>Busca por teléfono, RUT o nombre. Un cliente desactivado deja de aparecer, pero lo ya registrado no cambia.</p>
+          <p className={estilosPanel.bajada}>Busca por teléfono, RUT o nombre. Un cliente deshabilitado deja de aparecer, pero lo ya registrado no cambia.</p>
         </div>
-        {puedeEditar && <Boton como={Link} to="/panel/clientes/nuevo" iconoInicio={UserPlus}>Crear cliente</Boton>}
+        {puedeEditar && <Boton variante="crear" como={Link} to="/panel/clientes/nuevo" iconoInicio={UserPlus}>Crear cliente</Boton>}
       </div>
 
       <BarraFiltros titulo="Búsqueda de clientes" hayFiltros={Boolean(q || estadoListado)} alLimpiar={() => { setTexto(''); ir({ q: '', estado: '' }); }}
@@ -242,7 +246,7 @@ function FormularioCliente({ cliente, alGuardar, alDescartar }) {
         <Campo etiqueta="Nombre" soloLetras requerido maxLength={MAXIMO_CARACTERES} autoComplete="off" {...campo('nombre')} />
         <Campo etiqueta="Apellido" soloLetras requerido maxLength={MAXIMO_CARACTERES} autoComplete="off" {...campo('apellido')} />
         <Campo etiqueta="Teléfono" requerido type="tel" inputMode="tel" autoComplete="off" {...campo('telefono')} />
-        <Campo etiqueta="RUT (opcional)" maxLength={10} autoComplete="off" {...campo('rut')} />
+        <CampoRut opcional {...campo('rut')} />
       </div>
       <Campo etiqueta="Correo" type="email" inputMode="email" maxLength={100} autoComplete="off"
         ayuda={cliente.registrado ? 'Tiene cuenta web: si cambias el correo, deberá confirmarlo de nuevo.' : 'Opcional. Si lo escribes, le llegarán sus comprobantes.'}
@@ -283,7 +287,7 @@ export function FichaCliente() {
               onClick={() => navegar(`/panel/solicitudes?q=${encodeURIComponent(String(cliente.telefono ?? ''))}`)}>
               Ver sus solicitudes
             </Boton>
-            <Boton como={Link} to={`/panel/solicitudes/nueva?cliente=${cliente.idCliente}`} variante="secundario" iconoInicio={Plus}>
+            <Boton como={Link} to={`/panel/solicitudes/nueva?cliente=${cliente.idCliente}`} variante="crear" iconoInicio={Plus}>
               Nueva solicitud
             </Boton>
           </div>
@@ -306,7 +310,7 @@ export function FichaCliente() {
       {cliente && (
         <Tarjeta como="section" aria-labelledby="titulo-datos-cliente" className={estilos.seccion}>
           <h2 id="titulo-datos-cliente" className={estilos.subtitulo}>Datos del cliente</h2>
-          {cliente.activo === false && <Aviso tono="aviso" titulo="Este cliente está inactivo" />}
+          {cliente.activo === false && <Aviso tono="aviso" titulo="Este cliente está deshabilitado" />}
           {puedeEditar ? (
             <FormularioCliente key={cliente.idCliente} cliente={cliente} alDescartar={consulta.recargar}
               alGuardar={() => { anunciar({ tono: 'exito', titulo: 'Datos del cliente guardados' }); consulta.recargar(); }} />
@@ -375,12 +379,12 @@ export function NuevoCliente() {
             <Campo etiqueta="Nombre" soloLetras requerido maxLength={MAXIMO_CARACTERES} autoComplete="off" {...campo('nombre')} />
             <Campo etiqueta="Apellido" soloLetras requerido maxLength={MAXIMO_CARACTERES} autoComplete="off" {...campo('apellido')} />
             <Campo etiqueta="Teléfono" requerido type="tel" inputMode="tel" autoComplete="off" ayuda="9 dígitos, por ejemplo 912345678." {...campo('telefono')} />
-            <Campo etiqueta="RUT" maxLength={10} autoComplete="off" ayuda="Opcional. Por ejemplo 12345678-5." {...campo('rut')} />
+            <CampoRut opcional {...campo('rut')} />
           </div>
           <Campo etiqueta="Correo" type="email" inputMode="email" maxLength={100} autoComplete="off"
             ayuda="Opcional. Si lo escribes, le llegarán sus comprobantes." {...campo('email')} />
           <div className={estilosPanel.pieFormulario}>
-            <Boton type="submit" iconoInicio={UserPlus} cargando={estado.guardando} textoCargando="Creando…">Crear cliente</Boton>
+            <Boton variante="crear" type="submit" iconoInicio={UserPlus} cargando={estado.guardando} textoCargando="Creando…">Crear cliente</Boton>
           </div>
         </form>
       </Tarjeta>

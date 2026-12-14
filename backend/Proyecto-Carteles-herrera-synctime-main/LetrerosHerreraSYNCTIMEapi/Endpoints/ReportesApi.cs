@@ -8,17 +8,15 @@ using LetrerosHerreraSYNCTIMEapi.Services;
 
 namespace LetrerosHerreraSYNCTIMEapi.Endpoints;
 
-// Fase 13A (RFS10, RFU24 a RFU26, RFU36, RNFP18, E16, E20, S18, S24): los tres reportes y su exportacion a Excel, PDF y CSV.
-//   GET  /reportes/{operativo|gerencial|parametrizable}                    el reporte como JSON (lo que la pantalla muestra y luego se exporta)
-//   POST /reportes/{reporte}/exportaciones                                 pide el archivo: responde 202 sin esperarlo
+// Fase 13A (RFS10, RNFP18, E16, E20, S24): la exportacion a Excel y PDF. Fase 20 (Fase 11): lo unico que se exporta es el
+// dashboard, con sus mismos filtros; los reportes operativo, gerencial y parametrizable, y el CSV, se eliminaron.
+//   POST /reportes/dashboard/exportaciones                                 pide el archivo: responde 202 sin esperarlo
 //   GET  /reportes/exportaciones/{id}  y  /archivo                         el estado y la descarga, solo para quien lo pidio
-// El operativo lo ve todo el personal; el gerencial y el parametrizable, solo el dueño y el administrador: el permiso va en la
-// ruta de cada reporte (nunca en un parametro). Un filtro invalido responde 400 con el error por campo. El contrato esta en
-// docs/api/openapi.json y docs/plan/fase-13-plan.md.
+// Como el dashboard, solo lo exportan el dueño y el administrador: el permiso va en la ruta (y se valida otra vez en el servicio).
+// Un filtro invalido responde 400 con el error por campo. El contrato esta en docs/api/openapi.json.
 public static class ReportesApi
 {
     public const string PoliticaDeLimite = "Exportaciones";
-    public const string PoliticaDeLectura = "Reportes";
     private const int TamanoMaximoDelPedido = 4 * 1024;
 
     public static void MapReportesApi(this WebApplication app)
@@ -26,21 +24,9 @@ public static class ReportesApi
         var grupo = app.MapGroup("/api/v1/reportes").WithTags("Reportes")
             .RequireAuthorization(Politicas.Empleado).RequireRateLimiting("ApiGeneral");
 
-        // ── Los reportes ──
-        grupo.MapGet("/operativo", (HttpContext http, ServicioReportes servicio, CancellationToken ct) =>
-            Reporte(http, TiposReporte.Operativo, servicio, ct)).RequireRateLimiting(PoliticaDeLectura);
-        grupo.MapGet("/gerencial", (HttpContext http, ServicioReportes servicio, CancellationToken ct) =>
-            Reporte(http, TiposReporte.Gerencial, servicio, ct)).RequireAuthorization(Politicas.Gestion).RequireRateLimiting(PoliticaDeLectura);
-        grupo.MapGet("/parametrizable", (HttpContext http, ServicioReportes servicio, CancellationToken ct) =>
-            Reporte(http, TiposReporte.Parametrizable, servicio, ct)).RequireAuthorization(Politicas.Gestion).RequireRateLimiting(PoliticaDeLectura);
-
-        // ── Pedir la exportacion (RNFP18): 202 con el trabajo; 10 por minuto por persona ──
-        grupo.MapPost("/operativo/exportaciones", (SolicitudExportacion req, ClaimsPrincipal user, ServicioExportaciones servicio, CancellationToken ct) =>
-            Exportar(TiposReporte.Operativo, req, user, servicio, ct)).RequireRateLimiting(PoliticaDeLimite).WithMetadata(new RequestSizeLimitAttribute(TamanoMaximoDelPedido));
-        grupo.MapPost("/gerencial/exportaciones", (SolicitudExportacion req, ClaimsPrincipal user, ServicioExportaciones servicio, CancellationToken ct) =>
-            Exportar(TiposReporte.Gerencial, req, user, servicio, ct)).RequireAuthorization(Politicas.Gestion).RequireRateLimiting(PoliticaDeLimite).WithMetadata(new RequestSizeLimitAttribute(TamanoMaximoDelPedido));
-        grupo.MapPost("/parametrizable/exportaciones", (SolicitudExportacion req, ClaimsPrincipal user, ServicioExportaciones servicio, CancellationToken ct) =>
-            Exportar(TiposReporte.Parametrizable, req, user, servicio, ct)).RequireAuthorization(Politicas.Gestion).RequireRateLimiting(PoliticaDeLimite).WithMetadata(new RequestSizeLimitAttribute(TamanoMaximoDelPedido));
+        // ── Pedir la exportacion del dashboard (RNFP18): 202 con el trabajo; 10 por minuto por persona ──
+        grupo.MapPost("/dashboard/exportaciones", (SolicitudExportacion req, ClaimsPrincipal user, ServicioExportaciones servicio, CancellationToken ct) =>
+            Exportar(TiposReporte.Dashboard, req, user, servicio, ct)).RequireAuthorization(Politicas.Gestion).RequireRateLimiting(PoliticaDeLimite).WithMetadata(new RequestSizeLimitAttribute(TamanoMaximoDelPedido));
 
         // ── El estado y la descarga: de un tercero responden 404, no 403 (no se revela que el trabajo existe) ──
         grupo.MapGet("/exportaciones/{id}", async (string id, ClaimsPrincipal user, HttpContext http, ServicioExportaciones servicio, CancellationToken ct) =>
@@ -79,23 +65,6 @@ public static class ReportesApi
 
     private static PersonalQueExporta Quien(ClaimsPrincipal user) => new(user.IdUsuario(), user.FindFirstValue(ClaimTypes.Role) ?? "");
 
-    private static async Task<IResult> Reporte(HttpContext http, string reporte, ServicioReportes servicio, CancellationToken ct)
-    {
-        http.Response.Headers.CacheControl = "private, no-store";   // lleva nombres de clientes y montos
-        var consulta = http.Request.Query.ToDictionary(p => p.Key, p => (string?)p.Value.ToString(), StringComparer.Ordinal);
-        var (filtro, errores) = ReglasReportes.Validar(reporte, consulta);
-        if (filtro is null)
-            return ErrorApi.Invalido(errores.Values.First()[0], errores);
-        try
-        {
-            return Results.Ok(await servicio.ConstruirAhoraAsync(filtro, ct));
-        }
-        catch (ReporteDemasiadoGrandeException e)
-        {
-            return ErrorApi.Crear(StatusCodes.Status400BadRequest, "reporte_muy_grande", e.Message);
-        }
-    }
-
     private static async Task<IResult> Exportar(string reporte, SolicitudExportacion req, ClaimsPrincipal user, ServicioExportaciones servicio, CancellationToken ct)
     {
         var (consulta, errores) = Convertir(req.Filtros);
@@ -106,7 +75,6 @@ public static class ReportesApi
         {
             ResultadoExportacion.Aceptado a => Results.Accepted($"/api/v1/reportes/exportaciones/{a.Trabajo.Id}", a.Trabajo),
             ResultadoExportacion.Invalido i => ErrorApi.Invalido(i.Errores.Values.First()[0], i.Errores),
-            ResultadoExportacion.DemasiadoGrande g => ErrorApi.Crear(StatusCodes.Status400BadRequest, "reporte_muy_grande", g.Mensaje),
             ResultadoExportacion.Ocupado o => ErrorApi.Conflicto(o.Mensaje),
             _ => Results.Forbid()
         };
@@ -141,5 +109,5 @@ public static class ReportesApi
     }
 }
 
-/// <summary>Cuerpo de POST /reportes/{reporte}/exportaciones: el formato (xlsx, csv o pdf) y los mismos filtros del reporte.</summary>
+/// <summary>Cuerpo de POST /reportes/dashboard/exportaciones: el formato (xlsx o pdf) y los mismos filtros del dashboard.</summary>
 public sealed record SolicitudExportacion(string? Formato, Dictionary<string, JsonElement>? Filtros);

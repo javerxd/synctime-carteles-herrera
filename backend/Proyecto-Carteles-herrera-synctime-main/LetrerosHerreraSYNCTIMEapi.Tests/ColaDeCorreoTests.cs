@@ -38,7 +38,7 @@ public sealed class ColaDeCorreoTests(ApiFixture api)
         var creada = await cliente.PostAsJsonAsync("/api/v1/mis/solicitudes", new
         {
             descripcionGeneral = "Letrero para la vitrina",
-            detalles = new[] { new { idProducto = 1, descripcion = "Letrero luminoso", anchoMm = 1000, altoMm = 2000, cantidad = 2 } }
+            detalles = new[] { new { idProducto = 1, descripcion = "Letrero luminoso", anchoMm = 1000, altoMm = 2000, cantidad = 2, opciones = ApiFixture.OpcionesDiseno(1) } }
         }).EsperarAsync(HttpStatusCode.Created);
         return creada.GetProperty("idSolicitud").GetInt32();
     }

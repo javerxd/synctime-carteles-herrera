@@ -1,0 +1,347 @@
+/* Fase 20: «Sobre nosotros». Las tarjetas adaptan ExpandImageCards (Framer) a los tokens del proyecto. */
+.seccion {
+  padding: var(--espacio-16) 0;
+  background: var(--color-fondo-alterno);
+  scroll-margin-top: var(--altura-barra);
+}
+
+.contenedor {
+  display: grid;
+  gap: var(--espacio-10);
+  max-width: var(--ancho-contenido);
+  margin: 0 auto;
+  padding: 0 var(--margen-pagina);
+}
+
+.cabecera {
+  display: grid;
+  justify-items: center;
+  gap: var(--espacio-3);
+  text-align: center;
+}
+
+.titulo {
+  font-size: clamp(1.75rem, 1.3rem + 1.5vw, 2.25rem);
+  font-weight: 400;
+  text-wrap: balance;
+}
+
+.titulo strong {
+  font-weight: 800;
+}
+
+.bajada {
+  max-width: 44rem;
+  color: var(--color-texto-secundario);
+  font-size: var(--tamano-lg);
+  text-wrap: pretty;
+}
+
+/* ── Tarjetas que se expanden ── */
+
+.raiz {
+  --tarjetas-alto: 500px;
+  --tarjetas-separacion: var(--espacio-3);
+  --tarjetas-radio: var(--radio-xl);
+  --tarjetas-relleno: var(--espacio-6);
+  --tarjetas-duracion: 0.64s;
+  --tarjetas-curva: cubic-bezier(0.22, 1, 0.36, 1);
+  --tarjetas-cerrada-movil: 112px;
+  --tarjetas-abierta-movil: 27rem;
+
+  container-type: inline-size;
+  isolation: isolate;
+  min-width: 0;
+}
+
+.fila {
+  display: flex;
+  align-items: stretch;
+  gap: var(--tarjetas-separacion);
+  height: var(--tarjetas-alto);
+  min-width: 0;
+}
+
+.tarjeta {
+  position: relative;
+  flex-basis: 0;
+  flex-grow: 1;
+  min-width: 0;
+  height: 100%;
+  overflow: hidden;
+  border-radius: var(--tarjetas-radio);
+  isolation: isolate;
+  clip-path: inset(0 round var(--tarjetas-radio));
+  transition: flex-grow var(--tarjetas-duracion) var(--tarjetas-curva);
+}
+
+.tarjeta[data-abierta='true'] {
+  flex-grow: 2.2;
+}
+
+.superficie {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  contain: paint;
+}
+
+.interior {
+  position: absolute;
+  inset: 0;
+  display: block;
+  border-radius: inherit;
+  color: #fff;
+  outline: none;
+}
+
+.interior:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: -5px;
+}
+
+.foto {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  user-select: none;
+  transform: scale(1);
+  transition: transform calc(var(--tarjetas-duracion) * 1.65) var(--tarjetas-curva);
+}
+
+.tarjeta[data-abierta='true']:hover .foto {
+  transform: scale(1.04);
+}
+
+.tinte {
+  position: absolute;
+  inset: 0;
+  opacity: 0.2;
+  mix-blend-mode: multiply;
+  pointer-events: none;
+}
+
+/* El velo oscurece arriba (etiqueta) y sobre todo abajo (título y texto): el texto blanco se lee sobre cualquier foto. */
+.velo {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(180deg, rgb(0 0 0 / 0.35) 0%, rgb(0 0 0 / 0.05) 30%, rgb(0 0 0 / 0.35) 52%, rgb(0 0 0 / 0.82) 100%);
+}
+
+.contenido {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: var(--tarjetas-relleno);
+  pointer-events: none;
+}
+
+.arriba {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--espacio-3);
+}
+
+.etiqueta {
+  overflow: hidden;
+  margin: 0;
+  font-size: var(--tamano-xs);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.etiquetaCorta {
+  display: none;
+}
+
+.icono {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid rgb(255 255 255 / 0.55);
+  border-radius: 999px;
+  transition: transform var(--tarjetas-duracion) ease, background-color var(--tarjetas-duracion) ease;
+}
+
+.tarjeta[data-abierta='true'] .icono {
+  background: rgb(255 255 255 / 0.14);
+  transform: rotate(45deg);
+}
+
+.tarjeta[data-abierta='false']:hover .icono {
+  background: rgb(255 255 255 / 0.22);
+}
+
+.abajo {
+  width: 100%;
+  min-width: 0;
+  margin-top: auto;
+}
+
+/* El título no salta de línea: se achica en las tarjetas cerradas y crece al abrir (transform, sin reflujo). */
+.marcoTitulo {
+  position: relative;
+  display: block;
+  width: 100%;
+  min-width: 0;
+  height: 1.12em;
+  font-size: clamp(1.75rem, 3.4cqw, 2.375rem);
+  font-weight: 700;
+  line-height: 1.06;
+  letter-spacing: -0.03em;
+}
+
+.tituloTarjeta {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: max-content;
+  margin: 0;
+  font-size: inherit;
+  font-weight: inherit;
+  line-height: inherit;
+  letter-spacing: inherit;
+  white-space: nowrap;
+  transform: translateZ(0) scale(0.64);
+  transform-origin: left bottom;
+  transition: transform var(--tarjetas-duracion) var(--tarjetas-curva);
+}
+
+.tarjeta[data-abierta='true'] .tituloTarjeta {
+  transform: translateZ(0) scale(1);
+}
+
+.revelar {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 0.46s var(--tarjetas-curva);
+}
+
+.revelarInterior {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.texto {
+  max-width: 24rem;
+  margin: var(--espacio-3) 0 0;
+  font-size: 0.9375rem;
+  line-height: 1.5;
+  opacity: 0;
+  transform: translate3d(0, 10px, 0);
+  transition: opacity 0.3s ease, transform 0.42s var(--tarjetas-curva);
+}
+
+.tarjeta[data-abierta='true'] .revelar {
+  grid-template-rows: 1fr;
+  transition-delay: calc(var(--tarjetas-duracion) * 0.32);
+}
+
+.tarjeta[data-abierta='true'] .texto {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+  transition-delay: calc(var(--tarjetas-duracion) * 0.53);
+}
+
+/* Botón que abre una tarjeta cerrada: cubre toda la tarjeta y es lo que recibe el foco del teclado. */
+.abrir {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  cursor: pointer;
+  appearance: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.abrir:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: -5px;
+}
+
+.tarjeta[data-abierta='true'] .abrir {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+/* Anchos medios: en las tarjetas cerradas solo el número de la etiqueta («01»), para que no se corte. */
+@container (min-width: 901px) and (max-width: 1060px) {
+  .tarjeta[data-abierta='false'] .etiquetaLarga {
+    display: none;
+  }
+
+  .tarjeta[data-abierta='false'] .etiquetaCorta {
+    display: inline;
+  }
+}
+
+/* Angosto: las tarjetas se apilan; la abierta crece en alto. */
+@container (max-width: 900px) {
+  .fila {
+    flex-direction: column;
+    height: auto;
+  }
+
+  .tarjeta {
+    flex: none;
+    width: 100%;
+    height: var(--tarjetas-cerrada-movil);
+    transition: height var(--tarjetas-duracion) var(--tarjetas-curva);
+  }
+
+  .tarjeta[data-abierta='true'] {
+    height: var(--tarjetas-abierta-movil);
+  }
+
+  .contenido {
+    padding: var(--espacio-5);
+  }
+
+  .marcoTitulo {
+    font-size: clamp(1.5rem, 6.8cqw, 2.25rem);
+  }
+
+  .tituloTarjeta {
+    transform: none;
+  }
+
+  .tarjeta[data-abierta='true'] .tituloTarjeta {
+    transform: none;
+  }
+
+  .texto {
+    max-width: 34rem;
+    margin-top: var(--espacio-2);
+    font-size: var(--tamano-sm);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .raiz *,
+  .raiz *::before,
+  .raiz *::after {
+    transition: none !important;
+  }
+
+  .tarjeta[data-abierta='true']:hover .foto {
+    transform: none;
+  }
+}

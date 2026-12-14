@@ -133,7 +133,7 @@ export default function BandejaSolicitudes() {
           <h1 ref={refTitulo} tabIndex={-1} className={estilosPanel.titulo}>Solicitudes</h1>
           <p className={estilosPanel.bajada}>Las solicitudes en línea y las registradas en el local, con su comprobante.</p>
         </div>
-        <Boton como={Link} to="/panel/solicitudes/nueva" iconoInicio={Plus}>Registrar solicitud presencial</Boton>
+        <Boton variante="crear" como={Link} to="/panel/solicitudes/nueva" iconoInicio={Plus}>Registrar solicitud presencial</Boton>
       </div>
 
       <BarraFiltros

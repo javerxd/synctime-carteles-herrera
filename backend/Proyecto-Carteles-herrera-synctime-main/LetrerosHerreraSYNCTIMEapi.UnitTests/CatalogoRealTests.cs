@@ -164,4 +164,18 @@ public class CatalogoRealTests
 
         Assert.Contains("demasiado largas", ReglasCatalogo.ValidarOpciones(largas, limites));
     }
+
+    // Fase 20 (revisión): el diseño es obligatorio en el formulario del cliente y en el público, según los datos del producto.
+    [Theory]
+    [InlineData(1, null, true)]
+    [InlineData(1, "Del cliente", false)]
+    [InlineData(10, "Personalizado", false)]
+    [InlineData(10, "", true)]
+    [InlineData(11, null, false)]
+    [InlineData(13, null, false)]
+    public void ElDiseno_SeExige_SoloEnLosProductosQueLoOfrecen(int idProducto, string? diseno, bool falta)
+    {
+        var elegidas = diseno is null ? null : new Dictionary<string, string> { [ReglasCatalogo.GrupoDiseno] = diseno };
+        Assert.Equal(falta, ReglasCatalogo.FaltaDiseno(elegidas, Limites(idProducto)) is not null);
+    }
 }

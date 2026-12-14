@@ -6,7 +6,7 @@ import { CartelGrande } from '../paginas/publicas/cartel/CartelLocal';
 import Consultas from '../paginas/publicas/Consultas';
 import Portada from '../paginas/publicas/Portada';
 import { AlIngreso } from '../App';
-import { Vitrina } from '../paginas/publicas/vitrina/Vitrina';
+import { LibroTrabajos } from '../paginas/publicas/libro/LibroTrabajos';
 import { almacenSesion } from '../sesion/sesion';
 import { simularMovimientoReducido } from './rostroAuxiliares';
 
@@ -81,12 +81,12 @@ describe('barra superior', () => {
   it('quita «Cómo llegar» y «Contacto»: quedan Trabajos, Horario y Consultas', async () => {
     estructura();
     const menu = screen.getByRole('navigation', { name: 'Principal' });
-    expect(within(menu).getByRole('link', { name: 'Catálogo' })).toBeInTheDocument();
+    expect(within(menu).getByRole('link', { name: 'Trabajos' })).toHaveAttribute('href', '/#trabajos');
     expect(within(menu).getByRole('link', { name: 'Horario' })).toBeInTheDocument();
     expect(within(menu).getByRole('link', { name: 'Consultas' })).toHaveAttribute('href', '/consultas');
     expect(within(menu).queryByRole('link', { name: 'Cómo llegar' })).not.toBeInTheDocument();
     expect(within(menu).queryByRole('link', { name: 'Contacto' })).not.toBeInTheDocument();
-    await screen.findByText('Cerrado');
+    await waitFor(() => expect(publico.estadoLocal).toHaveBeenCalled());
   });
 
   it('«Ingresar» lleva el icono de usuario y «Solicitar cotización» es el botón principal', async () => {
@@ -97,7 +97,7 @@ describe('barra superior', () => {
     const solicitar = screen.getByRole('link', { name: 'Solicitar cotización' });
     expect(solicitar.className).toMatch(/primario/);
     expect(ingresar.className).toMatch(/secundario/);
-    await screen.findByText('Cerrado');
+    await waitFor(() => expect(publico.estadoLocal).toHaveBeenCalled());
   });
 
   it('la zona pública es animada (los botones del panel del taller no lo son)', () => {
@@ -105,10 +105,12 @@ describe('barra superior', () => {
     expect(container.querySelector('[data-animar]')).not.toBeNull();
   });
 
-  it('el cartel pequeño de la esquina muestra el estado del local', async () => {
-    estructura();
-    expect(await screen.findByText('Cerrado')).toBeInTheDocument();
-    publico.estadoLocal.mockResolvedValue(ESTADO_ABIERTO);
+  // Fase 20 (cierre): la barra ya no lleva el cartel pequeño; el estado del local queda en el cartel grande de la portada.
+  it('la barra ya no lleva el cartel pequeño «Abierto/Cerrado»', async () => {
+    const { container } = estructura();
+    await waitFor(() => expect(publico.estadoLocal).toHaveBeenCalled());
+    expect(within(container.querySelector('header')).queryByText('Cerrado')).not.toBeInTheDocument();
+    expect(container.querySelector('header [data-estado]')).toBeNull();
   });
 
   describe('al tocar la marca, «Consultas» o «Ingresar» vuelve arriba', () => {
@@ -134,9 +136,9 @@ describe('barra superior', () => {
       await waitFor(() => expect(desplazar).toHaveBeenCalledTimes(2));
     });
 
-    it('un ancla de la portada (/#vitrina) no sube: baja a su sección', async () => {
+    it('un ancla de la portada (/#trabajos) no sube: baja a su sección', async () => {
       estructura('/consultas');
-      fireEvent.click(within(screen.getByRole('navigation', { name: 'Principal' })).getByRole('link', { name: 'Catálogo' }));
+      fireEvent.click(within(screen.getByRole('navigation', { name: 'Principal' })).getByRole('link', { name: 'Trabajos' }));
       await screen.findByText(/Portada/);
       expect(desplazar).not.toHaveBeenCalled();
     });
@@ -244,7 +246,7 @@ describe('Consultas', () => {
     render(<MemoryRouter><Consultas /></MemoryRouter>);
     const boton = screen.getByRole('link', { name: /Escribir por WhatsApp/ });
     const icono = boton.querySelector('img');
-    expect(icono.getAttribute('src')).toBe('/imagenes/icono-whatsapp.webp');
+    expect(icono.getAttribute('src')).toBe('/imagenes/icono-whatsapp-boton.webp');
     expect(icono.getAttribute('alt')).toBe('');
   });
 });
@@ -282,55 +284,48 @@ describe('portada', () => {
   });
 });
 
-describe('vitrina: búsqueda, categorías y contador', () => {
-  async function mostrar() {
-    render(<MemoryRouter><Vitrina /></MemoryRouter>);
-    await screen.findByRole('heading', { level: 3, name: 'Letrero luminoso para panadería' });
-  }
-  const tarjetas = () => screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent);
+// Fase 20: la búsqueda, el filtro por categoría y las tarjetas de la vitrina se reemplazaron por el libro «Trabajos realizados».
+describe('trabajos realizados (libro)', () => {
+  // El libro (framer-motion) se carga aparte: se compila una vez antes, para que la primera prueba no dependa de la carga de la máquina.
+  beforeAll(() => import('../paginas/publicas/libro/FolioFlow'), 60000);
 
-  it('al escribir filtra al instante, sin tildes, y anuncia cuántos trabajos hay', async () => {
-    await mostrar();
-    expect(screen.getByRole('status')).toHaveTextContent('3 trabajos');
-    fireEvent.change(screen.getByRole('searchbox', { name: /Buscar/ }), { target: { value: 'senal' } });
-    expect(tarjetas()).toEqual(['Señalización de bodega']);
-    expect(screen.getByRole('status')).toHaveTextContent('1 trabajo');
-    // Se filtra en el navegador: no hay consultas nuevas por cada letra.
-    expect(publico.catalogoCompleto).toHaveBeenCalledTimes(1);
-  });
-
-  it('la categoría es una lista desplegable con «Todas» y se combina con la búsqueda', async () => {
-    await mostrar();
-    const lista = screen.getByRole('combobox', { name: 'Categoría' });
-    expect(within(lista).getByRole('option', { name: 'Todas' })).toBeInTheDocument();
-    fireEvent.change(lista, { target: { value: '2' } });
-    expect(tarjetas()).toEqual(['Vinilo para vitrina']);
-    fireEvent.change(screen.getByRole('searchbox', { name: /Buscar/ }), { target: { value: 'panaderia' } });
-    expect(screen.getByRole('heading', { level: 3, name: 'No hay trabajos con esa búsqueda' })).toBeInTheDocument();
-  });
-
-  it('sin resultados lo dice y «Limpiar» devuelve todos', async () => {
-    await mostrar();
-    fireEvent.change(screen.getByRole('searchbox', { name: /Buscar/ }), { target: { value: 'zzz' } });
-    expect(screen.getByRole('status')).toHaveTextContent('0 trabajos');
-    fireEvent.click(screen.getByRole('button', { name: 'Limpiar' }));
-    expect(tarjetas()).toHaveLength(3);
-    expect(screen.getByRole('searchbox', { name: /Buscar/ })).toHaveValue('');
-    expect(screen.getByRole('searchbox', { name: /Buscar/ })).toHaveFocus();
-  });
-
-  it('con la vitrina vacía no ofrece buscar y explica que aún no hay trabajos', async () => {
-    publico.catalogoCompleto.mockResolvedValue([]);
-    render(<MemoryRouter><Vitrina /></MemoryRouter>);
-    expect(await screen.findByText('Aún no hay trabajos publicados')).toBeInTheDocument();
+  it('muestra cada trabajo como una página, con su rubro y medidas, sin precios', async () => {
+    publico.catalogoCompleto.mockResolvedValue([{ ...TRABAJOS[0], anchoMm: 1200, altoMm: 600, descripcion: 'Acrílico con luz LED.' }, TRABAJOS[2]]);
+    render(<MemoryRouter><LibroTrabajos /></MemoryRouter>);
+    expect(screen.getByRole('heading', { level: 2, name: 'Trabajos realizados' })).toBeInTheDocument();
+    const libro = await screen.findByRole('region', { name: 'Libro de trabajos realizados' }, { timeout: 8000 });
+    expect(within(libro).getByText('Letrero luminoso para panadería')).toBeInTheDocument();
+    expect(within(libro).getByText('Luminosos · Caja de luz')).toBeInTheDocument();
+    expect(within(libro).getByText('120 × 60 cm')).toBeInTheDocument();
+    expect(libro.textContent).not.toMatch(/\$|precio/i);
     expect(screen.queryByRole('searchbox')).not.toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: 'Categoría' })).not.toBeInTheDocument();
+  });
+
+  it('se hojea con los botones y con las flechas del teclado', async () => {
+    publico.catalogoCompleto.mockResolvedValue(TRABAJOS);
+    render(<MemoryRouter><LibroTrabajos /></MemoryRouter>);
+    const libro = await screen.findByRole('region', { name: 'Libro de trabajos realizados' }, { timeout: 8000 });
+    const anterior = within(libro).getByRole('button', { name: 'Páginas anteriores' });
+    expect(anterior).toBeDisabled();
+    fireEvent.click(within(libro).getByRole('button', { name: 'Páginas siguientes' }));
+    await waitFor(() => expect(anterior).toBeEnabled());
+    fireEvent.keyDown(libro, { key: 'Home' });
+    await waitFor(() => expect(anterior).toBeDisabled());
+  });
+
+  it('sin trabajos lo dice, sin libro vacío', async () => {
+    publico.catalogoCompleto.mockResolvedValue([]);
+    render(<MemoryRouter><LibroTrabajos /></MemoryRouter>);
+    expect(await screen.findByText('Pronto vas a ver aquí los trabajos del taller.')).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Libro de trabajos realizados' })).not.toBeInTheDocument();
   });
 
   it('si no carga, lo dice y permite reintentar', async () => {
-    publico.catalogoCompleto.mockRejectedValueOnce(new Error('sin red'));
-    render(<MemoryRouter><Vitrina /></MemoryRouter>);
+    publico.catalogoCompleto.mockRejectedValueOnce(new Error('sin red')).mockResolvedValueOnce(TRABAJOS);
+    render(<MemoryRouter><LibroTrabajos /></MemoryRouter>);
     fireEvent.click(await screen.findByRole('button', { name: 'Reintentar' }));
-    expect(await screen.findByRole('heading', { level: 3, name: 'Señalización de bodega' })).toBeInTheDocument();
+    expect(await screen.findByRole('region', { name: 'Libro de trabajos realizados' }, { timeout: 8000 })).toBeInTheDocument();
   });
 });
 

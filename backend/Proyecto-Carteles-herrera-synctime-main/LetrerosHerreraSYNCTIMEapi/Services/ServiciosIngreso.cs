@@ -20,7 +20,8 @@ public sealed class ServicioIngreso(LetrerosHerreradbContext db, AuthService aut
     public async Task<Cliente?> ClienteConCredencialesAsync(string email, string password, CancellationToken ct)
     {
         var correo = ReglasIngreso.NormalizarCorreo(email);
-        var cliente = await db.Clientes.FirstOrDefaultAsync(c => c.Email == correo && c.Activo, ct);
+        // Fase 20: también la cuenta deshabilitada (Activo = false), para que quien llama le muestre el mensaje si la contraseña es la correcta.
+        var cliente = await db.Clientes.FirstOrDefaultAsync(c => c.Email == correo, ct);
         return auth.VerificarOFingir(password, cliente?.PasswordHash) ? cliente : null;
     }
 

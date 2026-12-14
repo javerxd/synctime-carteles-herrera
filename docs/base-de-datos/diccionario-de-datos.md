@@ -1,6 +1,6 @@
 # Diccionario de datos — LetreriaLosHerreraDB
 
-Estado del esquema: migración `HoraDeChileEnLaBase` (22-11-2026), la última de las 20. **35 tablas** (más `__EFMigrationsHistory`), 4 vistas, 3 triggers y 1 procedimiento. Es el esquema de la base de producción (Azure SQL, desde la fase 16C) y de la demo. Revisado contra una base creada con el script el 6-12-2026 (fase 17): cada tabla y columna de la base está aquí. Diagrama en [modelo-entidad-relacion.md](modelo-entidad-relacion.md); script de creación en [LetreriaLosHerreraDB.sql](LetreriaLosHerreraDB.sql).
+Estado del esquema: migración `ExportacionesSoloDelDashboard` (14-12-2026), la última de las 34. **41 tablas** (más `__EFMigrationsHistory`), 4 vistas, 3 triggers y 1 procedimiento. Es el esquema de la demo y el que crea el script; la base de producción (Azure SQL) llega a él cuando se apliquen las migraciones de las fases 18 a 20 con `migrar.yml`. Revisado contra una base creada con el script el 14-12-2026 (cierre de la fase 20; antes, el 12-12-2026 y el 6-12-2026): cada tabla y columna de la base está aquí. Diagrama en [modelo-entidad-relacion.md](modelo-entidad-relacion.md); script de creación en [LetreriaLosHerreraDB.sql](LetreriaLosHerreraDB.sql).
 
 **Convenciones**
 - Motor SQL Server 2025 Express, intercalación `Modern_Spanish_CI_AS` (ordena y compara en español, sin distinguir mayúsculas).
@@ -53,11 +53,11 @@ Personal del taller con acceso al panel interno.
 | `telefono` | varchar(20) | No | | Teléfono |
 | `email` | nvarchar(100) | No | | Correo de ingreso. UQ. CHECK de formato |
 | `password_hash` | varchar(100) | No | | Hash BCrypt de la contraseña |
-| `rol` | nvarchar(20) | No | `administrador` | `administrador`, `dueño`, `diseñador` u `operario` (RNFO08). Dueño y administrador pueden lo mismo; diseñador y operario también (decisión del 12-11-2026) |
+| `rol` | nvarchar(20) | No | `administrador` | `administrador`, `dueño` u `operario` (RNFO08). **Fase 20:** sin el rol `diseñador` (la migración `PersonalUnDuenoYQr` lo pasó a `operario`) y con un solo dueño (`ux_empleados_un_dueno`, único filtrado a `rol = 'dueño'`). El dueño gestiona a los administradores; el administrador, a los operarios |
 | `activo` | bit | No | 1 | 0 = no puede ingresar |
 | `row_version` | rowversion | No | automática | **NUEVA (fase 9).** Control de concurrencia (RNFP10): la API la recibe en `If-Match` al editar o desactivar y la compara. Cambia en cada modificación |
 
-Restricciones: `pk_empleados`, `uq_empleados_rut`, `uq_empleados_email`, `ck_empleados_rol`, `ck_empleados_email`.
+Restricciones: `pk_empleados`, `uq_empleados_rut`, `uq_empleados_email`, `ck_empleados_rol`, `ck_empleados_email`. Índice `ux_empleados_un_dueno` (fase 20).
 
 ## categorias
 
@@ -71,7 +71,9 @@ Grandes grupos de trabajos. **Desde la fase 12B** son las cuatro del catálogo r
 | `activo` | bit | No | 1 | 0 = no se ofrece |
 | `row_version` | rowversion | No | automática | **NUEVA (fase 9).** Control de concurrencia (RNFP10): la API la recibe en `If-Match` al editar o desactivar y la compara. Cambia en cada modificación |
 
-Datos iniciales: **4 categorías** (ids 1 a 4; la migración `CatalogoRealDelTaller` borra las 5 de prueba y las rehace). Restricciones: `pk_categorias`, `uq_categorias_nombre`.
+| `id_imagen` | int | Sí | | **NUEVA (fase 20).** FK a `imagenes`: la foto con que la portada muestra la categoría en «Servicios» |
+
+Datos iniciales: **4 categorías** (ids 1 a 4; la migración `CatalogoRealDelTaller` borra las 5 de prueba y las rehace). Restricciones: `pk_categorias`, `uq_categorias_nombre`, `fk_categorias_imagen` (fase 20). Índice `ix_categorias_imagen`.
 
 ## productos
 
@@ -157,9 +159,14 @@ Cabecera de cada pedido de trabajo de un cliente, en línea o en el local (RFS04
 | `eliminado_logico` | bit | No | 0 | 1 = eliminada; se conserva para estadísticas (RNFO04) |
 | `fecha_eliminacion_logica` | datetime2(0) | Sí | | Cuándo se eliminó |
 | `row_version` | rowversion | No | automática | Control de concurrencia: la API lo recibe en `If-Match` y lo compara al editar o cambiar el estado |
+| `solicitante_nombre` | nvarchar(201) | Sí | | **NUEVA (fase 20).** Nombre y apellido que escribió quien cotizó sin cuenta en `/cotizar`. Nulo en las demás |
+| `solicitante_correo` | nvarchar(100) | Sí | | **NUEVA (fase 20).** Correo que escribió quien cotizó sin cuenta (el acuse va a este correo) |
+| `solicitante_correo_clave` | nvarchar(100) | Sí | | **NUEVA (fase 20).** El mismo correo normalizado: minúsculas y, en Gmail, sin puntos ni `+etiqueta`. Sirve a los topes por correo y a la regla de una solicitud pendiente por correo |
+| `solicitante_telefono` | varchar(20) | Sí | | **NUEVA (fase 20).** Teléfono que escribió quien cotizó sin cuenta |
+| `correo_distinto`, `telefono_distinto` | bit | No | 0 | **NUEVAS (fase 20).** 1 = el dato declarado no coincide con el del cliente al que se asoció la solicitud (decisión A: el teléfono ya era de otro cliente). El panel muestra el aviso «Datos distintos» y el portal de ese cliente no la muestra |
 | `huella_ip` | char(64) | Sí | | **Nueva (fase 7).** HMAC-SHA256 de la IP de envío con una clave del servidor (`Solicitudes:ClaveHuella` o una derivada de `Jwt:Key`). En IPv6 se usa el prefijo /64. Nunca se guarda la IP en claro. Solo la usa la regla contra solicitudes falsas; es nula en las presenciales |
 
-Restricciones: `pk_solicitudes`, `fk_solicitudes_cliente`, `fk_solicitudes_empleado`, `ck_solicitudes_estado`. Índices: `ix_solicitudes_metricas` (`fecha_solicitud`, `origen`, `estado`, `eliminado_logico`) para indicadores y bandeja; `ix_solicitudes_cliente` (`id_cliente`, `eliminado_logico`) para el historial de un cliente; `ix_solicitudes_huella_ip` (`huella_ip`, `fecha_solicitud`, filtrado a las no nulas), que busca las solicitudes de la última hora (configurable) de una misma IP para la regla contra solicitudes falsas.
+Restricciones: `pk_solicitudes`, `fk_solicitudes_cliente`, `fk_solicitudes_empleado`, `ck_solicitudes_estado`. Índices: `ix_solicitudes_metricas` (`fecha_solicitud`, `origen`, `estado`, `eliminado_logico`) para indicadores y bandeja; `ix_solicitudes_cliente` (`id_cliente`, `eliminado_logico`) para el historial de un cliente; `ix_solicitudes_huella_ip` (`huella_ip`, `fecha_solicitud`, filtrado a las no nulas), que busca las solicitudes de la última hora (configurable) de una misma IP para la regla contra solicitudes falsas. **Fase 20:** `ix_solicitudes_solicitante_correo_clave` (filtrado a las no nulas), para los topes por correo de `/cotizar`.
 
 ## solicitud_detalles
 
@@ -210,12 +217,13 @@ Restricciones: `pk_solicitudes_historial`, `fk_solicitudes_historial_solicitud` 
 | `id_cliente` | int | Sí | | FK a `clientes`: quién lo subió, si fue el cliente |
 | `id_empleado` | int | Sí | | FK a `empleados`: quién lo subió, si fue el personal |
 | `clave` | char(32) | No | aleatoria (128 bits) | Nombre de los archivos en disco. Único (`uq_adjuntos_solicitud_clave`) |
-| `tipo` | varchar(10) | No | | `imagen` o `pdf` |
+| `tipo` | varchar(10) | No | | `imagen` (JPEG, PNG, GIF, BMP o WebP, que se procesan), `pdf`, o desde la fase 20 `tiff`, `svg`, `eps`, `raw` o `avif`, que se guardan tal cual y solo se descargan (`ck_adjuntos_solicitud_tipo`) |
 | `nombre_original` | nvarchar(120) | No | | Nombre saneado: sin rutas ni caracteres de control, de hasta 120 caracteres. Solo se muestra |
 | `bytes` | int | No | | Tamaño del archivo subido, antes de convertirlo. Mayor que 0 |
-| `ancho`, `alto` | int | Sí | | Medidas de la imagen en píxeles. Nulas en un PDF |
+| `ancho`, `alto` | int | Sí | | Medidas de la imagen en píxeles. Solo las tiene el tipo `imagen`; nulas en los demás (`ck_adjuntos_solicitud_medidas`, fase 20) |
 | `fecha_subida` | datetimeoffset(0) | No | | Cuándo se subió |
 | `fecha_vinculo` | datetimeoffset(0) | Sí | | Cuándo se vinculó a la solicitud. Está presente si y solo si `id_solicitud` está presente |
+| `numero_letrero` | int | Sí | | **Fase 20.** A qué letrero de la solicitud corresponde la imagen (1 a 10, `ck_adjuntos_solicitud_letrero`). Nulo si es de la solicitud entera |
 
 Exactamente uno de `id_cliente` e `id_empleado` tiene valor.
 
@@ -233,8 +241,8 @@ Materiales base (madera, vidrio, cholguán, vinilo, plancha metálica…) con su
 |---|---|---|---|---|
 | `id_material` | int | No | autoincremental | PK |
 | `nombre` | nvarchar(100) | No | | Nombre. UQ |
-| `unidad_medida` | nvarchar(30) | No | | `m2`, `litro`, etc. |
-| `costo_unitario_aprox` | decimal(12,2) | No | | Costo por unidad en pesos. CHECK ≥ 0 |
+| `unidad_medida` | nvarchar(30) | No | | Lista cerrada: `m` (metro lineal), `m²`, `L`, `g` o `unidad`. CHECK `ck_materiales_unidad` (fase 20) |
+| `costo_unitario_aprox` | decimal(12,2) | No | | Costo por unidad en pesos enteros. CHECK ≥ 0 y `ck_materiales_costo_entero` (fase 20) |
 | `activo` | bit | No | 1 | 0 = no se ofrece |
 | `row_version` | rowversion | No | automática | **NUEVA (fase 9).** Control de concurrencia (RNFP10): la API la recibe en `If-Match` al editar o desactivar y la compara. Cambia en cada modificación |
 
@@ -251,12 +259,15 @@ Presupuesto de una solicitud (RFS05). Una solicitud puede tener varias; solo una
 | `id_empleado` | int | No | | FK a `empleados`: quién la elaboró |
 | `fecha_cotizacion` | datetime2(0) | No | `SYSDATETIME()` | Fecha |
 | `observaciones` | nvarchar(2000) | Sí | | Observaciones. **CAMBIA (fase 8):** hasta 2000 caracteres (antes 500). Las ve el cliente |
-| `costo_materiales_total` | decimal(12,2) | No | 0 | Suma de las líneas de materiales. La mantiene el trigger `trg_cotizacion_materiales_recalcular_total` |
+| `costo_materiales_total` | decimal(12,2) | No | 0 | Suma de las líneas de materiales, en pesos enteros (CHECK `ck_cotizaciones_materiales_entero`). La mantiene el trigger `trg_cotizacion_materiales_recalcular_total` |
 | `costo_mano_obra` | decimal(12,2) | No | 0 | Mano de obra. **Fase 8:** sin decimales (`ck_cotizaciones_montos_enteros`) |
 | `otros_costos` | decimal(12,2) | No | 0 | Otros gastos. **Fase 8:** sin decimales (`ck_cotizaciones_montos_enteros`) |
 | `costo_instalacion` | decimal(12,2) | No | 0 | **Fase 18:** instalación cotizada, en pesos enteros; obligatoria en la API ($0 si no tiene) |
 | `costo_traslado` | decimal(12,2) | No | 0 | **Fase 18:** traslado cotizado, en pesos enteros; obligatorio en la API ($0 si no tiene) |
-| `total_cotizacion` | decimal(14,2) | — | Calculada: materiales + mano de obra + otros + instalación + traslado (fase 18) | Total |
+| `descuento` | decimal(12,2) | No | 0 | **Fase 19:** descuento en pesos enteros, que resta del total (CHECK ≥ 0 y sin decimales) |
+| `descuento_porcentaje` | decimal(5,2) | Sí | | **Fase 20.** Si el descuento se eligió en porcentaje, ese porcentaje (mayor que 0 y menor que 100, `ck_cotizaciones_descuento_porcentaje`); `descuento` guarda su monto en pesos. Nulo si fue un monto fijo |
+| `requiere_instalacion` | bit | No | 0 | **Fase 20.** El trabajo se instala; el pedido lo hereda. Sin instalación, `costo_instalacion` es 0 (`ck_cotizaciones_instalacion`) |
+| `total_cotizacion` | decimal(14,2) | — | Calculada: materiales + mano de obra + otros + instalación + traslado (fase 18) − descuento (fase 19) | Total |
 | `estado` | nvarchar(15) | No | `pendiente` | `pendiente`, `aprobada` o `rechazada`. La aprueba el cliente en la web o el personal cuando el cliente confirma por teléfono o WhatsApp |
 | `fecha_respuesta` | datetimeoffset(0) | Sí | | **NUEVA (fase 8).** Cuándo se respondió. Presente si y solo si el estado no es `pendiente` (`ck_cotizaciones_respuesta`) |
 | `via_respuesta` | nvarchar(15) | Sí | | **NUEVA (fase 8).** `cliente_web`, `telefono`, `whatsapp` o `presencial` (`ck_cotizaciones_via`). Presente si y solo si hay `fecha_respuesta` |
@@ -280,11 +291,14 @@ Líneas de materiales de una cotización.
 | `id_cotizacion` | int | No | | FK a `cotizaciones` (se borra con ella) |
 | `id_material` | int | No | | FK a `materiales` |
 | `medida_aplicada` | nvarchar(100) | Sí | | Medida a la que se aplica. **CAMBIA (fase 8):** hasta 100 caracteres (antes 80) |
-| `cantidad` | decimal(10,2) | No | | Cantidad en la unidad del material (admite decimales: 1,5 m²). CHECK > 0 |
+| `ancho`, `alto` | decimal(10,2) | Sí | | **NUEVAS (fase 19).** Medidas de una línea calculada por medidas (m² usa las dos; m, solo el ancho). Nulas en L, g, unidad y en las líneas anteriores a la fase 19 |
+| `unidad_medidas` | nvarchar(2) | Sí | | **NUEVA (fase 19).** `cm` o `m`: en qué se escribieron las medidas |
+| `piezas` | decimal(10,2) | Sí | | **NUEVA (fase 19).** Cuántas piezas iguales. Con medidas, la API calcula la cantidad (área o largo × piezas, redondeada hacia arriba a 4 decimales) y la medida aplicada |
+| `cantidad` | decimal(12,4) | No | | Cantidad en la unidad del material: hasta 4 decimales en m² y m (14,495 m²), 2 en L y g, entera en unidad. CHECK > 0 |
 | `costo_unitario` | decimal(12,2) | No | | Costo por unidad al cotizar. CHECK ≥ 0. **Fase 8:** sin decimales (`ck_cot_mat_costo_entero`) |
-| `subtotal` | decimal(14,2) | — | Calculada: cantidad × costo unitario | Subtotal. Puede tener centavos por la cantidad |
+| `subtotal` | decimal(14,2) | — | Calculada: ROUND(cantidad × costo unitario, 0) | Subtotal en pesos enteros, con la mitad hacia arriba (fase 20) |
 
-Restricciones: `pk_cotizacion_materiales`, `fk_cot_mat_cotizacion` (en cascada), `fk_cot_mat_material`, `ck_cot_mat_cantidad`, `ck_cot_mat_costo`, `ck_cot_mat_costo_entero` (**NUEVA, fase 8**). Índice `ix_cot_mat_cotizacion`. Tiene el trigger `trg_cotizacion_materiales_recalcular_total`.
+Restricciones: `pk_cotizacion_materiales`, `fk_cot_mat_cotizacion` (en cascada), `fk_cot_mat_material`, `ck_cot_mat_cantidad`, `ck_cot_mat_costo`, `ck_cot_mat_costo_entero` (**NUEVA, fase 8**) y `ck_cot_mat_medidas` (fase 19: medidas y piezas mayores que 0, unidad `cm` o `m`). Índice `ix_cot_mat_cotizacion`. Tiene el trigger `trg_cotizacion_materiales_recalcular_total`.
 
 ## pedidos
 
@@ -399,7 +413,7 @@ Datos iniciales: lunes a viernes de 9:00 a 18:30, sábado de 9:00 a 14:00, domin
 
 ## cartel_digital
 
-**Cartel electrónico** del local (RFS02): todo el personal (dueño, administrador, diseñador y operario, decisión 1 del 14-11-2026) lo «da vuelta» al salir a terreno o a una entrega. Tiene una sola fila y guarda quién y cuándo lo cambió por última vez. **Desde la fase 11** tiene `row_version`: un cambio hecho con una versión vieja recibe un conflicto (en la fase 9 ganaba la última escritura).
+**Cartel electrónico** del local (RFS02): todo el personal (dueño, administrador y operario, decisión 1 del 14-11-2026; el rol diseñador se quitó en la fase 20) lo «da vuelta» al salir a terreno o a una entrega. Tiene una sola fila y guarda quién y cuándo lo cambió por última vez. **Desde la fase 11** tiene `row_version`: un cambio hecho con una versión vieja recibe un conflicto (en la fase 9 ganaba la última escritura).
 
 | Columna | Tipo | Nulo | Por defecto o cálculo | Descripción |
 |---|---|---|---|---|
@@ -444,8 +458,8 @@ Restricciones: `pk_rostros_empleado`, `fk_rostros_empleado_empleado`, `fk_rostro
 | Columna | Tipo | Nulo | Por defecto o cálculo | Descripción |
 |---|---|---|---|---|
 | `id_trabajo` | uniqueidentifier | No | lo genera la aplicación (aleatorio) | PK. No adivinable: quien no lo conoce no puede pedir el archivo de otra persona |
-| `reporte` | varchar(20) | No | | `operativo`, `gerencial` o `parametrizable` |
-| `formato` | varchar(5) | No | | `xlsx`, `csv` o `pdf` |
+| `reporte` | varchar(20) | No | | `dashboard` (**fase 20**: antes `operativo`, `gerencial` o `parametrizable`) |
+| `formato` | varchar(5) | No | | `xlsx` o `pdf` (**fase 20**: sin `csv`) |
 | `filtros` | varchar(1000) | No | | Los filtros ya validados, en JSON: solo lo que se pidió, sin datos personales (el cliente va por su número) |
 | `estado` | varchar(12) | No | `pendiente` | `pendiente`, `procesando`, `listo` o `fallido` |
 | `id_empleado` | int | No | | FK a `empleados`: quién lo pidió |
@@ -456,7 +470,7 @@ Restricciones: `pk_rostros_empleado`, `fk_rostros_empleado_empleado`, `fk_rostro
 | `fecha_vencimiento` | datetimeoffset(0) | Sí | | `fecha_termino` + 24 horas |
 | `bloqueado_hasta` | datetimeoffset(0) | Sí | | Mientras está `procesando`, hasta cuándo es de quien lo tomó; pasado ese momento se considera abandonado |
 | `intentos` | tinyint | No | 0 | Veces que se tomó. Un trabajo interrumpido 3 veces queda `fallido` |
-| `nombre_archivo` | varchar(80) | Sí | | Lo que ve quien descarga: `reporte-operativo-2026-11-20.xlsx` |
+| `nombre_archivo` | varchar(80) | Sí | | Lo que ve quien descarga, con el período: `dashboard-2026-11-emitido-2026-12-14.xlsx` |
 | `tamano_bytes` | int | Sí | | Tamaño del archivo |
 | `filas` | int | Sí | | Filas del reporte (todas sus tablas) |
 | `error` | nvarchar(300) | Sí | | El motivo, en español y sin datos internos, si falló |
@@ -775,6 +789,90 @@ Restricciones: `pk_claves_idempotencia`, `ck_claves_idempotencia_tipo_usuario` y
 
 ---
 
+## nosotros_tarjetas
+
+**Nueva (fase 20).** Las tres tarjetas de «Sobre nosotros» en la portada (Misión, Nuestra Historia y Visión). Las edita el dueño en Mantenedores → Sobre nosotros.
+
+| Columna | Tipo | Nulo | Por defecto o cálculo | Descripción |
+|---|---|---|---|---|
+| `id_tarjeta` | int | No | autoincremental | PK |
+| `orden` | tinyint | No | | Posición, de 1 a 3 (`ck_nosotros_tarjetas_orden`, UQ `uq_nosotros_tarjetas_orden`) |
+| `etiqueta` | nvarchar(40) | No | | Rótulo corto sobre el título |
+| `titulo` | nvarchar(60) | No | | Título |
+| `texto` | nvarchar(400) | No | | Texto de la tarjeta |
+| `id_imagen` | int | Sí | | FK a `imagenes`: la foto de la tarjeta (opcional) |
+| `encuadre` | varchar(10) | No | `centro` | `arriba`, `centro` o `abajo`: qué parte de la foto se ve (`ck_nosotros_tarjetas_encuadre`) |
+| `row_version` | rowversion | No | automática | Control de concurrencia |
+
+Datos iniciales: las 3 tarjetas con los textos del taller. Restricciones: `pk_nosotros_tarjetas`, `fk_nosotros_tarjetas_imagen`, `uq_nosotros_tarjetas_orden`, `ck_nosotros_tarjetas_orden`, `ck_nosotros_tarjetas_encuadre`. Índice `ix_nosotros_tarjetas_imagen`.
+
+## trayectoria_taller
+
+**Nueva (fase 20).** Fila única con la formación de Miguel Herrera y el año en que empezó en el oficio (la portada calcula los años de experiencia). Mientras no haya datos, el bloque «Trayectoria» no aparece.
+
+| Columna | Tipo | Nulo | Por defecto o cálculo | Descripción |
+|---|---|---|---|---|
+| `id_trayectoria` | int | No | | PK, siempre 1 (`ck_trayectoria_unica`) |
+| `formacion` | nvarchar(400) | Sí | | De quién aprendió el oficio o dónde se formó |
+| `anio_inicio_oficio` | smallint | Sí | | Año en que empezó en el oficio |
+| `row_version` | rowversion | No | automática | Control de concurrencia |
+
+Datos iniciales: la fila 1, vacía. Restricciones: `pk_trayectoria_taller`, `ck_trayectoria_unica`.
+
+## trayectoria_hitos
+
+**Nueva (fase 20).** Los trabajos emblemáticos del bloque «Trayectoria» (de 3 a 5, con año).
+
+| Columna | Tipo | Nulo | Por defecto o cálculo | Descripción |
+|---|---|---|---|---|
+| `id_hito` | int | No | autoincremental | PK |
+| `anio` | smallint | No | | Año del trabajo |
+| `titulo` | nvarchar(80) | No | | Nombre del trabajo o del cliente, si se puede nombrar |
+| `frase` | nvarchar(200) | No | | Una frase sobre el trabajo |
+| `id_imagen` | int | Sí | | FK a `imagenes`: foto opcional |
+| `row_version` | rowversion | No | automática | Control de concurrencia |
+
+Restricciones: `pk_trayectoria_hitos`, `fk_trayectoria_hitos_imagen`. Índice `ix_trayectoria_hitos_imagen`.
+
+## testimonios
+
+**Nueva (fase 20); rehecha en el cierre de la fase 20 (migración `ResenasDeGoogle`).** Las reseñas de Google del taller, que el dueño o un administrador copian a mano en el panel. Ya no hay reseñas internas: «¡Valóranos!» abre el perfil del taller en Google. Solo las publicadas se ven en la portada, hasta seis.
+
+| Columna | Tipo | Nulo | Por defecto o cálculo | Descripción |
+|---|---|---|---|---|
+| `id_testimonio` | int | No | autoincremental | PK |
+| `autor` | nvarchar(80) | No | | Nombre del autor, como aparece en Google |
+| `fecha` | date | No | | Fecha de la reseña en Google |
+| `texto` | nvarchar(600) | Sí | | La reseña. Puede ir vacía: en Google hay reseñas solo con estrellas |
+| `estrellas` | tinyint | No | | De 1 a 5 (`ck_testimonios_estrellas`) |
+| `publicado` | bit | No | | 1 = la portada la muestra |
+| `fecha_registro` | datetimeoffset(0) | No | `SYSDATETIMEOFFSET()` | Cuándo se cargó en el panel |
+| `row_version` | rowversion | No | automática | Control de concurrencia |
+
+Restricciones: `pk_testimonios`, `ck_testimonios_estrellas`. Índice `ix_testimonios_publicado` (`publicado`, `fecha`). La migración borró las reseñas internas (las de un pedido) y dejó ocultas las demás hasta que el taller las revise.
+
+## resumen_resenas_google
+
+**Nueva (cierre de la fase 20, migración `ResenasDeGoogle`).** Una sola fila (`id_resumen = 1`): la nota promedio y el total de reseñas del perfil de Google, que la portada muestra junto a las reseñas. Reemplaza a `resenas_retiradas`, que se eliminó con las reseñas internas.
+
+| Columna | Tipo | Nulo | Por defecto o cálculo | Descripción |
+|---|---|---|---|---|
+| `id_resumen` | int | No | | PK. Siempre 1 (`ck_resumen_resenas_google_unico`) |
+| `nota_promedio` | decimal(2,1) | Sí | | De 1,0 a 5,0 (`ck_resumen_resenas_google_nota`). Nula mientras no se cargue |
+| `total_resenas` | int | Sí | | Mayor que 0 (`ck_resumen_resenas_google_total`); la API lo limita a 99.999 |
+| `row_version` | rowversion | No | automática | Control de concurrencia |
+
+## codigo_qr_local
+
+**Nueva (cierre de la fase 20, migración `PersonalUnDuenoYQr`).** Una sola fila (`id_qr = 1`): el código del QR de la puerta del taller, que abre `/qr/{codigo}`. La gestión puede regenerarlo; el QR impreso antes deja de servir. La migración crea el primero con 16 letras y números al azar.
+
+| Columna | Tipo | Nulo | Por defecto o cálculo | Descripción |
+|---|---|---|---|---|
+| `id_qr` | int | No | | PK. Siempre 1 |
+| `codigo` | nvarchar(32) | No | | El código vigente. UQ (`ux_codigo_qr_local_codigo`) |
+| `fecha_generacion` | datetime2(0) | No | | Cuándo se generó, en hora de Chile |
+| `id_empleado_genera` | int | Sí | | FK a `empleados` (`fk_codigo_qr_local_empleado`): quién lo regeneró. Nulo en el primero |
+
 ## Vista, triggers y procedimiento
 
 | Objeto | Tipo | Qué hace |
@@ -783,7 +881,7 @@ Restricciones: `pk_claves_idempotencia`, `ck_claves_idempotencia_tipo_usuario` y
 | `vw_indicadores_solicitudes` | Vista | **Nueva (fase 12B).** Una solicitud vigente con su categoría principal (la del primer ítem) y su avance en el embudo: `cotizada` (tiene una cotización no eliminada), `aprobada` (una cotización aprobada) y `concretada` (tiene un pedido no anulado). Alimenta las solicitudes en línea y presenciales, las concretadas, la conversión y el embudo |
 | `vw_indicadores_items` | Vista | **Nueva (fase 12B).** Los ítems de cada pedido con su producto y categoría. `monto_asignado` reparte el monto final del pedido entre sus ítems en proporción a su cantidad, de modo que la suma de los ítems es el monto del pedido (decisión D del plan). Alimenta la demanda por categoría o por tipo de letrero |
 | `vw_metricas_conversion_online` | Vista | Por año y mes: solicitudes en línea, cuántas se concretaron en un pedido **no anulado** y el porcentaje de conversión. **Actualizada el 12-11-2026** (antes excluía los pedidos «cancelados») |
-| `trg_cotizacion_materiales_recalcular_total` | Trigger | Tras insertar, modificar o borrar líneas de materiales, recalcula `costo_materiales_total` de las cotizaciones afectadas |
+| `trg_cotizacion_materiales_recalcular_total` | Trigger | Tras insertar, modificar o borrar líneas de materiales, recalcula `costo_materiales_total` de las cotizaciones afectadas como la suma de sus subtotales, ya redondeados al peso (fase 20) |
 | `trg_pagos_recalcular_monto_abonado` | Trigger | **Nuevo (12-11-2026).** Tras insertar, modificar o borrar pagos, ajusta `monto_abonado` de los pedidos afectados con la diferencia, de modo que siempre sea la suma de sus pagos. **Reescrito el 14-11-2026 (fase 8):** solo cuenta los abonos vigentes (`anulado = 0`); anular un abono resta su monto, y reactivar uno anulado se rechaza con el error 50080 |
 | `trg_auditoria_inmutable` | Trigger | **Reescrito (fase 12B, RNFE01).** Sigue rechazando todo `UPDATE` y `DELETE` de la bitácora (error 50125) **salvo uno**: poner `ip = NULL` en filas de más de 90 días, sin cambiar ninguna otra columna. Una sentencia que no alcanza ninguna fila no cambia nada y pasa. El registro del evento queda intacto; solo se borra la dirección IP |
 | `sp_depurar_solicitudes_no_concretadas` | Procedimiento | Borra solicitudes rechazadas o eliminadas, sin pedido, con más de `@meses_antiguedad` meses (12 por defecto, RNFO04). **Desde la fase 16A** compara con la hora de Chile calculada desde UTC |
@@ -811,9 +909,23 @@ Restricciones: `pk_claves_idempotencia`, `ck_claves_idempotencia_tipo_usuario` y
 | `ExportacionesDeReportes` | 20-11-2026 | **Fase 13A.** Tabla nueva `trabajos_exportacion` con sus restricciones e índices. Solo agrega |
 | `IngresoConGoogle` | 21-11-2026 | **Fase 14A.** Tabla nueva `identidades_externas` (cuentas de Google de los clientes). Solo agrega |
 | `GoogleParaPersonal` | 21-11-2026 | **Fase 14C.** En `identidades_externas`, `id_cliente` admite nulo y se agrega `id_empleado` (FK en cascada), con `ck_identidades_externas_destino` y los índices únicos por cuenta filtrados |
-| `HoraDeChileEnLaBase` | 22-11-2026 | **Fase 16A.** Cambia el valor por defecto de las ocho fechas `datetime2`/`date` que se llenan solas por la hora de Chile calculada desde UTC (ver «Convenciones»), y `sp_depurar_solicitudes_no_concretadas` para que compare con esa hora. No toca filas, tipos ni vistas. Es la última: la base de producción se creó con las 20 en la fase 16C |
+| `HoraDeChileEnLaBase` | 22-11-2026 | **Fase 16A.** Cambia el valor por defecto de las ocho fechas `datetime2`/`date` que se llenan solas por la hora de Chile calculada desde UTC (ver «Convenciones»), y `sp_depurar_solicitudes_no_concretadas` para que compare con esa hora. No toca filas, tipos ni vistas. La base de producción se creó con estas 20 en la fase 16C |
+| `CotizacionInstalacionYTraslado` | 10-12-2026 | **Fase 18.** En `cotizaciones`, `costo_instalacion` y `costo_traslado` (pesos enteros, ≥ 0), que suman al total calculado |
+| `CotizacionMedidasYDescuento` | 10-12-2026 | **Fase 19.** En `cotizacion_materiales`, `ancho`, `alto`, `unidad_medidas` y `piezas` con `ck_cot_mat_medidas`; en `cotizaciones`, `descuento`, que resta del total. Solo agrega |
+| `SolicitanteSinCuenta` | 11-12-2026 | **Fase 20.** En `solicitudes`, los datos declarados de quien cotiza sin cuenta (`solicitante_nombre`, `_correo`, `_telefono`) y los avisos `correo_distinto` y `telefono_distinto`, con un índice por correo. Solo agrega |
+| `SolicitanteCorreoClave` | 11-12-2026 | **Fase 20.** `solicitante_correo_clave` (el correo normalizado) con su índice filtrado, que reemplaza al índice por correo; rellena las filas existentes |
+| `AdjuntosFormatosAmpliados` | 11-12-2026 | **Fase 20.** `ck_adjuntos_solicitud_tipo` admite `tiff`, `svg`, `eps`, `raw` y `avif`, y `ck_adjuntos_solicitud_medidas` exige medidas solo al tipo `imagen` |
+| `ContenidoPortada` | 12-12-2026 | **Fase 20.** Tablas `nosotros_tarjetas` (con sus 3 tarjetas), `trayectoria_taller` (fila 1 vacía), `trayectoria_hitos` y `testimonios`; en `categorias`, `id_imagen`. Solo agrega |
+| `ResenasDeClientes` | 12-12-2026 | **Fase 20.** En `testimonios`, `id_pedido` (FK en cascada, una reseña por pedido) y `letrero` |
+| `UnidadesMaterialesYRedondeoClp` | 12-12-2026 | **Fase 20.** Las cinco unidades de material (`m`, `m²`, `L`, `g`, `unidad`): mapea las antiguas por nombre y se detiene (`THROW` 50001) ante una que no sabe convertir, o (50002) ante un costo con decimales. CHECK `ck_materiales_unidad` y `ck_materiales_costo_entero`; `cantidad` pasa a `decimal(12,4)`; `subtotal` se redondea al peso; el trigger suma subtotales redondeados y recalcula el total de las cotizaciones con líneas (`ck_cotizaciones_materiales_entero`). `Down()` se detiene (50003) si hay cantidades con más de 2 decimales |
+| `ResenasRetiradas` | 12-12-2026 | **Fase 20 (Fase 6).** Tabla `resenas_retiradas`. Solo agrega |
+| `AdjuntosPorLetrero` | 13-12-2026 | **Fase 20.** En `adjuntos_solicitud`, `numero_letrero` (1 a 10). Solo agrega |
+| `CotizacionDescuentoPorcentajeEInstalacion` | 13-12-2026 | **Fase 20.** En `cotizaciones`, `descuento_porcentaje` y `requiere_instalacion`, con sus CHECK; marca `requiere_instalacion` en las que ya tenían costo de instalación |
+| `PersonalUnDuenoYQr` | 13-12-2026 | **Fase 20.** Quita el rol `diseñador` (pasa a `operario`), deja un solo dueño activo (los demás pasan a administrador) con `ux_empleados_un_dueno`, y crea `codigo_qr_local` con su primer código |
+| `ResenasDeGoogle` | 13-12-2026 | **Fase 20.** `testimonios` pasa a guardar reseñas de Google (autor, fecha, texto opcional, estrellas); borra las reseñas internas, elimina `resenas_retiradas` y crea `resumen_resenas_google` |
+| `ExportacionesSoloDelDashboard` | 14-12-2026 | **Fase 20.** `trabajos_exportacion` solo admite `dashboard` en `xlsx` o `pdf`; borra los trabajos antiguos de otros reportes o de CSV. Es la última |
 
-**Desde las migraciones hasta la base de producción.** Las migraciones que esta tabla dice «aplicadas en la demo; no en la real» se aplicaron todas en la fase 16C, al crear la base de producción en Azure SQL con las 20 migraciones. El script [LetreriaLosHerreraDB.sql](LetreriaLosHerreraDB.sql) crea una base igual a esa (comprobado el 6-12-2026, fase 17).
+**Desde las migraciones hasta la base de producción.** Las migraciones que esta tabla dice «aplicadas en la demo; no en la real» se aplicaron todas en la fase 16C, al crear la base de producción en Azure SQL con las 20 migraciones. Las catorce siguientes (fases 18 a 20) se aplican en producción con `migrar.yml`, que lanza el dueño del proyecto con un respaldo previo. El script [LetreriaLosHerreraDB.sql](LetreriaLosHerreraDB.sql) crea una base igual a la de las 34 (comprobado el 14-12-2026, cierre de la fase 20).
 
 ## Índices del dashboard (fase 12B, RNFO11)
 

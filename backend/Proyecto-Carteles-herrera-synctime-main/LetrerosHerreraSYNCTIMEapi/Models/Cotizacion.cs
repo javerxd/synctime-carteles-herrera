@@ -18,6 +18,10 @@ public class Cotizacion
     public decimal CostoTraslado { get; set; }
     // Fase 19 (E): descuento opcional en pesos enteros, que se resta del total.
     public decimal Descuento { get; set; }
+    // Fase 20 (Fase 8): si el descuento se pidio en porcentaje, ese porcentaje (Descuento guarda lo que vale en pesos).
+    public decimal? DescuentoPorcentaje { get; set; }
+    // Fase 20 (Fase 8): «Requiere instalación» se decide en la cotizacion; el pedido lo hereda.
+    public bool RequiereInstalacion { get; set; }
     public decimal TotalCotizacion { get; set; }
     public string Estado { get; set; } = "pendiente";
     public byte[] RowVersion { get; set; } = null!;

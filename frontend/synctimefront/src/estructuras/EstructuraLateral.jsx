@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
-import { House, LogOut, Menu, X } from 'lucide-react';
+import { House, LogOut, Menu, PanelLeftClose, PanelLeftOpen, X } from 'lucide-react';
 import { Boton, Enlace, Insignia } from '../componentes/ui';
 import { unirClases } from '../componentes/ui/clases';
 import ErrorBoundary from '../componentes/ErrorBoundary';
@@ -18,7 +18,7 @@ function MenuLateral({ nombre, menu, alElegir }) {
           <ul className={estilos.lista} aria-labelledby={`${base}-${g}`}>
             {grupo.entradas.map(({ ruta, etiqueta, icono: Icono, exacta }) => (
               <li key={ruta}>
-                <NavLink to={ruta} end={exacta} onClick={alElegir}
+                <NavLink to={ruta} end={exacta} onClick={alElegir} title={etiqueta}
                   className={({ isActive }) => (isActive ? `${estilos.entrada} ${estilos.activa}` : estilos.entrada)}>
                   <Icono size={18} strokeWidth={1.75} aria-hidden="true" />
                   <span className={estilos.etiqueta}>{etiqueta}</span>
@@ -58,6 +58,16 @@ function PieLateral({ nombreUsuario, rolUsuario, alCerrarSesion, alElegir }) {
   );
 }
 
+const CLAVE_PLEGADO = 'synctime:lateral-plegado';
+
+function leerPlegado() {
+  try {
+    return window.localStorage?.getItem(CLAVE_PLEGADO) === '1';
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Estructura con menú lateral azul: fijo en escritorio y cajón deslizable en el teléfono (diálogo nativo:
  * atrapa el foco y Esc lo cierra). La usan el panel del taller y la cuenta del cliente.
@@ -65,6 +75,10 @@ function PieLateral({ nombreUsuario, rolUsuario, alCerrarSesion, alElegir }) {
  * - `menu`: los grupos que ve esta persona (ya filtrados por rol).
  * - `zonaAnimada`: la zona lleva el fondo de baja opacidad y los botones animados de la 12C (cuenta del
  *   cliente). El panel del taller no: lo usa el personal todo el día.
+ * - Fase 20 (cierre): ya no lleva el cartel pequeño «Abierto/Cerrado»; el estado del local se ve en el cartel grande de la
+ *   portada y se cambia en «Estado del local».
+ * - Fase 20 (Personal): en escritorio el menú se pliega a una franja de íconos (trabajadores y clientes); la elección
+ *   se recuerda en este navegador. Plegado, cada entrada conserva su nombre para los lectores y como título.
  */
 export function EstructuraLateral({
   nombreMenu, subtitulo, destinoMarca, menu, nombreUsuario, rolUsuario, alCerrarSesion, zonaAnimada = false,
@@ -72,7 +86,21 @@ export function EstructuraLateral({
   const refCajon = useRef(null);
   const refBotonMenu = useRef(null);
   const [cajonAbierto, setCajonAbierto] = useState(false);
+  const [plegado, setPlegado] = useState(leerPlegado);
+  const idLateral = useId();
   const ubicacion = useLocation();
+
+  function alternarPlegado() {
+    setPlegado((antes) => {
+      const ahora = !antes;
+      try {
+        window.localStorage?.setItem(CLAVE_PLEGADO, ahora ? '1' : '0');
+      } catch {
+        // Sin almacenamiento (modo privado estricto): vale solo para esta visita.
+      }
+      return ahora;
+    });
+  }
 
   const [rutaAnterior, setRutaAnterior] = useState(ubicacion.key);
   if (rutaAnterior !== ubicacion.key) {
@@ -111,22 +139,32 @@ export function EstructuraLateral({
   };
 
   return (
-    <div className={unirClases(estilos.panel, zonaAnimada && estilos.zona)}>
+    <div className={unirClases(estilos.panel, zonaAnimada && estilos.zona, plegado && estilos.plegado)}>
       <a href="#contenido" className="enlace-salto">Saltar al contenido</a>
 
-      <div className={estilos.lateral}>
-        <div className={estilos.cabeceraLateral}><Marca invertida destino={destinoMarca} subtitulo={subtitulo} /></div>
+      <div id={idLateral} className={estilos.lateral}>
+        <div className={estilos.cabeceraLateral}>
+          <button type="button" className={estilos.plegar} aria-expanded={!plegado} aria-controls={idLateral} onClick={alternarPlegado}
+            aria-label={plegado ? 'Desplegar el menú' : 'Plegar el menú'} title={plegado ? 'Desplegar el menú' : 'Plegar el menú'}>
+            {plegado ? <PanelLeftOpen size={20} aria-hidden="true" /> : <PanelLeftClose size={20} aria-hidden="true" />}
+          </button>
+          <div className={estilos.marcaLateral}>
+            <Marca invertida destino={destinoMarca} subtitulo={subtitulo} />
+          </div>
+        </div>
         <MenuLateral nombre={nombreMenu} menu={menu} />
         <PieLateral nombreUsuario={nombreUsuario} rolUsuario={rolUsuario} alCerrarSesion={alCerrarSesion} />
       </div>
 
       <header className={estilos.barraMovil}>
-        <Marca destino={destinoMarca} subtitulo={subtitulo} />
-        <button ref={refBotonMenu} type="button" className={estilos.botonMenu} aria-haspopup="dialog"
-          aria-expanded={cajonAbierto} onClick={() => setCajonAbierto(true)}>
-          <Menu size={22} aria-hidden="true" />
-          <span>Menú</span>
-        </button>
+        <Marca destino={destinoMarca} subtitulo={subtitulo} className={estilos.marcaMovil} />
+        <div className={estilos.accionesMovil}>
+          <button ref={refBotonMenu} type="button" className={estilos.botonMenu} aria-haspopup="dialog"
+            aria-expanded={cajonAbierto} onClick={() => setCajonAbierto(true)}>
+            <Menu size={22} aria-hidden="true" />
+            <span className={estilos.textoMenu}>Menú</span>
+          </button>
+        </div>
       </header>
 
       <dialog ref={refCajon} className={estilos.cajon} aria-label={`Menú: ${nombreMenu}`}

@@ -32,7 +32,8 @@ vi.mock('../api/solicitudes', () => ({
   clientes: {},
 }));
 
-const linea = (idMaterial, cantidad, costoUnitario, medidaAplicada = '') => ({ ...lineaVacia(), idMaterial: String(idMaterial), cantidad, costoUnitario, medidaAplicada });
+// Fase 20 (Fase 5): una línea de litros (cantidad con hasta 2 decimales; la medida la arma la API).
+const linea = (idMaterial, cantidad, costoUnitario, medidaAplicada = '') => ({ ...lineaVacia(), tipo: 'L', idMaterial: String(idMaterial), cantidad, costoUnitario, medidaAplicada });
 const escribir = (control, valor) => fireEvent.change(control, { target: { value: valor } });
 
 const MATERIALES = [
@@ -95,14 +96,14 @@ describe('reglas de la cotización (fase 8)', () => {
     expect(cantidadDesdeTexto('dos')).toBeNaN();
   });
 
-  it('suma en centavos y redondea el total al peso, mitad hacia arriba', () => {
+  it('redondea cada línea al peso, mitad hacia arriba (fase 20, Fase 5), y suma esas líneas', () => {
     // 1,5 × $999 = $1.498,50 → $1.499
-    expect(calcularTotales({ lineas: [linea(1, '1,5', '999')] })).toMatchObject({ materiales: 1498.5, total: 1498.5, totalRedondeado: 1499, conCentavos: true });
+    expect(calcularTotales({ lineas: [linea(1, '1,5', '999')] })).toMatchObject({ materiales: 1499, total: 1499, totalRedondeado: 1499, conCentavos: false });
     // 0,1 + 0,2 sin restos de coma flotante: 0,1 × $10 + 0,2 × $10 = $3
     expect(calcularTotales({ lineas: [linea(1, '0,1', '10'), linea(2, '0,2', '10')] })).toMatchObject({ total: 3, totalRedondeado: 3, conCentavos: false });
-    // 1,01 × $14.836 = $14.984,36, más $1.000 y $500 → $16.484,36 baja a $16.484
+    // 1,01 × $14.836 = $14.984,36 → $14.984, más $1.000 y $500 → $16.484
     expect(calcularTotales({ lineas: [linea(1, '1,01', '14836')], costoManoObra: '1.000', otrosCostos: '500' }))
-      .toMatchObject({ total: 16484.36, totalRedondeado: 16484 });
+      .toMatchObject({ total: 16484, totalRedondeado: 16484 });
     expect(subtotalLinea(linea(1, '2,25', '10.000'))).toBe(22500);
     expect(subtotalLinea(linea(1, '', '10.000'))).toBeNull();
   });
@@ -121,8 +122,8 @@ describe('reglas de la cotización (fase 8)', () => {
 
   it('arma el cuerpo de la API y traduce sus errores por campo', () => {
     expect(cotizacionParaApi({ lineas: [linea(2, '0,75', '9.900', ' 120 × 60 cm ')], costoManoObra: '45.000', otrosCostos: '', observaciones: '  ' })).toEqual({
-      materiales: [{ idMaterial: 2, medidaAplicada: '120 × 60 cm', cantidad: 0.75, costoUnitario: 9900 }], costoManoObra: 45000, otrosCostos: 0,
-      descuento: 0, costoInstalacion: 0, costoTraslado: 0, observaciones: null,
+      materiales: [{ idMaterial: 2, medidaAplicada: null, cantidad: 0.75, costoUnitario: 9900 }], costoManoObra: 45000, otrosCostos: 0,
+      descuento: 0, descuentoPorcentaje: null, requiereInstalacion: true, costoInstalacion: 0, costoTraslado: 0, observaciones: null,
     });
     expect(erroresCotizacionDesdeApi({ 'materiales[1].Cantidad': ['Muy grande'], CostoManoObra: ['Debe ser entero'], Total: ['Debe ser mayor que 0'] }))
       .toEqual({ 'materiales.1.cantidad': 'Muy grande', costoManoObra: 'Debe ser mayor que 0' });
@@ -226,6 +227,8 @@ describe('editor de cotización', () => {
     escribir(screen.getByRole('textbox', { name: /^Alto/ }), '100');
     expect(screen.getByText(/^Área/)).toHaveTextContent('2,5 m²');
     escribir(screen.getByRole('textbox', { name: /^Mano de obra/ }), '30.000');
+    // Fase 20 (Fase 8): el costo de instalación aparece al marcar «Requiere instalación».
+    fireEvent.click(screen.getByRole('checkbox', { name: /Requiere instalación/ }));
     escribir(screen.getByRole('textbox', { name: /^Instalación/ }), '5.000');
     // 2,5 × $9.900 = $24.750; + $30.000 + $5.000 de instalación (fase 18)
     expect(screen.getByText('Total de la cotización').parentElement).toHaveTextContent('$59.750');
@@ -238,12 +241,13 @@ describe('editor de cotización', () => {
     // Un costo escrito a mano no se pisa al cambiar de material.
     escribir(costo, '10.500');
     escribir(material, '1');
-    expect(costo).toHaveValue('10.500');
+    expect(costo).toHaveValue('10500');
 
     fireEvent.click(screen.getByRole('button', { name: 'Emitir cotización' }));
     await waitFor(() => expect(cotizaciones.emitir).toHaveBeenCalledWith(123, {
       materiales: [{ idMaterial: 1, cantidad: 2.5, costoUnitario: 10500, ancho: 250, alto: 100, unidadMedidas: 'cm', piezas: 1 }],
-      descuento: 0, costoManoObra: 30000, otrosCostos: 0, costoInstalacion: 5000, costoTraslado: 0, observaciones: null,
+      descuento: 0, descuentoPorcentaje: null, requiereInstalacion: true, costoManoObra: 30000, otrosCostos: 0, costoInstalacion: 5000, costoTraslado: 0,
+      observaciones: null,
     }, { clave: expect.stringMatching(/^[0-9a-f-]{36}$/) }));
     await waitFor(() => expect(screen.getByTestId('ruta')).toHaveTextContent('/panel/cotizaciones/90'));
   }, 60_000);
@@ -282,7 +286,7 @@ describe('editor de cotización', () => {
     const guardarSobre = await screen.findByRole('button', { name: 'Guardar sobre la versión actual' });
     await waitFor(() => expect(guardarSobre).toHaveFocus());
     expect(screen.getByText(/Versión actual: total \$62\.750/)).toBeInTheDocument();
-    expect(screen.getByRole('textbox', { name: /^Otros costos/ })).toHaveValue('7.000');
+    expect(screen.getByRole('textbox', { name: /^Otros costos/ })).toHaveValue('7000');
     expect(cotizaciones.obtener).toHaveBeenCalledTimes(2);
     // «Guardar cambios» no reenvía sin decidir; «Guardar sobre la versión actual» usa la versión releída.
     fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }));
@@ -356,14 +360,14 @@ describe('editor de cotización', () => {
     dibujar('/panel/cotizaciones/45/editar', '/panel/cotizaciones/:id/editar', <EditorCotizacion modo="editar" />);
     fireEvent.click(await screen.findByRole('button', { name: 'Guardar cambios' }));
     const cantidad = screen.getByRole('textbox', { name: /^Cantidad/ });
-    await waitFor(() => expect(cantidad).toHaveAccessibleDescription('La cantidad va hasta 100.000.'));
+    await waitFor(() => expect(cantidad).toHaveAccessibleDescription(/^La cantidad va hasta 100\.000\. Línea anterior al cálculo por medidas/));
     await waitFor(() => expect(cantidad).toHaveFocus());
   });
 });
 
 describe('respuesta del cliente registrada por el personal', () => {
   beforeEach(() => {
-    entrarComo('diseñador');
+    entrarComo('operario');
     cotizaciones.obtener.mockResolvedValue(COTIZACION);
   });
 
@@ -455,7 +459,7 @@ describe('seguimiento del cliente: aprobar o rechazar su cotización', () => {
     expect(await within(tarjeta).findByText('$57.750')).toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'Seguimiento' })).toHaveTextContent('En curso · Lista para que la revises');
     fireEvent.click(within(tarjeta).getByRole('button', { name: 'Aprobar' }));
-    const dialogo = screen.getByRole('dialog', { name: '¿Aprobar la cotización #45?' });
+    const dialogo = screen.getByRole('dialog', { name: '¿Aprobar la cotización?' });
     expect(dialogo).toHaveTextContent('Al aprobar, el taller comienza tu trabajo');
     await waitFor(() => expect(within(dialogo).getByRole('button', { name: 'Volver' })).toHaveFocus());
     fireEvent.click(within(dialogo).getByRole('button', { name: 'Aprobar cotización' }));
@@ -490,6 +494,27 @@ describe('seguimiento del cliente: aprobar o rechazar su cotización', () => {
     expect(within(tarjeta).queryByRole('button', { name: 'Aprobar' })).not.toBeInTheDocument();
   });
 
+  // Fase 20, fase 7 (revisión de usuarios): el orden del detalle, sus datos de contacto y ningún número interno.
+  it('muestra seguimiento, pedido, información y cotización en ese orden, con «Tus datos de contacto» y sin números internos', async () => {
+    misSolicitudes.obtener.mockResolvedValue({
+      ...MI_SOLICITUD, numero: 'N.º 2', estado: 'aceptado', cotizacion: { ...MI_SOLICITUD.cotizacion, estado: 'aprobada' },
+      pedido: { idPedido: 7, numero: '#7', estadoPedido: 'en_proceso', estadoPago: 'abonado', saldoPendiente: 17750, fechaEntregaEstimada: '2026-11-20', modalidadEntrega: 'retiro_local', cicloCerrado: false },
+    });
+    misCotizaciones.obtener.mockResolvedValue({ ...COTIZACION, estado: 'aprobada' });
+    const { container } = abrir();
+    const cotizacion = await screen.findByRole('region', { name: 'Tu cotización' });
+    await within(cotizacion).findByText('Neto');
+    const titulos = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
+    const posicion = (texto) => titulos.findIndex((t) => t.startsWith(texto));
+    expect(posicion('Tu pedido')).toBeLessThan(posicion('Información de la solicitud'));
+    expect(posicion('Información de la solicitud')).toBeLessThan(posicion('Tu cotización'));
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Solicitud N.º 2');
+    expect(screen.getByRole('heading', { name: 'Tus datos de contacto' })).toBeInTheDocument();
+    expect(screen.queryByText('Cliente', { selector: 'dt' })).not.toBeInTheDocument();
+    expect(container.textContent).not.toMatch(/#\d/);
+    expect(container.textContent).not.toMatch(/Valores en pesos/);
+  });
+
   it('un pedido eliminado por el taller lo dice, sin estados, saldo ni acciones', async () => {
     misSolicitudes.obtener.mockResolvedValue({
       ...MI_SOLICITUD, estado: 'aceptado', cotizacion: { ...MI_SOLICITUD.cotizacion, estado: 'aprobada' },
@@ -497,7 +522,7 @@ describe('seguimiento del cliente: aprobar o rechazar su cotización', () => {
     });
     misCotizaciones.obtener.mockResolvedValue({ ...COTIZACION, estado: 'aprobada' });
     abrir();
-    const pedido = await screen.findByRole('region', { name: 'Tu pedido #7' });
+    const pedido = await screen.findByRole('region', { name: 'Tu pedido' });
     expect(pedido).toHaveTextContent('Este pedido fue eliminado por el taller');
     expect(pedido).not.toHaveTextContent('Saldo pendiente');
     expect(within(pedido).queryByRole('button')).not.toBeInTheDocument();
@@ -508,7 +533,7 @@ describe('seguimiento del cliente: aprobar o rechazar su cotización', () => {
     abrir();
     const tarjeta = await screen.findByRole('region', { name: 'Tu cotización' });
     fireEvent.click(await within(tarjeta).findByRole('button', { name: 'Rechazar' }));
-    const dialogo = screen.getByRole('dialog', { name: '¿Rechazar la cotización #45?' });
+    const dialogo = screen.getByRole('dialog', { name: '¿Rechazar la cotización?' });
     fireEvent.click(within(dialogo).getByRole('button', { name: 'Rechazar cotización' }));
     await waitFor(() => expect(misCotizaciones.responder).toHaveBeenCalledWith(45, { decision: 'rechazada' }, 'AAAAAAAACOT='));
   });
@@ -520,7 +545,7 @@ describe('seguimiento del cliente: aprobar o rechazar su cotización', () => {
     });
     misCotizaciones.obtener.mockResolvedValue({ ...COTIZACION, estado: 'aprobada', respuesta: { fechaChile: '2026-11-14T12:00:00', via: 'cliente_web', motivo: null, registradaPor: null } });
     abrir();
-    const pedido = await screen.findByRole('region', { name: 'Tu pedido #7' });
+    const pedido = await screen.findByRole('region', { name: 'Tu pedido' });
     expect(pedido).toHaveTextContent('En proceso');
     expect(pedido).toHaveTextContent('Abonado');
     expect(pedido).toHaveTextContent('$17.750');

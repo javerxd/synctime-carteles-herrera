@@ -23,10 +23,11 @@ export const PRESUPUESTO = {
   inicialCss: 20 * KB,
   porRutaJs: 40 * KB,
   bajoDemanda: [
-    { patron: /MapaInteractivo|leaflet/i, maximoJs: 60 * KB },
     { patron: /face-api/i, maximoJs: 350 * KB },
     // Fase 18: SweetAlert2, que alertas.js carga la primera vez que se confirma algo.
     { patron: /sweetalert2/i, maximoJs: 25 * KB },
+    // Fase 20: el libro «Trabajos realizados» (FolioFlow con framer-motion); la portada lo baja cuando la sección está por verse.
+    { patron: /FolioFlow|framer-motion/i, maximoJs: 65 * KB },
   ],
 };
 

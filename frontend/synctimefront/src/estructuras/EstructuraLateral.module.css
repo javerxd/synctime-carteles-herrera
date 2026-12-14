@@ -44,6 +44,8 @@
 
 .cabeceraLateral {
   flex: none;
+  display: grid;
+  gap: var(--espacio-3);
   padding: 0 var(--espacio-2);
 }
 
@@ -328,19 +330,60 @@
   }
 }
 
+/* Fase 20: el cartel «Abierto/Cerrado» y el botón «Menú», juntos a la derecha de la barra del teléfono. */
+.accionesMovil {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: var(--espacio-2);
+}
+
+.botonMenu:hover {
+  background: var(--color-lateral-hover);
+}
+
+/* Fase 20: el mismo azul del menú lateral que despliega (letras blancas, 6,7:1). */
 .botonMenu {
   display: inline-flex;
   align-items: center;
   gap: var(--espacio-2);
   min-height: var(--tamano-control);
   padding: 0 var(--espacio-3);
-  border: 1px solid var(--color-borde-fuerte);
+  border: 1px solid var(--color-lateral-fondo);
   border-radius: var(--radio-md);
-  background: var(--color-superficie);
-  color: var(--color-texto);
+  background: var(--color-lateral-fondo);
+  color: var(--color-lateral-texto);
   font-size: var(--tamano-sm);
   font-weight: var(--peso-seminegrita);
   cursor: pointer;
+}
+
+/* Teléfono angosto (≤ 26rem, 416 px, y el zoom de 400 % a 320 px): la marca, el cartel y «Menú» no caben. La marca queda en
+   su logo y el botón en su icono; sus palabras se siguen anunciando (mismo recorte que .solo-lectores de base.css). */
+@media (max-width: 26rem) {
+  .marcaMovil > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .botonMenu {
+    justify-content: center;
+    width: var(--tamano-control);
+    padding: 0;
+  }
+
+  .textoMenu {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
 }
 
 @media (forced-colors: active) {
@@ -371,5 +414,71 @@
 
   .contenido {
     padding: 0;
+  }
+}
+
+/* ── Fase 20 (Personal): menú lateral plegable (solo escritorio) ── */
+.plegar {
+  justify-self: end;
+  display: inline-grid;
+  place-items: center;
+  width: var(--tamano-control-compacto);
+  height: var(--tamano-control-compacto);
+  border: 0;
+  border-radius: var(--radio-md);
+  background: transparent;
+  color: var(--color-lateral-texto);
+  cursor: pointer;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .plegar:hover {
+    background: var(--color-lateral-hover);
+  }
+}
+
+.marcaLateral {
+  display: grid;
+  gap: var(--espacio-3);
+  min-width: 0;
+}
+
+@media (min-width: 64rem) {
+  .panel.plegado {
+    grid-template-columns: 4.5rem minmax(0, 1fr);
+  }
+
+  .plegado .cabeceraLateral {
+    padding: 0;
+  }
+
+  .plegado .plegar {
+    justify-self: center;
+  }
+
+  /* Plegado: solo íconos. Los nombres siguen para los lectores de pantalla (y como título al pasar el puntero). */
+  .plegado .marcaLateral,
+  .plegado .usuario,
+  .plegado .legales {
+    display: none;
+  }
+
+  .plegado .etiqueta,
+  .plegado .tituloGrupo,
+  .plegado .pieLateral .volver > span:last-child,
+  .plegado .pieLateral .salir > span:last-child {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .plegado .entrada,
+  .plegado .pieLateral .volver,
+  .plegado .pieLateral .salir {
+    justify-content: center;
+    padding-inline: 0;
   }
 }

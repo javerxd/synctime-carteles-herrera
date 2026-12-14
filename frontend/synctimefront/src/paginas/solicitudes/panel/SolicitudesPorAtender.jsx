@@ -6,30 +6,42 @@ import { formatearFechaHora } from '../../../utilidades/formato';
 import { useConsulta } from '../../../utilidades/useConsulta';
 import { OrigenSolicitud } from '../OrigenSolicitud';
 import { nombreCompleto, numeroSolicitud } from '../reglasSolicitud';
-import { FILTRO_PENDIENTES, resumenProducto } from './reglasBandeja';
+import { FILTRO_PENDIENTES, FILTRO_POR_ATENDER, resumenProducto, RUTA_POR_ATENDER } from './reglasBandeja';
 import estilos from '../Solicitudes.module.css';
 
 /**
- * Inicio del panel (fase 19): «Nuevas solicitudes», las 5 últimas agregadas al sistema, de cualquier estado. Ahí llegan el diseñador y el operario al ingresar. Cada fila es corta: cliente,
+ * Inicio del panel (fase 19): «Nuevas solicitudes», las 5 últimas agregadas al sistema, de cualquier estado. Ahí llega el operario al ingresar. Cada fila es corta: cliente,
  * producto, fecha y origen, sin líneas largas (fase 12D).
  */
-export function SolicitudesPorAtender() {
+export function SolicitudesPorAtender({ nivel = 2 }) {
+  // Fase 20: en el dashboard va dentro de «Hoy en el taller», un nivel más abajo.
+  const Titulo = `h${nivel}`;
   const consulta = useConsulta('pendientes-inicio', () => solicitudes.listar(FILTRO_PENDIENTES));
   const lista = consulta.datos?.elementos ?? [];
   const total = consulta.datos?.total ?? 0;
+  // Fase 20: cuántas faltan por cotizar; el enlace abre la bandeja filtrada con esas mismas.
+  const porAtender = useConsulta('por-atender-inicio', () => solicitudes.listar(FILTRO_POR_ATENDER));
+  const cuantasPorAtender = porAtender.datos?.total;
 
   return (
     <section aria-labelledby="titulo-pendientes">
       <div className={estilos.cabeceraSeccion}>
-        <h2 id="titulo-pendientes" className={estilos.subtituloPanel}>
+        <Titulo id="titulo-pendientes" className={estilos.subtituloPanel}>
           Nuevas solicitudes
-        </h2>
+        </Titulo>
         {total > 0 && (
           <Link to="/panel/solicitudes" className={estilos.verTodas}>
             Ver todas<ArrowRight size={16} aria-hidden="true" />
           </Link>
         )}
       </div>
+      {cuantasPorAtender !== undefined && (
+        <p className={estilos.porAtender}>
+          <Link to={RUTA_POR_ATENDER}>
+            Solicitudes por atender: <span className="cifras">{cuantasPorAtender}</span>
+          </Link>
+        </p>
+      )}
       {consulta.cargando && (
         <div className={estilos.listaPendientes}>
           <p role="status" className="solo-lectores">Cargando las nuevas solicitudes…</p>
@@ -44,7 +56,7 @@ export function SolicitudesPorAtender() {
         </Aviso>
       )}
       {consulta.datos && lista.length === 0 && (
-        <EstadoVacio nivelTitulo={3} titulo="Aún no hay solicitudes"
+        <EstadoVacio nivelTitulo={nivel + 1} titulo="Aún no hay solicitudes"
           descripcion="Cuando llegue una nueva, aparecerá aquí y llegará un aviso al correo del taller." />
       )}
       {lista.length > 0 && (

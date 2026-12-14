@@ -303,7 +303,7 @@ describe('ficha del pedido', () => {
     escribir(monto, '20.000');
     fireEvent.click(within(dialogo).getByRole('button', { name: 'Registrar abono' }));
     await waitFor(() => expect(monto).toHaveAccessibleDescription('El abono supera el saldo pendiente ($19.065).'));
-    expect(monto).toHaveValue('20.000');
+    expect(monto).toHaveValue('20000');
     expect(pedidos.registrarAbono).toHaveBeenCalledWith(1, { monto: 20000, fechaPago: undefined, medioPago: 'efectivo', observacion: null }, { clave: expect.stringMatching(/^[0-9a-f-]{36}$/) });
 
     escribir(monto, '19.065');
@@ -343,7 +343,8 @@ describe('ficha del pedido', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Editar datos' }));
     const base = await screen.findByRole('textbox', { name: /^Monto del trabajo/ });
     expect(base).toHaveAttribute('readonly');
-    expect(base).toHaveAccessibleDescription(/Solo el dueño o el administrador cambian los montos/);
+    // Fase 20 (Fase 8): el pedido nace de una cotización aceptada, así que su monto queda fijo para todos.
+    expect(base).toHaveAccessibleDescription(/cotización aceptada y no se cambia/);
     expect(screen.getByRole('textbox', { name: /^Costo de instalación/ })).toHaveAttribute('readonly');
     // Quitar la instalación cambiaría los montos: no se permite.
     fireEvent.click(screen.getByRole('checkbox', { name: 'Requiere instalación' }));
@@ -424,25 +425,20 @@ describe('ficha del pedido', () => {
     expect(within(dialogo).getByRole('button', { name: 'Registrar abono' })).not.toHaveAttribute('aria-disabled');
   });
 
-  it('un 409 porque el pedido ya no tiene saldo deja el diálogo sin enviar; una factura distinta va a su campo', async () => {
+  it('un 409 porque el pedido ya no tiene saldo deja el diálogo sin enviar; el diálogo no pide factura', async () => {
     entrarComo('operario');
-    // Carga, recarga tras el 409 de la factura y, tras el segundo 409, el pedido ya pagado.
-    pedidos.obtener.mockResolvedValueOnce(FICHA).mockResolvedValueOnce(FICHA)
+    // Carga y, tras el 409, el pedido ya pagado.
+    pedidos.obtener.mockResolvedValueOnce(FICHA)
       .mockResolvedValue({ ...FICHA, saldoPendiente: 0, montoAbonado: 99065, estadoPago: 'pagado_total' });
     pedidos.registrarAbono
-      .mockRejectedValueOnce(new ErrorApi({ estado: 409, codigo: 'factura_distinta', mensaje: 'El pedido ya tiene la factura F-1. Déjala en blanco o usa esa.' }))
       .mockRejectedValueOnce(new ErrorApi({ estado: 409, codigo: 'transicion_invalida', mensaje: 'El pedido ya está pagado.' }));
     abrir();
     fireEvent.click(await screen.findByRole('button', { name: 'Registrar abono' }));
     const dialogo = screen.getByRole('dialog', { name: 'Registrar abono del pedido #1' });
     escribir(within(dialogo).getByRole('textbox', { name: /^Monto/ }), '20.000');
     escribir(within(dialogo).getByRole('combobox', { name: /^Medio de pago/ }), 'efectivo');
-    const factura = within(dialogo).getByRole('textbox', { name: /^Número de factura/ });
-    escribir(factura, 'F-2');
-    fireEvent.click(within(dialogo).getByRole('button', { name: 'Registrar abono' }));
-    await waitFor(() => expect(factura).toHaveAccessibleDescription(/El pedido ya tiene la factura F-1/));
-
-    escribir(factura, '');
+    // Fase 20 (Fase 8): sin número de factura en el abono.
+    expect(within(dialogo).queryByRole('textbox', { name: /^Número de factura/ })).not.toBeInTheDocument();
     fireEvent.click(within(dialogo).getByRole('button', { name: 'Registrar abono' }));
     expect(await within(dialogo).findByText('El pedido ya está pagado.')).toBeInTheDocument();
     expect(await within(dialogo).findByText('El pedido ya no tiene saldo pendiente.')).toBeInTheDocument();

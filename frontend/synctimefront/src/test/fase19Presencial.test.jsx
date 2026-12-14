@@ -39,7 +39,8 @@ describe('fase 19 C: solicitud presencial con cliente nuevo o existente', () => 
     escribir(within(nuevo).getByLabelText(/^Nombre/), 'Rosa');
     escribir(within(nuevo).getByLabelText(/^Apellido/), 'Pino');
     escribir(within(nuevo).getByLabelText(/^Teléfono/), '912345678');
-    expect(within(nuevo).getByLabelText(/^RUT/)).toHaveAttribute('maxLength', '10');
+    // Fase 20: RUN o RUT con puntos y guion (xx.xxx.xxx-x), hasta 12 caracteres.
+    expect(within(nuevo).getByLabelText(/^RU[NT]/)).toHaveAttribute('maxLength', '12');
     fireEvent.click(within(nuevo).getByRole('button', { name: 'Guardar datos' }));
     await waitFor(() => expect(clientes.crear).toHaveBeenCalledWith(expect.objectContaining({ nombre: 'Rosa', apellido: 'Pino', telefono: '912345678' })));
     expect(await screen.findByText('Rosa Pino')).toBeInTheDocument();

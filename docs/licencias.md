@@ -21,7 +21,7 @@ La OFL permite usar, incrustar y redistribuir la fuente en sitios y aplicaciones
 | Recurso | Licencia | Estado |
 |---|---|---|
 | Fotos reales de los trabajos (`docs/imagenes-trabajos/vitrina/`) | Del taller, entregadas por el usuario el 13-11-2026 | En uso en la vitrina de la base demo: 22 fotos recortadas y convertidas a WebP. Las fotos muestran nombres y logotipos de clientes, con su autorización registrada (fila siguiente). Las tres imágenes generadas por IA de la carpeta original no se usan |
-| Mapa de la portada | Ya no hay imagen: se quitó en la fase 17 (6-12-2026, decisión del usuario) porque estaba hecha con teselas de OpenStreetMap descargadas por adelantado, lo que su política no permite. Antes de activar el mapa se ve un recuadro propio con la dirección | Resuelto |
+| Mapa de la portada | No hay imagen propia: desde la fase 20 (Fase 10) es la inserción oficial de Google Maps con la ficha del taller (ver «Mapas de Google» más abajo). La imagen estática de la fase 17 y el mapa de OpenStreetMap ya no se usan | Resuelto |
 | Logotipo de Letreros Herrera | Del taller, entregado por el usuario el 13-11-2026 | En uso: versión en tinta derivada del original gris (barra, panel, acceso y favicon) en `frontend/synctimefront/public/marca/`. Originales en `docs/marca/originales/` |
 | Logotipos de clientes | De cada cliente | Solo con autorización registrada: desde la fase 5 la API no muestra una publicación con logo sin ella (`PUT /api/v1/catalogo/{id}/autorizacion-logo`) |
 
@@ -35,7 +35,6 @@ La OFL permite usar, incrustar y redistribuir la fuente en sitios y aplicaciones
 | uqr | 0.1.3 | MIT | Producción (código QR del portal, generado en el navegador; sin dependencias, unos 6 KB comprimido junto con la pantalla que lo usa, que se carga solo al abrirla) |
 | @fontsource/plus-jakarta-sans | 5.3.0 | OFL-1.1 | Producción (fuente) |
 | lucide-react | 1.72.0 | ISC | Producción (iconos) |
-| leaflet | 1.9.4 | BSD-2-Clause | Producción (mapa interactivo de la portada; se carga solo cuando el visitante lo pide) |
 | vite, @vitejs/plugin-react | 8.3.4, 6.1.2 | MIT | Desarrollo |
 | vitest, jsdom, @testing-library/react, @testing-library/jest-dom | 5.0.5, 30.1.3, 16.3.3, 7.0.1 | MIT | Desarrollo (pruebas) |
 | @playwright/test | 1.64.1 | Apache-2.0 | Desarrollo (pruebas de extremo a extremo) |
@@ -48,15 +47,15 @@ La OFL permite usar, incrustar y redistribuir la fuente en sitios y aplicaciones
 
 Ninguna de estas licencias exige publicar el código propio del proyecto. La MPL-2.0 de axe solo obligaría a publicar cambios hechos a los archivos de axe, que no se modifican.
 
-## Datos y mapas de OpenStreetMap
+## Mapas de Google
 
 | Recurso | Licencia | Uso | Cómo se sirve |
 |---|---|---|---|
-| Datos del mapa (© colaboradores de OpenStreetMap) | ODbL | Ubicación del taller en la portada | Atribución visible junto al mapa, con enlace a la página de copyright de OpenStreetMap |
-| Teselas (imágenes del mapa) de `tile.openstreetmap.org` | ODbL, la misma de los datos, con atribución (ver abajo) | Mapa interactivo, solo si el visitante lo activa | Se piden al servidor de OpenStreetMap solo al activar el mapa, una por vista y sin descargas por adelantado, como pide la política de uso de teselas de la OSMF. La atribución «© colaboradores de OpenStreetMap» va junto al mapa |
-| Vista de la fachada (Google Street View, inserción `google.com/maps/embed` entregada por el taller) y enlace «Abrir en Google Maps» | Condiciones de servicio de Google Maps; la inserción es gratuita y no usa clave | Solo si el visitante pulsa «Ver la fachada» o abre el enlace | Atribución y controles de Google dentro de la inserción, sin modificarlos |
+| Mapa de la ficha «LETREROS HERRERA» (inserción `google.com/maps/embed`) | Condiciones de servicio de Google Maps; la inserción es gratuita y no usa clave | Ubicación del taller en la portada | Inserción con carga diferida (el navegador la pide cuando el bloque se acerca a la pantalla), con la atribución y los controles de Google sin modificar |
+| Vista de la fachada (Google Street View, inserción entregada por el taller) | Las mismas condiciones | Solo si el visitante pulsa «Ver la fachada» | Igual que el mapa |
+| Enlaces «Abrir con Google Maps», «Waze» y «Apple Maps» | Enlaces a cada servicio, sin código de terceros en el sitio | Botones de «Dónde encontrarnos» | El sitio no carga nada de esos servicios hasta que el visitante abre el enlace |
 
-**Verificado en la fase 17 (6-12-2026):** la página de copyright de OpenStreetMap ya no asigna a las teselas una licencia aparte: se rigen por la ODbL de los datos y exigen la atribución visible, que el sitio muestra junto al mapa. La política de uso de teselas prohíbe descargarlas por adelantado; por eso se quitó la imagen estática de la portada, que se había hecho así.
+**Fase 20 (Fase 10, 13-12-2026):** se quitaron Leaflet y el mapa de OpenStreetMap (y con ellos la atribución de la ODbL, que ya no aplica). Lo verificado en la fase 17 sobre la política de teselas de OpenStreetMap queda en el historial del proyecto.
 
 ## Paquetes del backend
 

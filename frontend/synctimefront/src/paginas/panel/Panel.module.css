@@ -7,20 +7,6 @@
   margin: 0 auto;
 }
 
-/* Inicio del panel (fase 12D): solicitudes por atender e indicadores del mes en dos columnas; apiladas debajo de 75 rem */
-.inicioDosColumnas {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--espacio-6);
-  align-items: start;
-}
-
-@media (min-width: 75rem) {
-  .inicioDosColumnas {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  }
-}
-
 .cabecera {
   display: flex;
   flex-wrap: wrap;
@@ -53,6 +39,12 @@
   flex-wrap: wrap;
   align-items: flex-end;
   gap: var(--espacio-2);
+}
+
+/* Fase 20 (cierre): en una barra de filtros (alineada arriba), los chips bajan el alto de una etiqueta para quedar a la
+   altura de los cuadros de los demás filtros. */
+[role='search'] .chips {
+  padding-top: var(--campo-alto-etiqueta);
 }
 
 /* Ficha y formularios */
@@ -107,9 +99,9 @@
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
   gap: var(--espacio-3);
-  /* Fase 19: los cuadros de una fila quedan a la misma altura aunque las ayudas tengan largos distintos (el error
-     tiene su línea reservada en Campo, así que alinear abajo ya no los mueve al aparecer). */
-  align-items: end;
+  /* Fase 20 (cierre): arriba. Alineados abajo, una ayuda más larga en un campo subía su etiqueta respecto de las vecinas;
+     arriba, las etiquetas y los cuadros de la fila quedan parejos y las ayudas cuelgan debajo. */
+  align-items: start;
 }
 
 .totalFormulario {

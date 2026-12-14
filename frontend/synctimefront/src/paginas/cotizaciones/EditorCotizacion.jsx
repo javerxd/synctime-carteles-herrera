@@ -30,7 +30,7 @@ const nombreProducto = (d) => d.producto?.nombre ?? d.producto ?? 'Letrero';
 function LoPedido({ items = [], descripcion }) {
   return (
     <Tarjeta como="section" aria-labelledby="titulo-pedido" className={estilos.resumenSolicitud}>
-      <h2 id="titulo-pedido" className={estilos.subtituloEditor}>Lo que pidió el cliente</h2>
+      <h2 id="titulo-pedido" className={estilos.subtituloEditor}>Requerimiento del cliente</h2>
       {items.length > 0 ? (
         <ul className={estilos.letreros}>
           {items.map((item, i) => (
@@ -148,7 +148,7 @@ function FormularioCotizacion({ inicial, catalogo, base, modo, rowVersion, alGua
         <div className={estilos.pieEditor}>
           <TotalEnVivo datos={datos} />
           <div className={estilos.accionesPie}>
-            <Boton como={Link} to={volverA} variante="secundario">Cancelar</Boton>
+            <Boton como={Link} to={volverA} variante="fantasma">Cancelar</Boton>
             <Boton type="submit" iconoInicio={editar ? Save : Send} cargando={estado.enviando} textoCargando={editar ? 'Guardando…' : 'Emitiendo…'}
               aria-disabled={version.conflicto || bloqueaReintento(estado.falla) ? 'true' : undefined}>
               {editar ? 'Guardar cambios' : 'Emitir cotización'}
@@ -276,7 +276,7 @@ export default function EditorCotizacion({ modo = 'cotizar' }) {
       {consulta.error && <Aviso tono="peligro" titulo="No pudimos actualizar los datos">{consulta.error.message}</Aviso>}
       {noSePuede ? (
         <Aviso tono="aviso" titulo={editar ? 'Esta cotización ya no se puede editar' : 'Esta solicitud ya no se puede cotizar'}
-          accion={<Boton como={Link} to={volverA} variante="secundario" tamano="compacto">Volver</Boton>}>
+          accion={<Boton como={Link} to={volverA} variante="fantasma" tamano="compacto">Volver</Boton>}>
           {editar
             ? 'Solo se edita una cotización pendiente. Una aprobada o rechazada queda como historial.'
             : 'Solo se cotiza una solicitud «Solicitada». Si ya tiene una cotización pendiente, edítala o espera la respuesta del cliente.'}

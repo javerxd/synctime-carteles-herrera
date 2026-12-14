@@ -75,16 +75,16 @@ public sealed class SolicitudesFase7Tests(ApiFixture api)
 
     // ── Envio en linea ──
 
+    // Fase 20 (revisión de la profesora Morelia): se anula la regla del correo confirmado. Ver Fase20CotizarSinCuentaTests.
     [Fact]
-    public async Task SinCorreoConfirmado_Responde403_YNoGuardaNada()
+    public async Task SinCorreoConfirmado_TambienSeGuarda()
     {
         var (_, _, token) = await api.RegistrarClienteAsync();
         var antes = await ContarAsync();
 
-        var rechazo = await EnviarAsync(token).EsperarAsync(HttpStatusCode.Forbidden);
+        await EnviarAsync(token).EsperarAsync(HttpStatusCode.Created);
 
-        Assert.Equal("correo_sin_confirmar", rechazo.GetProperty("codigo").GetString());
-        Assert.Equal(antes, await ContarAsync());
+        Assert.Equal(antes.Solicitudes + 1, (await ContarAsync()).Solicitudes);
     }
 
     [Fact]
@@ -97,7 +97,7 @@ public sealed class SolicitudesFase7Tests(ApiFixture api)
         var creada = await EnviarAsync(token, ApiFixture.CuerpoSolicitud(adjuntos: [adjunto, pdf])).EsperarAsync(HttpStatusCode.Created);
 
         var id = creada.GetProperty("idSolicitud").GetInt32();
-        Assert.Equal($"#{id}", creada.GetProperty("numero").GetString());
+        Assert.Equal("N.º 1", creada.GetProperty("numero").GetString());   // Fase 20, fase 7: su numeración, no el número interno
         Assert.Equal("online", creada.GetProperty("origen").GetString());
         Assert.Equal("solicitado", creada.GetProperty("estado").GetString());
         Assert.Matches(@"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$", creada.GetProperty("fechaChile").GetString());
@@ -128,7 +128,7 @@ public sealed class SolicitudesFase7Tests(ApiFixture api)
         Assert.Contains($"https://synctime.test/panel/solicitudes/{id}", aviso.CuerpoHtml);
         var confirmacion = await api.ConsultarAsync(db => db.CorreosSalientes.AsNoTracking().SingleAsync(c => c.Referencia == $"confirmacion:{id}"));
         Assert.Equal(correo, confirmacion.Destinatarios);
-        Assert.Equal($"Recibimos tu solicitud #{id}", confirmacion.Asunto);
+        Assert.Equal("Recibimos tu solicitud N.º 1", confirmacion.Asunto);
         Assert.Contains("no respondas", confirmacion.CuerpoTexto);
 
         // El cliente ve su comprobante y su lista; la de otro cliente no existe para el.
@@ -149,7 +149,7 @@ public sealed class SolicitudesFase7Tests(ApiFixture api)
 
         var rechazo = await EnviarAsync(token, new
         {
-            descripcionGeneral = "corta",
+            descripcionGeneral = new string('x', 2001),
             detalles = new object[] { new { idProducto = 1, anchoMm = 100, cantidad = 1 }, new { idProducto = 999999, cantidad = 1000 } }
         }).EsperarAsync(HttpStatusCode.BadRequest);
 
@@ -180,24 +180,14 @@ public sealed class SolicitudesFase7Tests(ApiFixture api)
             await api.Cliente(token).DeleteAsync($"/api/v1/mis/adjuntos/{borrador}").EsperarAsync(HttpStatusCode.NoContent);
         }
 
-        // 1. La cuenta ya tiene una solicitud en linea pendiente.
-        var (_, _, cuenta) = await api.CrearClienteConfirmadoAsync();
-        await EnviarAsync(cuenta).EsperarAsync(HttpStatusCode.Created);
-        await ComprobarRechazoAsync(cuenta);
-
-        // 2. Hay otra solicitud pendiente con el mismo RUT (aqui, una presencial del mismo cliente).
+        // Fase 20, fase 7: con otra pendiente (propia, del mismo RUT o de la misma IP) ya se puede enviar.
         var (idConRut, _, conRut) = await api.CrearClienteConfirmadoAsync(rut: api.Rut());
         await api.CrearSolicitudAsync(idConRut);
-        await ComprobarRechazoAsync(conRut);
+        var compartida = IpNueva();
+        await EnviarAsync(conRut, ip: compartida).EsperarAsync(HttpStatusCode.Created);
+        await EnviarAsync(conRut, ip: compartida).EsperarAsync(HttpStatusCode.Created);
 
-        // 3. La IP tiene una solicitud en linea pendiente (de otra cuenta).
-        var ip = IpNueva();
-        var (_, _, primera) = await api.CrearClienteConfirmadoAsync();
-        await EnviarAsync(primera, ip: ip).EsperarAsync(HttpStatusCode.Created);
-        var (_, _, segunda) = await api.CrearClienteConfirmadoAsync();
-        await ComprobarRechazoAsync(segunda, ip);
-
-        // 4. RNFP33: la IP ya envio 3 en la ultima hora (ninguna pendiente: el personal las rechazo).
+        // RNFP33: la IP ya envio 3 en la ultima hora, de otras cuentas.
         var rafaga = IpNueva();
         var deLaRafaga = new List<int>();
         for (var i = 0; i < 3; i++)
@@ -215,7 +205,7 @@ public sealed class SolicitudesFase7Tests(ApiFixture api)
             .ExecuteUpdateAsync(s => s.SetProperty(x => x.FechaSolicitud, x => x.FechaSolicitud.AddMinutes(-61))));
         await EnviarAsync(cuarta, ip: rafaga).EsperarAsync(HttpStatusCode.Created);
 
-        Assert.Equal(4, mensajes.Count);
+        Assert.Single(mensajes);
         Assert.All(mensajes, m => Assert.Equal(Mensaje, m));
 
         // La IP nunca se guarda en claro: solo su huella HMAC de 64 caracteres hexadecimales.
@@ -223,6 +213,64 @@ public sealed class SolicitudesFase7Tests(ApiFixture api)
         Assert.NotEmpty(huellas);
         Assert.All(huellas, h => Assert.Matches("^[0-9a-f]{64}$", h));
         Assert.DoesNotContain(huellas, h => h.Contains(rafaga));
+    }
+
+    // Fase 20, fase 7: hasta 5 en linea por dia por cuenta; la sexta recibe su propio aviso y no se guarda. Las presenciales
+    // (las registra el personal) no cuentan, y al dia siguiente se puede volver a enviar.
+    [Fact]
+    public async Task UnaCuenta_EnviaHasta5PorDia_YLaSextaRecibeElAvisoDelTope()
+    {
+        var (idCliente, _, token) = await api.CrearClienteConfirmadoAsync();
+        await api.CrearSolicitudAsync(idCliente);
+        var creadas = new List<int>();
+        for (var i = 0; i < 5; i++)
+            creadas.Add((await EnviarAsync(token, ip: IpNueva()).EsperarAsync(HttpStatusCode.Created)).GetProperty("idSolicitud").GetInt32());
+
+        var antes = await ContarAsync();
+        var rechazo = await EnviarAsync(token, ip: IpNueva()).EsperarAsync(HttpStatusCode.Conflict);
+        Assert.Equal("tope_diario", rechazo.GetProperty("codigo").GetString());
+        Assert.Contains("5 solicitudes hoy", rechazo.GetProperty("error").GetString());
+        Assert.Equal(antes, await ContarAsync());
+
+        await api.ConsultarAsync(db => db.Solicitudes.Where(s => creadas.Contains(s.IdSolicitud))
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.FechaSolicitud, x => x.FechaSolicitud.AddDays(-1))));
+        await EnviarAsync(token, ip: IpNueva()).EsperarAsync(HttpStatusCode.Created);
+    }
+
+    // Fase 20, fase 7: los archivos van por letrero; la ficha dice a qué letrero acompaña cada uno, y sin descripción general
+    // también se guarda. El cliente ve su propia numeración («Solicitud 1, 2…»), no el número interno.
+    [Fact]
+    public async Task LosArchivosVanPorLetrero_SinDescripcionGeneral_YElClienteVeSuNumeracion()
+    {
+        var (_, _, token) = await api.CrearClienteConfirmadoAsync();
+        var delPrimero = await SubirBorradorAsync(token);
+        var delSegundo = await SubirBorradorAsync(token, Pdf, "plano.pdf");
+        var detalle = new { idProducto = 1, descripcion = "Letras rojas", anchoMm = 1000, altoMm = 500, cantidad = 1, opciones = ApiFixture.OpcionesDiseno(1) };
+        object ConArchivos(int id) => new { detalle.idProducto, detalle.descripcion, detalle.anchoMm, detalle.altoMm, detalle.cantidad, detalle.opciones, adjuntos = new[] { id } };
+        var cuerpo = new { detalles = new[] { ConArchivos(delPrimero), ConArchivos(delSegundo) } };
+
+        var primera = await EnviarAsync(token, cuerpo, IpNueva()).EsperarAsync(HttpStatusCode.Created);
+        var id = primera.GetProperty("idSolicitud").GetInt32();
+        Assert.Equal(JsonValueKind.Null, primera.GetProperty("descripcionGeneral").ValueKind);
+        var porLetrero = primera.GetProperty("adjuntos").EnumerateArray().ToDictionary(a => a.GetProperty("idAdjunto").GetInt32(), a => a.GetProperty("letrero").GetInt32());
+        Assert.Equal(1, porLetrero[delPrimero]);
+        Assert.Equal(2, porLetrero[delSegundo]);
+
+        var segunda = (await EnviarAsync(token, ip: IpNueva()).EsperarAsync(HttpStatusCode.Created)).GetProperty("idSolicitud").GetInt32();
+        var mias = await api.Cliente(token).GetFromJsonAsync<JsonElement>("/api/v1/mis/solicitudes");
+        var numeros = mias.GetProperty("elementos").EnumerateArray().ToDictionary(s => s.GetProperty("idSolicitud").GetInt32(), s => s.GetProperty("numero").GetString());
+        Assert.Equal("N.º 1", numeros[id]);
+        Assert.Equal("N.º 2", numeros[segunda]);
+        var ficha = await api.Cliente(token).GetFromJsonAsync<JsonElement>($"/api/v1/mis/solicitudes/{segunda}");
+        Assert.Equal("N.º 2", ficha.GetProperty("numero").GetString());
+
+        // Al editar y quitar el segundo letrero, los archivos pasan a ser de la solicitud completa (no quedan en uno equivocado).
+        var admin = api.Cliente(await api.TokenAdminAsync());
+        var abierta = await admin.GetFromJsonAsync<JsonElement>($"/api/v1/solicitudes/{id}");
+        await admin.PutAsJsonAsync($"/api/v1/solicitudes/{id}", new { detalles = new[] { detalle }, rowVersion = abierta.GetProperty("rowVersion").GetString() })
+            .EsperarAsync(HttpStatusCode.OK);
+        Assert.Null(await api.ConsultarAsync(db => db.AdjuntosSolicitud.Where(a => a.IdAdjunto == delSegundo).Select(a => a.NumeroLetrero).SingleAsync()));
+        Assert.Null(await api.ConsultarAsync(db => db.AdjuntosSolicitud.Where(a => a.IdAdjunto == delPrimero).Select(a => a.NumeroLetrero).SingleAsync()));
     }
 
     [Fact]
@@ -417,21 +465,64 @@ public sealed class SolicitudesFase7Tests(ApiFixture api)
         Assert.Equal("diseño.pdf", pdf.GetProperty("nombre").GetString());
         Assert.Equal(JsonValueKind.Null, pdf.GetProperty("urlMiniatura").ValueKind);
 
-        // Un SVG (puede llevar codigo) no pasa aunque diga ser PNG, y un PNG renombrado a .pdf sigue siendo imagen.
-        foreach (var (datos, nombre, tipo) in new[] { (Svg, "logo.svg", "image/svg+xml"), (Svg, "logo.png", "image/png"), (Encoding.ASCII.GetBytes("PDF falso"), "a.pdf", "application/pdf") })
+        // Fase 20: un SVG se acepta como original (solo se descarga, ver abajo); si dice ser PNG, igual queda como SVG y con su
+        // extensión. Lo que no es de la lista no pasa, y un PNG renombrado a .pdf sigue siendo imagen.
+        var svg = await api.Cliente(token).PostAsync("/api/v1/mis/adjuntos", Formulario(Svg, "logo.png", "image/png")).EsperarAsync(HttpStatusCode.Created);
+        Assert.Equal("svg", svg.GetProperty("tipo").GetString());
+        Assert.Equal("logo.svg", svg.GetProperty("nombre").GetString());
+        Assert.Equal(JsonValueKind.Null, svg.GetProperty("urlMiniatura").ValueKind);
+        foreach (var (datos, nombre, tipo) in new[] { (Encoding.ASCII.GetBytes("PDF falso"), "a.pdf", "application/pdf"),
+                     (Encoding.UTF8.GetBytes("<html><svg/></html>"), "a.svg", "image/svg+xml"), ("MZ\u0090\0"u8.ToArray(), "foto.raw", "image/x-raw") })
         {
             var rechazo = await api.Cliente(token).PostAsync("/api/v1/mis/adjuntos", Formulario(datos, nombre, tipo)).EsperarAsync(HttpStatusCode.BadRequest);
             Assert.Equal("formato_no_aceptado", rechazo.GetProperty("codigo").GetString());
-            Assert.Contains("expórtalo a PDF o PNG", rechazo.GetProperty("error").GetString());
+            Assert.Contains("JPG, PNG, GIF, BMP, TIFF, SVG, EPS, RAW, WebP o AVIF", rechazo.GetProperty("error").GetString());
         }
         var renombrado = await api.Cliente(token).PostAsync("/api/v1/mis/adjuntos", Formulario(Png(), "logo.pdf")).EsperarAsync(HttpStatusCode.Created);
         Assert.Equal("imagen", renombrado.GetProperty("tipo").GetString());
 
-        // Mas de 10 MB: 400 por archivo.
+        // Mas de 10 MB en un PDF: 400 por archivo.
         var grande = new byte[10 * 1024 * 1024 + 1];
         Pdf.CopyTo(grande, 0);
         var muyGrande = await api.Cliente(token).PostAsync("/api/v1/mis/adjuntos", Formulario(grande, "enorme.pdf")).EsperarAsync(HttpStatusCode.BadRequest);
         Assert.Equal("archivo_muy_grande", muyGrande.GetProperty("codigo").GetString());
+    }
+
+    // Fase 20 (revisión): TIFF, SVG, EPS, RAW y AVIF llegan a 25 MB; el resto, a 10 MB.
+    [Fact]
+    public async Task LosOriginales_LleganA25MB()
+    {
+        var (_, _, token) = await api.CrearClienteConfirmadoAsync();
+        var tiff = new byte[15 * 1024 * 1024];
+        "II*\0\u0008\0\0\0"u8.CopyTo(tiff);
+        var subido = await api.Cliente(token).PostAsync("/api/v1/mis/adjuntos", Formulario(tiff, "foto.nef", "image/x-nikon-nef")).EsperarAsync(HttpStatusCode.Created);
+        Assert.Equal("raw", subido.GetProperty("tipo").GetString());
+        Assert.Equal("foto.nef", subido.GetProperty("nombre").GetString());
+
+        var enorme = new byte[25 * 1024 * 1024 + 1];
+        "II*\0\u0008\0\0\0"u8.CopyTo(enorme);
+        var rechazo = await api.Cliente(token).PostAsync("/api/v1/mis/adjuntos", Formulario(enorme, "plano.tif")).EsperarAsync(HttpStatusCode.BadRequest);
+        Assert.Equal("archivo_muy_grande", rechazo.GetProperty("codigo").GetString());
+    }
+
+    // Fase 20: un SVG (o EPS) con código nunca se interpreta: sale como binario para descargar, con nosniff y CSP «sandbox».
+    [Fact]
+    public async Task UnSvg_SoloSeDescarga_SinEjecutarse()
+    {
+        var (_, _, token) = await api.CrearClienteConfirmadoAsync();
+        var id = await SubirBorradorAsync(token, Svg, "logo.svg");
+
+        using var descarga = await api.Cliente(token).GetAsync($"/api/v1/adjuntos/{id}/archivo");
+        Assert.Equal(HttpStatusCode.OK, descarga.StatusCode);
+        Assert.Equal("application/octet-stream", descarga.Content.Headers.ContentType!.MediaType);
+        Assert.Equal("attachment", descarga.Content.Headers.ContentDisposition!.DispositionType);
+        Assert.Equal("logo.svg", descarga.Content.Headers.ContentDisposition.FileNameStar ?? descarga.Content.Headers.ContentDisposition.FileName?.Trim('"'));
+        Assert.Equal("nosniff", descarga.Headers.GetValues("X-Content-Type-Options").Single());
+        Assert.Contains("sandbox", descarga.Headers.GetValues("Content-Security-Policy").Single());
+        Assert.Equal(Svg, await descarga.Content.ReadAsByteArrayAsync());
+
+        // Sin miniatura.
+        await api.Cliente(token).GetAsync($"/api/v1/adjuntos/{id}/miniatura").EsperarAsync(HttpStatusCode.NotFound);
     }
 
     [Fact]
@@ -528,16 +619,16 @@ public sealed class SolicitudesFase7Tests(ApiFixture api)
 
     // ── Revision de seguridad ──
 
+    // Fase 20: subir un adjunto ya no exige el correo confirmado (sigue exigiendo sesión de cliente).
     [Fact]
-    public async Task SubirUnAdjunto_ExigeCorreoConfirmado()
+    public async Task SubirUnAdjunto_SinCorreoConfirmado_TambienSePuede()
     {
         var (_, _, token) = await api.RegistrarClienteAsync();
         var antes = await api.ConsultarAsync(db => db.AdjuntosSolicitud.CountAsync());
 
-        var rechazo = await api.Cliente(token).PostAsync("/api/v1/mis/adjuntos", Formulario(Pdf, "plano.pdf")).EsperarAsync(HttpStatusCode.Forbidden);
+        await api.Cliente(token).PostAsync("/api/v1/mis/adjuntos", Formulario(Pdf, "plano.pdf")).EsperarAsync(HttpStatusCode.Created);
 
-        Assert.Equal("correo_sin_confirmar", rechazo.GetProperty("codigo").GetString());
-        Assert.Equal(antes, await api.ConsultarAsync(db => db.AdjuntosSolicitud.CountAsync()));
+        Assert.Equal(antes + 1, await api.ConsultarAsync(db => db.AdjuntosSolicitud.CountAsync()));
     }
 
     [Fact]

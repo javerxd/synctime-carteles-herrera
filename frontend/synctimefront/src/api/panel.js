@@ -23,6 +23,10 @@ export const panel = {
    * versión vista (If-Match, fase 11): 409 version_obsoleta si otra persona lo cambió; 400 sin_version sin ella.
    */
   actualizarCartel: (cartel, rowVersion) => api.put('/cartel-digital', cartel, siVersion(rowVersion)),
+  /** Fase 20: el código vigente del QR de la puerta { codigo, fechaGeneracion } (todo el personal). */
+  qr: ({ senal } = {}) => api.get('/cartel-digital/qr', { senal }),
+  /** Fase 20 (gestión): un código nuevo; el QR impreso antes deja de servir. */
+  regenerarQr: (codigoActual) => api.post('/cartel-digital/qr', { codigoActual }),
   /**
    * Gestión: { dias: [{ diaSemana, abierto, horaInicio?, horaFin? }] } con los 7 días → los 7 días guardados. Con la
    * versión vista (If-Match, fase 11).

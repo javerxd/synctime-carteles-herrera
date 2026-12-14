@@ -87,7 +87,6 @@ public sealed class RostroFacialTests(ApiFixture api)
 
     [Theory]
     [InlineData(Roles.Administrador)]
-    [InlineData(Roles.Dueno)]
     public async Task Ingreso_ConLasTresCapturas_EntraYDiceQuienEntro(string rol)
     {
         var empleado = await GestionConRostroAsync(2, rol);
@@ -308,7 +307,6 @@ public sealed class RostroFacialTests(ApiFixture api)
 
     [Theory]
     [InlineData(Roles.Operario)]
-    [InlineData(Roles.Disenador)]
     public async Task OtrosRoles_NoEntranConRostro_AunqueTenganUnoGuardado(string rol)
     {
         var empleado = await api.CrearEmpleadoAsync(rol);
@@ -326,7 +324,6 @@ public sealed class RostroFacialTests(ApiFixture api)
 
     [Theory]
     [InlineData(Roles.Operario)]
-    [InlineData(Roles.Disenador)]
     public async Task OtrosRoles_NoPuedenRegistrarSuRostro(string rol)
     {
         var empleado = await api.CrearEmpleadoAsync(rol);
@@ -904,7 +901,7 @@ public sealed class RostroFacialTests(ApiFixture api)
     public async Task RostrosRegistrados_ListaALaGestionActiva_ConEstadoEHistorial()
     {
         var admin = api.Cliente(await api.TokenAdminAsync());
-        var activo = await GestionConRostroAsync(52, Roles.Dueno);
+        var activo = await GestionConRostroAsync(52, Roles.Administrador);
         var desactivado = await GestionConRostroAsync(53);
         await api.Cliente(desactivado.Token).DeleteAsync("/api/v1/auth/rostro").EsperarAsync(HttpStatusCode.NoContent);
         var sinRegistro = await api.CrearEmpleadoAsync(Roles.Administrador);
@@ -921,7 +918,7 @@ public sealed class RostroFacialTests(ApiFixture api)
         var a = Fila(activo.Id);
         Assert.Equal("activo", a.GetProperty("estado").GetString());
         Assert.Equal("Emp Prueba", a.GetProperty("nombre").GetString());
-        Assert.Equal(Roles.Dueno, a.GetProperty("rol").GetString());
+        Assert.Equal(Roles.Administrador, a.GetProperty("rol").GetString());
         Assert.Equal("Emp Prueba", a.GetProperty("registradoPor").GetString());
         Assert.NotEqual(JsonValueKind.Null, a.GetProperty("fechaRegistro").ValueKind);
         Assert.NotEqual(JsonValueKind.Null, a.GetProperty("fechaConsentimiento").ValueKind);
@@ -947,7 +944,7 @@ public sealed class RostroFacialTests(ApiFixture api)
     public async Task Gestion_RegistraElRostroDeOtro_ConLaContraseñaDelTitular()
     {
         var admin = api.Cliente(await api.TokenAdminAsync());
-        var titular = await api.CrearEmpleadoAsync(Roles.Dueno);
+        var titular = await api.CrearEmpleadoAsync(Roles.Administrador);
         var passwordTitular = $"Ti-{Guid.NewGuid():N}"[..20];
         await CambiarPasswordAsync(titular.Id, passwordTitular);
         var persona = Sintetica(54);
@@ -1161,13 +1158,13 @@ public sealed class RostroFacialTests(ApiFixture api)
     [Fact]
     public async Task UnaSesionConRostro_NoHaceAccionesDelicadasSinLaContraseña()
     {
-        var empleado = await GestionConRostroAsync(62, Roles.Dueno);
+        var empleado = await GestionConRostroAsync(62, Roles.Administrador);
         var sesion = (await IngresarAsync(empleado).EsperarAsync(HttpStatusCode.OK)).GetProperty("token").GetString();
         var conRostro = api.Cliente(sesion);
         var idCliente = await api.CrearClienteAsync();
 
         var nuevoEmail = $"e{api.Siguiente()}@test.local";
-        await conRostro.PostAsJsonAsync("/api/v1/empleados", new { rut = api.Rut(), nombre = "A", apellido = "B", telefono = api.Telefono(), email = nuevoEmail, password = ApiFixture.AdminPassword, rol = Roles.Dueno })
+        await conRostro.PostAsJsonAsync("/api/v1/empleados", new { rut = api.Rut(), nombre = "A", apellido = "B", telefono = api.Telefono(), email = nuevoEmail, password = ApiFixture.AdminPassword, rol = Roles.Administrador })
             .EsperarAsync(HttpStatusCode.BadRequest);
         await conRostro.PutAsJsonAsync($"/api/v1/clientes/{idCliente}/credenciales", new { password = ApiFixture.AdminPassword }).EsperarAsync(HttpStatusCode.BadRequest);
         await conRostro.PutAsJsonAsync("/api/v1/auth/rostro", RegistroCon(Muestras(Sintetica(63)), "no-es-mi-password")).EsperarAsync(HttpStatusCode.BadRequest);
@@ -1281,7 +1278,7 @@ public sealed class RostroFacialTests(ApiFixture api)
     [Fact]
     public async Task LasRespuestas_NuncaIncluyenDatosDelRostro()
     {
-        var empleado = await GestionConRostroAsync(68, Roles.Dueno);
+        var empleado = await GestionConRostroAsync(68, Roles.Administrador);
         var registro = await api.Cliente(empleado.Token).PutAsJsonAsync("/api/v1/auth/rostro", Registro(empleado.Persona)).EsperarAsync(HttpStatusCode.OK);
         var token = registro.GetProperty("tokenEquipo").GetString()!;
         var estado = await api.Cliente(empleado.Token).GetAsync("/api/v1/auth/rostro").EsperarAsync(HttpStatusCode.OK);
@@ -1301,7 +1298,7 @@ public sealed class RostroFacialTests(ApiFixture api)
     [Fact]
     public async Task LosLogs_NuncaTienenDescriptoresPuntosTokensNiDesafios()
     {
-        var empleado = await api.CrearEmpleadoAsync(Roles.Dueno);
+        var empleado = await api.CrearEmpleadoAsync(Roles.Administrador);
         var logs = new LogsEnMemoria();
         var cliente = api.ClienteConLogs(logs);
         cliente.DefaultRequestHeaders.Authorization = new("Bearer", empleado.Token);

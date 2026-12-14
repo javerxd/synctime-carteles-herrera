@@ -34,7 +34,7 @@ export function Pagina403() {
       codigo="403"
       titulo="No tienes permiso para ver esta página"
       descripcion="Tu rol no incluye esta sección. Si crees que es un error, pídele acceso al dueño o al administrador."
-      acciones={<Boton como={Link} to="/panel" variante="secundario">Volver al inicio del panel</Boton>}
+      acciones={<Boton como={Link} to="/panel" variante="fantasma">Volver al inicio del panel</Boton>}
     />
   );
 }

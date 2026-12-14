@@ -1,0 +1,145 @@
+/* Fase 20: «Trabajos realizados» (libro). */
+.seccion {
+  padding: var(--espacio-16) 0;
+  scroll-margin-top: var(--altura-barra);
+}
+
+.contenedor {
+  display: grid;
+  gap: var(--espacio-8);
+  max-width: var(--ancho-contenido);
+  margin: 0 auto;
+  padding: 0 var(--margen-pagina);
+}
+
+.cabecera {
+  display: grid;
+  justify-items: center;
+  gap: var(--espacio-3);
+  text-align: center;
+}
+
+.titulo {
+  font-size: clamp(1.75rem, 1.3rem + 1.5vw, 2.25rem);
+  font-weight: 400;
+  text-wrap: balance;
+}
+
+.titulo strong {
+  font-weight: 800;
+}
+
+.bajada {
+  max-width: 44rem;
+  color: var(--color-texto-secundario);
+  font-size: var(--tamano-lg);
+  text-wrap: pretty;
+}
+
+.vacio {
+  color: var(--color-texto-secundario);
+  text-align: center;
+}
+
+/* El alto queda reservado antes de que llegue el libro: la página no salta (CLS). */
+.marco {
+  position: relative;
+  height: clamp(30rem, 52vw, 42rem);
+  min-width: 0;
+}
+
+.reserva {
+  height: 100%;
+  border-radius: var(--radio-xl);
+}
+
+/* ── Una página (420 × 560 de diseño) ── */
+
+.pagina {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: #fbf8f3;
+  color: var(--primitivo-pizarra-900, #0f172a);
+  font-family: var(--tipografia-familia);
+}
+
+.foto {
+  display: grid;
+  flex: 0 0 300px;
+  place-items: center;
+  margin: 28px 28px 0;
+  overflow: hidden;
+  border-radius: 10px;
+  background: var(--color-acento-suave);
+}
+
+.foto img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.sinFoto {
+  color: var(--color-acento);
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.textos {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  padding: 20px 28px 44px;
+}
+
+.rubro {
+  color: #9a3412;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.tituloPagina {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: 24px;
+  font-weight: 800;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.descripcion {
+  display: -webkit-box;
+  overflow: hidden;
+  color: #334155;
+  font-size: 15px;
+  line-height: 1.45;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+}
+
+.medidas {
+  color: #334155;
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.numero {
+  position: absolute;
+  right: 22px;
+  bottom: 16px;
+  color: #9a3412;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+}

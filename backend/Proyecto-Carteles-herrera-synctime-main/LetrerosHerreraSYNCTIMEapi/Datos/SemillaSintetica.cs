@@ -4,6 +4,7 @@ using System.Text.Json;
 using LetrerosHerreraSYNCTIMEapi.Datos.Auditoria;
 using LetrerosHerreraSYNCTIMEapi.Models;
 using LetrerosHerreraSYNCTIMEapi.Negocio;
+using LetrerosHerreraSYNCTIMEapi.Negocio.Cotizaciones;
 using LetrerosHerreraSYNCTIMEapi.Security;
 using LetrerosHerreraSYNCTIMEapi.Services;
 using Microsoft.EntityFrameworkCore;
@@ -92,6 +93,10 @@ public static class SemillaSintetica
     private static readonly string[] Medios = ["efectivo", "transferencia", "transferencia", "transferencia", "tarjeta_debito", "tarjeta_credito", "cheque"];
     private static readonly string[] Vias = ["presencial", "telefono", "whatsapp", "whatsapp", "cliente_web"];
     private static readonly string[] Avance = ["aceptado", "en_proceso", "terminado", "entregado"];
+    // Fase 20 (Fase 6): las cinco primeras solicitudes del mes en curso tienen destino fijo, para que el panel muestre
+    // siempre un trabajo en cada etapa abierta, cualquiera sea el dia en que se siembra. Hace cuantos dias se pidio cada una.
+    private static readonly (string Destino, string? EstadoPedido, int Dias)[] Recientes =
+        [("pedido", "terminado", 9), ("pedido", "en_proceso", 6), ("pedido", "aceptado", 3), ("solicitado", null, 1), ("cotizado", null, 2)];
 
     // La marca sintetica (fase 17, bloque H). Un movil real puede empezar en 91000, asi que un cliente solo es sintetico si
     // tiene exactamente el telefono Y la direccion que genera esta semilla, y ni correo ni contraseña ni cuenta. El personal,
@@ -112,7 +117,8 @@ public static class SemillaSintetica
         e.Email.EndsWith(DominioPersonal) && RutsPersonal.Contains(e.Rut);
 
     /// <summary>Carga seis meses de datos sinteticos. Devuelve null, sin cambiar nada, si ya estaban cargados.</summary>
-    public static async Task<Resumen?> SembrarAsync(LetrerosHerreradbContext db, string hashPersonal, int semilla = 2026)
+    // ahora: solo las pruebas lo fijan, para sembrar como si fuera otro dia del mes.
+    public static async Task<Resumen?> SembrarAsync(LetrerosHerreradbContext db, string hashPersonal, int semilla = 2026, DateTimeOffset? ahora = null)
     {
         if (await db.Clientes.Where(EsClienteSintetico).AnyAsync() || await db.Empleados.Where(EsPersonalSintetico).AnyAsync())
             return null;
@@ -123,7 +129,7 @@ public static class SemillaSintetica
             throw new InvalidOperationException("No hay productos activos: los datos sinteticos los necesitan.");
 
         var azar = new Random(semilla);
-        var hoy = Negocio.Local.HoraChile.Convertir(DateTimeOffset.UtcNow);
+        var hoy = Negocio.Local.HoraChile.Convertir(ahora ?? DateTimeOffset.UtcNow);
         hoy = hoy.AddTicks(-(hoy.Ticks % TimeSpan.TicksPerSecond));
         DateTime Tope(DateTime f) => f > hoy ? hoy : f;
         DateTimeOffset ConZona(DateTime chile) => new(chile, Negocio.Local.HoraChile.ZonaHoraria.GetUtcOffset(chile));
@@ -134,7 +140,7 @@ public static class SemillaSintetica
             Telefono = $"9100009{rut % 100:00}", Email = $"{usuario}{DominioPersonal}", PasswordHash = hashPersonal, Rol = rol,
         };
         var admin = Persona(47900001, "Valentina", "Muñoz", "vmunoz", Roles.Administrador);
-        var disenadores = new[] { Persona(47900002, "Ignacio", "Torres", "itorres", Roles.Disenador), Persona(47900003, "Fernanda", "Lagos", "flagos", Roles.Disenador) };
+        var disenadores = new[] { Persona(47900002, "Ignacio", "Torres", "itorres", Roles.Operario), Persona(47900003, "Fernanda", "Lagos", "flagos", Roles.Operario) };
         var operarios = new[] { Persona(47900004, "Matías", "Carrasco", "mcarrasco", Roles.Operario), Persona(47900005, "Joaquín", "Bravo", "jbravo", Roles.Operario) };
         db.Empleados.Add(admin);
         db.Empleados.AddRange(disenadores);
@@ -161,7 +167,7 @@ public static class SemillaSintetica
 
         int solicitudes = 0, pedidos = 0, pagos = 0;
         // Con pocos datos el azar puede dejar fuera algun caso: los dos primeros pedidos de hace mas de un mes se fuerzan a
-        // uno anulado y uno entregado con atraso y con saldo por cobrar (solo con su abono), para que los paneles los muestren siempre.
+        // uno anulado y uno entregado con atraso, para que los paneles los muestren siempre. Fase 20 (Fase 8): todo entregado esta pagado.
         var forzadosAntiguos = 0;
         // Seis meses (el actual y los cinco anteriores), de 5 a 8 solicitudes cada uno: el volumen de un taller chico.
         for (var mes = Meses - 1; mes >= 0; mes--)
@@ -172,7 +178,18 @@ public static class SemillaSintetica
             {
                 var fecha = inicio.AddDays(azar.Next(0, DateTime.DaysInMonth(inicio.Year, inicio.Month))).AddHours(9 + azar.Next(0, 9)).AddMinutes(azar.Next(0, 60));
                 if (fecha > hoy)
-                    fecha = hoy.AddHours(-azar.Next(1, 72));
+                {
+                    // Revisión de ECC (Fase 6): en los primeros días del mes, unas horas atrás no pueden caer en el mes anterior.
+                    var horasAtras = hoy.AddHours(-azar.Next(1, 72));
+                    fecha = horasAtras < inicio ? inicio : horasAtras;
+                }
+                var fijo = mes == 0 && n < Recientes.Length ? Recientes[n] : default;
+                if (fijo.Destino is not null)
+                {
+                    // Sin salir del mes: el dia 1 todas caen el mismo dia.
+                    var atras = hoy.AddDays(-fijo.Dias);
+                    fecha = atras < inicio ? inicio : atras;
+                }
                 var edad = (hoy - fecha).TotalDays;
                 var cliente = clientes[azar.Next(clientes.Count)];
                 var producto = productos[azar.Next(productos.Count)];
@@ -198,10 +215,10 @@ public static class SemillaSintetica
 
                 // Destino de la solicitud segun su antiguedad: las recientes siguen abiertas.
                 var r = azar.NextDouble();
-                var destino = directo ? "pedido"
+                var destino = fijo.Destino ?? (directo ? "pedido"
                     : edad < 3 ? (r < 0.6 ? "solicitado" : "cotizado")
                     : edad < 12 ? (r < 0.2 ? "solicitado" : r < 0.55 ? "cotizado" : r < 0.65 ? "rechazado" : "pedido")
-                    : (r < 0.03 ? "solicitado" : r < 0.08 ? "cotizado" : r < 0.25 ? "rechazado" : "pedido");
+                    : (r < 0.03 ? "solicitado" : r < 0.08 ? "cotizado" : r < 0.25 ? "rechazado" : "pedido"));
                 if (destino == "solicitado")
                     continue;
 
@@ -216,10 +233,24 @@ public static class SemillaSintetica
                 decimal costoMateriales = 0;
                 foreach (var m in materiales.OrderBy(_ => azar.Next()).Take(materiales.Count == 0 ? 0 : azar.Next(1, 3)))
                 {
-                    var cant = Math.Round((decimal)(0.5 + azar.NextDouble() * 6), 1);
+                    // Fase 20 (Fase 6): la linea se arma como la arma la API, con la cantidad que admite cada unidad
+                    // (m² y m por medidas en cm, L y g con hasta 2 decimales, unidad entera) y su subtotal al peso.
                     var costo = Math.Floor(m.CostoUnitarioAprox);
-                    cotizacion.Materiales.Add(new CotizacionMaterial { IdMaterial = m.IdMaterial, Cantidad = cant, CostoUnitario = costo, MedidaAplicada = m.UnidadMedida });
-                    costoMateriales += cant * costo;
+                    var tipo = CalculoMedidas.TipoDe(m.UnidadMedida);
+                    var linea = CalculoMedidas.Resolver(tipo switch
+                    {
+                        CalculoMedidas.Area => new EntradaMaterial(m.IdMaterial, null, null, costo, 40 + azar.Next(0, 27) * 10, 30 + azar.Next(0, 18) * 10, CalculoMedidas.Centimetros, azar.Next(1, 4), tipo),
+                        CalculoMedidas.Lineal => new EntradaMaterial(m.IdMaterial, null, null, costo, 100 + azar.Next(0, 11) * 50, null, CalculoMedidas.Centimetros, azar.Next(1, 3), tipo),
+                        CalculoMedidas.Volumen => new EntradaMaterial(m.IdMaterial, null, 0.25m * azar.Next(1, 13), costo, Tipo: tipo),
+                        CalculoMedidas.Masa => new EntradaMaterial(m.IdMaterial, null, 50m * azar.Next(1, 11), costo, Tipo: tipo),
+                        _ => new EntradaMaterial(m.IdMaterial, null, azar.Next(1, 7), costo, Tipo: tipo),
+                    });
+                    cotizacion.Materiales.Add(new CotizacionMaterial
+                    {
+                        IdMaterial = m.IdMaterial, Cantidad = linea.Cantidad!.Value, CostoUnitario = costo, MedidaAplicada = linea.MedidaAplicada,
+                        Ancho = linea.Ancho, Alto = linea.Alto, UnidadMedidas = linea.UnidadMedidas, Piezas = linea.Piezas,
+                    });
+                    costoMateriales += ValidacionCotizacion.Subtotal(linea);
                 }
                 cotizacion.CostoMaterialesTotal = costoMateriales;
                 var total = (int)Math.Ceiling(cotizacion.CostoManoObra + cotizacion.OtrosCostos + costoMateriales);
@@ -268,10 +299,10 @@ public static class SemillaSintetica
                 var dias = 4 + azar.Next(0, 12);
                 var p = azar.NextDouble();
                 var forzado = edadPedido > 30 && forzadosAntiguos < 2 ? ++forzadosAntiguos : 0;
-                var estado = forzado == 1 ? "anulado" : forzado == 2 ? "entregado"
+                var estado = fijo.EstadoPedido ?? (forzado == 1 ? "anulado" : forzado == 2 ? "entregado"
                     : edadPedido > 30 ? (p < 0.06 ? "anulado" : p < 0.92 ? "entregado" : "terminado")
                     : edadPedido > 10 ? (p < 0.05 ? "anulado" : p < 0.5 ? "entregado" : p < 0.75 ? "terminado" : "en_proceso")
-                    : (p < 0.45 ? "aceptado" : p < 0.85 ? "en_proceso" : "terminado");
+                    : (p < 0.45 ? "aceptado" : p < 0.85 ? "en_proceso" : "terminado"));
                 var instalacion = azar.NextDouble() < 0.25 ? 15000 + azar.Next(0, 8) * 5000 : 0;
                 var modalidad = instalacion > 0 ? "instalacion_terreno" : azar.NextDouble() < 0.15 ? "entrega_domicilio" : "retiro_local";
                 var responsable = operarios[azar.Next(operarios.Length)];
@@ -306,14 +337,13 @@ public static class SemillaSintetica
                 db.Pedidos.Add(pedido);
                 pedidos++;
 
-                // Pagos: los entregados casi siempre pagados; los en curso con abono. Fase 18 (H3): sin abono no se fabrica,
+                // Pagos: los entregados pagados (fase 20: no se entrega con saldo); los en curso con abono. Fase 18 (H3): sin abono no se fabrica,
                 // asi que solo un pedido «aceptado» (o anulado) puede quedar sin ningun pago.
                 var montoFinal = total + instalacion;
                 var q = azar.NextDouble();
                 var plan = estado == "anulado" ? 0
                     : estado == "aceptado" ? (q < 0.5 ? 1 : 0)
-                    : forzado == 2 ? 1
-                    : estado == "entregado" ? (q < 0.72 ? 2 : 1)
+                    : estado == "entregado" ? 2
                     : (q < 0.25 ? 2 : 1);
                 if (plan == 0)
                     continue;

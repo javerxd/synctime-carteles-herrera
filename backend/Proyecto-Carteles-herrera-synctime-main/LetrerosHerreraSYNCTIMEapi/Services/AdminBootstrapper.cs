@@ -20,9 +20,8 @@ public static class AdminBootstrapper
         if (!string.IsNullOrWhiteSpace(passwordConfigurada) && !AuthService.EsPasswordValida(passwordConfigurada))
             throw new InvalidOperationException($"Bootstrap:Admin:Password no es valida. {AuthService.MensajePasswordInvalida}");
 
-        var rol = admin["Rol"] ?? Roles.Administrador;
-        if (!Roles.Empleados.Contains(rol))
-            throw new InvalidOperationException($"Bootstrap:Admin:Rol invalido. Valores validos: {string.Join(", ", Roles.Empleados)}");
+        // Fase 20: el primer empleado es siempre el dueño (hay uno solo). Bootstrap:Admin:Rol ya no se usa: un valor
+        // antiguo (administrador) se ignora para no romper el arranque de un despliegue que aun lo tenga configurado.
     }
 
     public static async Task CrearPrimerAdministradorAsync(IServiceProvider services, IConfiguration configuration, ILogger logger)
@@ -36,7 +35,7 @@ public static class AdminBootstrapper
             : admin[clave]!;
 
         ValidarConfiguracion(configuration);
-        var rol = admin["Rol"] ?? Roles.Administrador;
+        const string rol = Roles.Dueno;
 
         await using var scope = services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<LetrerosHerreradbContext>();

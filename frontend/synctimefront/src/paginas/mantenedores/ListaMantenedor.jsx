@@ -64,7 +64,7 @@ export function Listado({ tipo, h1 = false }) {
           <Titulo ref={refTitulo} tabIndex={-1} id="titulo-mantenedor" className={h1 ? estilosPanel.titulo : estilos.tituloSeccion}>{tipo.titulo}</Titulo>
           <p className={estilosPanel.bajada}>{tipo.bajada}</p>
         </div>
-        <Boton como={Link} to={`${baseDe(tipo.clave)}/nuevo`} iconoInicio={Plus}>{tipo.nuevo}</Boton>
+        <Boton variante="crear" como={Link} to={`${baseDe(tipo.clave)}/nuevo`} iconoInicio={Plus}>{tipo.nuevo}</Boton>
       </div>
 
       <BarraFiltros titulo={`Filtros de ${tipo.titulo.toLowerCase()}`} hayFiltros={hayFiltros} alLimpiar={limpiar}
@@ -155,6 +155,7 @@ function AccionesFila({ tipo, registro, alEliminar }) {
         Editar
       </Boton>
       {sePuedeEliminar && (
+        // Fase 20 (Personal): rojo, como toda acción de eliminar; la confirmación previa evita errores.
         <Boton variante="peligro" tamano="compacto" iconoInicio={Trash2} cargando={enviando} textoCargando="Eliminando…"
           onClick={eliminar} aria-label={enviando ? `Eliminando «${nombre}»` : `Eliminar «${nombre}»`}>
           Eliminar

@@ -30,7 +30,10 @@ public sealed record FichaCotizacion(
     bool PedidoEliminado,
     byte[] RowVersion,
     // Fase 19 (E): descuento en pesos (ya restado del total).
-    int Descuento = 0)
+    int Descuento = 0,
+    // Fase 20 (Fase 8): el porcentaje, si el descuento se pidio asi, y si requiere instalacion.
+    decimal? DescuentoPorcentaje = null,
+    bool RequiereInstalacion = false)
 {
     // El cliente ve la misma cotizacion, sin el id de quien la elaboro y solo con su nombre de pila.
     public FichaCotizacion ParaElCliente() => this with

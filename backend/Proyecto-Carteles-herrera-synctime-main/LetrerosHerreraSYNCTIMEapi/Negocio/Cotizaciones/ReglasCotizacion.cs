@@ -5,7 +5,8 @@ namespace LetrerosHerreraSYNCTIMEapi.Negocio.Cotizaciones;
 // ── Fase 8: reglas de las cotizaciones (RFS05, RFU08, RFU12, E06, E07) ──
 // Sin HTTP ni base de datos: se prueban solas en LetrerosHerreraSYNCTIMEapi.UnitTests.
 // Montos en pesos chilenos con IVA incluido (decision 1 del 14-11-2026): todo entero salvo la cantidad de
-// un material, que admite 2 decimales.
+// un material. Fase 20 (Fase 5): la cantidad admite los decimales de su unidad (4 en m² y m, 2 en L y g, 0 en unidad)
+// y cada linea se redondea al peso, con la mitad hacia arriba.
 
 public static class EstadosCotizacion
 {
@@ -45,32 +46,44 @@ public sealed record EntradaMaterial(int IdMaterial, string? MedidaAplicada, dec
 
 // Fase 18 (G): la instalacion y el traslado son obligatorios como los demas montos ($0 si no hay).
 public sealed record EntradaCotizacion(IReadOnlyList<EntradaMaterial>? Materiales, decimal? CostoManoObra, decimal? OtrosCostos, string? Observaciones,
-    decimal? CostoInstalacion, decimal? CostoTraslado, decimal? Descuento = 0);
+    decimal? CostoInstalacion, decimal? CostoTraslado, decimal? Descuento = 0,
+    // Fase 20 (Fase 8): el descuento puede ir en porcentaje (se calcula en pesos sobre la suma) y la cotizacion dice si
+    // requiere instalacion (null: se deduce del costo, para las peticiones de antes).
+    decimal? DescuentoPorcentaje = null, bool? RequiereInstalacion = null);
 
 // ── Fase 19 (E): calculo automatico por material y medidas ──
-// El tipo de calculo sale de la unidad de medida del material: m2 (area), ml (metro lineal) o unidad.
-// La cantidad se redondea hacia arriba a 2 decimales (el minimo que se cobra es 0,01 m2 o 0,01 m).
+// El tipo de calculo sale de la unidad de medida del material: m2 (area), ml (metro lineal), L (volumen), g (masa) o unidad.
+// Fase 20 (Fase 5): el area y el largo se redondean hacia arriba a 4 decimales (223 × 650 cm = 14,495 m²; nunca quedan en 0).
 public static class CalculoMedidas
 {
     public const string Area = "m2";
     public const string Lineal = "ml";
+    public const string Volumen = "L";
+    public const string Masa = "g";
     public const string Unidad = "unidad";
     public const string Centimetros = "cm";
     public const string Metros = "m";
     public const decimal MaxMedida = 100_000;
 
-    private static readonly string[] DeArea = ["m2", "m²", "mt2", "mts2", "metro cuadrado", "metros cuadrados"];
-    private static readonly string[] DeLineal = ["m", "ml", "mt", "mts", "metro", "metros", "metro lineal", "metros lineales"];
-
-    public static string TipoDe(string? unidadMedida)
+    // Desde la lista cerrada (y, por si queda alguna, desde los nombres de antes de ella).
+    public static string TipoDe(string? unidadMedida) => Mantenedores.UnidadesMaterial.Mapear(unidadMedida) switch
     {
-        var u = (unidadMedida ?? "").Trim().ToLowerInvariant();
-        if (DeArea.Contains(u)) return Area;
-        if (DeLineal.Contains(u)) return Lineal;
-        return Unidad;
-    }
+        Mantenedores.UnidadesMaterial.MetroCuadrado => Area,
+        Mantenedores.UnidadesMaterial.Metro => Lineal,
+        Mantenedores.UnidadesMaterial.Litro => Volumen,
+        Mantenedores.UnidadesMaterial.Gramo => Masa,
+        _ => Unidad,
+    };
 
-    public static decimal RedondearArriba(decimal valor) => Math.Ceiling(valor * 100m) / 100m;
+    // Cuantos decimales admite la cantidad de cada tipo; sin tipo conocido, los de la columna.
+    public static int Decimales(string? tipo) => tipo switch
+    {
+        Volumen or Masa => 2,
+        Unidad => 0,
+        _ => 4,
+    };
+
+    public static decimal RedondearArriba(decimal valor) => Math.Ceiling(valor * 10_000m) / 10_000m;
 
     // null si faltan datos. Las medidas van en cm o m; el resultado, en m2, m o piezas.
     public static decimal? Cantidad(string tipo, decimal? ancho, decimal? alto, string? unidad, decimal? piezas)
@@ -86,20 +99,37 @@ public static class CalculoMedidas
         };
     }
 
-    private static string Num(decimal valor) => valor.ToString("0.##", System.Globalization.CultureInfo.GetCultureInfo("es-CL"));
+    private static string Num(decimal valor) => valor.ToString("#,0.####", System.Globalization.CultureInfo.GetCultureInfo("es-CL"));
 
     // El texto que queda en la cotizacion (y que ve el cliente): «40 × 20 cm × 3 = 0,24 m²».
     public static string Medida(string tipo, decimal? ancho, decimal? alto, string? unidad, decimal piezas, decimal cantidad) => tipo switch
     {
         Area => $"{Num(ancho ?? 0)} × {Num(alto ?? 0)} {unidad} × {Num(piezas)} = {Num(cantidad)} m²",
         Lineal => $"{Num(ancho ?? 0)} {unidad} × {Num(piezas)} = {Num(cantidad)} m",
-        _ => $"{Num(piezas)} {(piezas == 1 ? "unidad" : "unidades")}",
+        _ => MedidaSimple(Unidad, cantidad),
     };
 
-    // La linea con la cantidad y la medida calculadas; igual si no es por medidas o si los datos no alcanzan (Validar lo explica).
+    // Fase 20 (Fase 5): «2,5 L», «250 g», «3 unidades». Ya no se escribe a mano.
+    public static string MedidaSimple(string tipo, decimal cantidad) => tipo switch
+    {
+        Volumen => $"{Num(cantidad)} L",
+        Masa => $"{Num(cantidad)} g",
+        _ => $"{Num(cantidad)} {(cantidad == 1 ? "unidad" : "unidades")}",
+    };
+
+    // La linea con la cantidad y la medida calculadas; igual si los datos no alcanzan (Validar lo explica). Una linea
+    // antigua de m² o m escrita a mano (sin medidas) conserva su cantidad y su medida.
     public static EntradaMaterial Resolver(EntradaMaterial linea)
     {
-        if (!linea.PorMedidas || linea.Tipo is null) return linea;
+        if (linea.Tipo is null) return linea;
+        // Los litros y los gramos no se calculan con medidas: si llegan medidas o piezas, se ignoran y vale la cantidad.
+        if (linea.Tipo is Volumen or Masa) linea = linea with { Ancho = null, Alto = null, UnidadMedidas = null, Piezas = null };
+        if (!linea.PorMedidas)
+        {
+            return linea.Tipo is Volumen or Masa or Unidad && linea.Cantidad is decimal q && q > 0
+                ? linea with { MedidaAplicada = MedidaSimple(linea.Tipo, q) }
+                : linea;
+        }
         if (!MedidasValidas(linea)) return linea with { Cantidad = null };
         var cantidad = Cantidad(linea.Tipo, linea.Ancho, linea.Alto, linea.UnidadMedidas, linea.Piezas);
         if (cantidad is not decimal c) return linea with { Cantidad = null };
@@ -161,8 +191,15 @@ public static class ValidacionCotizacion
             errores["costoTraslado"] = ["Indica el costo de traslado ($0 si no tiene)."];
         else if (!EsPesoEnRango(entrada.CostoTraslado.Value))
             errores["costoTraslado"] = [$"El traslado va en pesos, sin decimales, de $0 a {FormatoChile.Pesos((long)MaxCosto)}."];
-        if (entrada.Descuento is not decimal descuento || !EsPesoEnRango(descuento))
+        if (entrada.DescuentoPorcentaje is decimal porcentaje)
+        {
+            if (porcentaje <= 0 || porcentaje >= 100 || porcentaje != Math.Round(porcentaje, 2))
+                errores["descuento"] = ["El descuento en porcentaje va de 0,01 % a 99,99 %, con hasta 2 decimales."];
+        }
+        else if (entrada.Descuento is not decimal descuento || !EsPesoEnRango(descuento))
             errores["descuento"] = [$"El descuento va en pesos, sin decimales, de $0 a {FormatoChile.Pesos((long)MaxCosto)}."];
+        if (entrada.RequiereInstalacion == false && entrada.CostoInstalacion is > 0 && !errores.ContainsKey("costoInstalacion"))
+            errores["costoInstalacion"] = ["Sin instalación, el costo de instalación es $0."];
         if (entrada.Observaciones?.Trim().Length > MaxObservaciones)
             errores["observaciones"] = [$"Las observaciones admiten hasta {MaxObservaciones} caracteres."];
 
@@ -197,8 +234,9 @@ public static class ValidacionCotizacion
                 if (linea.UnidadMedidas is not (CalculoMedidas.Centimetros or CalculoMedidas.Metros))
                     errores[$"{campo}.unidadMedidas"] = ["Elige si las medidas van en centímetros o en metros."];
             }
-            if (!MedidaEnRango(linea.Piezas))
-                errores[$"{campo}.piezas"] = ["Indica la cantidad, mayor que 0 y con hasta 2 decimales."];
+            // Fase 20 (revisión): las piezas son un número entero, como en el campo numérico del editor.
+            if (!MedidaEnRango(linea.Piezas) || linea.Piezas != Math.Floor(linea.Piezas!.Value))
+                errores[$"{campo}.piezas"] = ["Indica cuántas piezas: un número entero mayor que 0."];
             // Con medidas mal escritas no se dice ademas que la cantidad calculada falta.
             if (errores.Count > antes)
             {
@@ -209,8 +247,11 @@ public static class ValidacionCotizacion
         }
         if (linea.MedidaAplicada?.Trim().Length > MaxMedida)
             errores[$"{campo}.medidaAplicada"] = [$"La medida admite hasta {MaxMedida} caracteres."];
-        if (linea.Cantidad is not decimal cantidad || cantidad <= 0 || cantidad > MaxCantidad || cantidad != Math.Round(cantidad, 2))
-            errores[$"{campo}.cantidad"] = ["La cantidad debe ser mayor que 0 y como máximo 100.000, con hasta 2 decimales."];
+        var decimales = CalculoMedidas.Decimales(linea.Tipo);
+        if (linea.Cantidad is not decimal cantidad || cantidad <= 0 || cantidad > MaxCantidad || cantidad != Math.Round(cantidad, decimales))
+            errores[$"{campo}.cantidad"] = [decimales == 0
+                ? "La cantidad es un número entero de piezas, mayor que 0 y como máximo 100.000."
+                : $"La cantidad debe ser mayor que 0 y como máximo 100.000, con hasta {decimales} decimales."];
         if (linea.CostoUnitario is null)
             errores[$"{campo}.costoUnitario"] = ["Indica el costo unitario ($0 si no tiene)."];
         else if (!EsPesoEnRango(linea.CostoUnitario.Value))
@@ -219,14 +260,26 @@ public static class ValidacionCotizacion
 
     private static bool EsPesoEnRango(decimal monto) => Reglas.EsMontoEnPesos(monto) && monto <= MaxCosto;
 
-    // Cantidad con 2 decimales por un costo entero: el subtotal es exacto, con a lo mas 2 decimales. La
-    // base lo calcula igual (columna subtotal) y su trigger suma el costo de materiales. Solo se usa con
-    // una entrada ya validada (sin nulos).
-    public static decimal Subtotal(EntradaMaterial linea) => (linea.Cantidad ?? 0) * (linea.CostoUnitario ?? 0);
+    // Fase 20 (Fase 5): la linea vale pesos enteros, con la mitad hacia arriba: 14,495 m² × $6.500 = $94.217,50 → $94.218.
+    // La base calcula igual la columna subtotal (ROUND(cantidad × costo_unitario, 0)) y su trigger suma esos subtotales.
+    public static decimal Subtotal(EntradaMaterial linea) =>
+        Math.Round((linea.Cantidad ?? 0) * (linea.CostoUnitario ?? 0), 0, MidpointRounding.AwayFromZero);
 
-    public static decimal Total(EntradaCotizacion entrada) =>
+    // La suma antes del descuento.
+    public static decimal Suma(EntradaCotizacion entrada) =>
         (entrada.Materiales ?? []).Sum(Subtotal) + (entrada.CostoManoObra ?? 0) + (entrada.OtrosCostos ?? 0)
-        + (entrada.CostoInstalacion ?? 0) + (entrada.CostoTraslado ?? 0) - (entrada.Descuento ?? 0);
+        + (entrada.CostoInstalacion ?? 0) + (entrada.CostoTraslado ?? 0);
+
+    // Fase 20 (Fase 8): el descuento en pesos. En porcentaje se calcula sobre la suma y se redondea al peso (la mitad hacia
+    // arriba); el monto que venga escrito se ignora. La base guarda siempre el monto en pesos (su total lo resta).
+    public static decimal DescuentoEnPesos(EntradaCotizacion entrada) => entrada.DescuentoPorcentaje is decimal porcentaje
+        ? Math.Round(Suma(entrada) * porcentaje / 100m, 0, MidpointRounding.AwayFromZero)
+        : entrada.Descuento ?? 0;
+
+    public static decimal Total(EntradaCotizacion entrada) => Suma(entrada) - DescuentoEnPesos(entrada);
+
+    // Sin indicarlo, la requiere si se cobra instalacion.
+    public static bool RequiereInstalacion(EntradaCotizacion entrada) => entrada.RequiereInstalacion ?? entrada.CostoInstalacion > 0;
 
     // El monto base del pedido es el total redondeado al peso, con la mitad hacia arriba.
     public static int Redondear(decimal total) => (int)Math.Round(total, 0, MidpointRounding.AwayFromZero);

@@ -1,12 +1,16 @@
+import { lazy } from 'react';
 import { Link } from 'react-router-dom';
 import { categorias, materialesTaller, personal, productos, vitrina } from '../../api/mantenedores';
 import { formatearPesos } from '../../utilidades/formato';
 import { formatearRut } from '../../utilidades/rut';
 import { medidasCm } from '../solicitudes/reglasSolicitud';
 import { CamposCategoria, CamposMaterial, EstadoActivo, Tenue } from './CamposSimples';
-import { CamposPersonal } from './CamposPersonal';
 import { CamposProducto } from './CamposProducto';
 import { CamposVitrina } from './CamposVitrina';
+
+// Fase 20 (Personal): el formulario del personal (RUN o RUT, roles, contraseñas) solo lo abre la ficha de un empleado;
+// se carga aparte para que la ruta de Empleados siga bajo su tope de peso.
+const CamposPersonal = lazy(() => import('./CamposPersonal').then((m) => ({ default: m.CamposPersonal })));
 import {
   CATEGORIA_VACIA, categoriaDesdeApi, categoriaParaApi, EMPLEADO_VACIO, empleadoDesdeApi, empleadoParaApi, FILTROS_MANTENEDOR,
   FILTROS_VITRINA, logoVigente, MATERIAL_VACIO, materialDesdeApi, materialParaApi, PRODUCTO_VACIO, productoDesdeApi, productoParaApi,
@@ -28,7 +32,7 @@ export const TIPOS = {
   categorias: {
     clave: 'categorias',
     titulo: 'Categorías',
-    bajada: 'Agrupan los tipos de letrero en la vitrina y en las solicitudes.',
+    bajada: 'Son los servicios de la portada: cada categoría activa se muestra con su imagen, su descripción y «Cotizar este servicio».',
     nuevo: 'Nueva categoría',
     singular: 'categoría',
     entidad: 'esta categoría',
@@ -46,7 +50,17 @@ export const TIPOS = {
     // Fase 18: lo que no tiene nada asociado se puede eliminar.
     ayudaEliminar: 'Solo se puede eliminar si no tiene tipos de letrero. Si los tiene, desactívala.',
     columnas: [
-      { clave: 'nombre', encabezado: 'Nombre', principal: true, render: (r) => enlace('categorias', r.idCategoria, r.nombre) },
+      {
+        clave: 'nombre', encabezado: 'Nombre', principal: true,
+        render: (r) => (
+          <span className={estilos.celdaPublicacion}>
+            {r.imagen?.urlMiniatura
+              ? <img src={r.imagen.urlMiniatura} alt="" width="48" height="48" loading="lazy" className={estilos.miniatura} />
+              : <span className={estilos.sinImagen} aria-hidden="true" />}
+            {enlace('categorias', r.idCategoria, r.nombre)}
+          </span>
+        ),
+      },
       { clave: 'descripcion', encabezado: 'Descripción', render: (r) => <Tenue valor={r.descripcion} /> },
       { clave: 'activo', encabezado: 'Estado', render: (r) => <EstadoActivo activo={r.activo} /> },
     ],
@@ -80,7 +94,7 @@ export const TIPOS = {
   vitrina: {
     clave: 'vitrina',
     titulo: 'Vitrina',
-    bajada: 'Los trabajos que ven los clientes en la portada. Una publicación con el logo de un cliente necesita su autorización.',
+    bajada: 'Las páginas del libro «Trabajos realizados» de la portada: foto, título y descripción. Una publicación con el logo de un cliente necesita su autorización.',
     nuevo: 'Nueva publicación',
     singular: 'publicación',
     entidad: 'esta publicación',
@@ -110,7 +124,6 @@ export const TIPOS = {
       },
       { clave: 'tipo', encabezado: 'Tipo de letrero', render: (r) => <Tenue valor={r.tipoLetrero} /> },
       { clave: 'medidas', encabezado: 'Medidas', render: (r) => <span className="cifras">{medidasCm(r.anchoMm, r.altoMm)}</span> },
-      { clave: 'precio', encabezado: 'Precio ref.', alinear: 'fin', render: (r) => <span className="cifras">{r.precioReferencial == null ? '—' : formatearPesos(r.precioReferencial)}</span> },
     ],
   },
   materiales: {

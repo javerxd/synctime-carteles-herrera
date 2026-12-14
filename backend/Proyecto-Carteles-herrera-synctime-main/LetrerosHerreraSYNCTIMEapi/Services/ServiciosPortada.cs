@@ -35,9 +35,10 @@ public sealed record TrabajoVitrina(
     int? IdImagen,
     byte[] RowVersion) : IConVersion
 {
-    // Para visitantes: sin los datos de gestion (si esta oculto o si lleva el logo de un cliente).
+    // Para visitantes: sin los datos de gestion (si esta oculto o si lleva el logo de un cliente) y, desde la fase 20, sin precio:
+    // ninguna pantalla publica muestra montos; el precio referencial queda como dato interno del panel.
     public TrabajoPublico ParaPublico() =>
-        new(IdCatalogo, Titulo, Descripcion, IdProducto, TipoLetrero, Categoria, AnchoMm, AltoMm, PrecioReferencial, Imagen, FechaPublicacion);
+        new(IdCatalogo, Titulo, Descripcion, IdProducto, TipoLetrero, Categoria, AnchoMm, AltoMm, Imagen, FechaPublicacion);
 }
 
 public sealed record TrabajoPublico(
@@ -49,13 +50,12 @@ public sealed record TrabajoPublico(
     CategoriaVitrina Categoria,
     int? AnchoMm,
     int? AltoMm,
-    decimal? PrecioReferencial,
     ImagenVitrina? Imagen,
     DateTime FechaPublicacion);
 
 public sealed record ResultadoAutorizacionLogo(TrabajoVitrina? Trabajo, string? Error, bool VersionObsoleta = false);
 
-public sealed class ServicioVitrina(LetrerosHerreradbContext db, TimeProvider reloj, AlmacenImagenes almacenImagenes)
+public sealed class ServicioVitrina(LetrerosHerreradbContext db, TimeProvider reloj, AlmacenImagenes almacenImagenes, ILogger<ServicioVitrina> logger)
 {
     public const string MensajeLogo =
         "Una publicación con el logotipo de un cliente necesita su autorización registrada antes de mostrarse. Guárdala oculta y registra la autorización.";
@@ -200,6 +200,7 @@ public sealed class ServicioVitrina(LetrerosHerreradbContext db, TimeProvider re
         existente.IdProducto = datos.IdProducto;
         existente.Titulo = datos.Titulo!.Trim();
         existente.Descripcion = datos.Descripcion ?? "";
+        var imagenAnterior = existente.IdImagen;
         existente.ImagenUrl = datos.ImagenUrl;
         existente.IdImagen = datos.IdImagen;
         existente.AnchoMm = datos.AnchoMm;
@@ -211,6 +212,9 @@ public sealed class ServicioVitrina(LetrerosHerreradbContext db, TimeProvider re
         db.Entry(existente).Property(c => c.RowVersion).OriginalValue = version;
         if (await GuardarAsync(ct) is { } conflicto)
             return conflicto;
+        // Fase 20: la foto reemplazada se borra si ya nada la usa (antes quedaba huérfana en la base y en el almacén).
+        if (imagenAnterior != existente.IdImagen)
+            await UsoImagenes.RetirarSiSinUsoAsync(db, almacenImagenes, imagenAnterior, logger);
         return new ResultadoGestion<TrabajoVitrina>.Correcto((await ObtenerAsync(id, incluirOcultos: true, CancellationToken.None))!);
     }
 
@@ -248,7 +252,11 @@ public sealed class ServicioVitrina(LetrerosHerreradbContext db, TimeProvider re
         db.Entry(existente).Property(c => c.RowVersion).OriginalValue = version;
         db.Catalogos.Remove(existente);
         Imagen? imagen = null;
-        if (existente.IdImagen is int idImagen && !await db.Catalogos.AnyAsync(c => c.IdImagen == idImagen && c.IdCatalogo != id, ct))
+        // Fase 20: la imagen tambien puede ser la de una categoria, una tarjeta o un hito de la portada; entonces se queda.
+        if (existente.IdImagen is int idImagen && !await db.Catalogos.AnyAsync(c => c.IdImagen == idImagen && c.IdCatalogo != id, ct)
+            && !await db.Categorias.AnyAsync(c => c.IdImagen == idImagen, ct)
+            && !await db.TarjetasNosotros.AnyAsync(t => t.IdImagen == idImagen, ct)
+            && !await db.HitosTrayectoria.AnyAsync(h => h.IdImagen == idImagen, ct))
         {
             imagen = await db.Imagenes.FirstOrDefaultAsync(i => i.IdImagen == idImagen && !i.EsEjemplo, ct);
             if (imagen is not null)

@@ -34,7 +34,8 @@ describe('política de contenido de index.html', () => {
     ]);
     expect(politica).not.toMatch(/\*\.google|https:\/\/accounts\.google\.com(?![/])|https:\/\/\*/);
     expect(directiva('default-src')).toEqual(["'self'"]);
-    expect(directiva('img-src')).toEqual(["'self'", 'data:', 'blob:', 'https://tile.openstreetmap.org']);
+    // Fase 20 (Fase 10): sin OpenStreetMap; el mapa es el de Google, en un marco (frame-src www.google.com).
+    expect(directiva('img-src')).toEqual(["'self'", 'data:', 'blob:']);
     expect(directiva('object-src')).toEqual(["'none'"]);
     expect(politica).not.toContain("'unsafe-eval'");
     expect(directiva('script-src')).not.toContain("'unsafe-inline'");

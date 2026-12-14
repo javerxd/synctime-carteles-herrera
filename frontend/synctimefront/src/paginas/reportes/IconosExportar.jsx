@@ -1,6 +1,6 @@
-// Fase 13B: los iconos de los botones de exportación, en SVG propio (no la imagen de referencia): una hoja con su insignia («X»,
-// «CSV» o «PDF») y la flecha de descarga. Escalan sin pérdida y heredan el color del texto (`currentColor`).
-const INSIGNIAS = { xlsx: 'X', csv: 'CSV', pdf: 'PDF' };
+// Fase 13B: los iconos de los botones de exportación, en SVG propio (no la imagen de referencia): una hoja con su insignia («X»
+// o «PDF») y la flecha de descarga. Escalan sin pérdida y heredan el color del texto (`currentColor`).
+const INSIGNIAS = { xlsx: 'X', pdf: 'PDF' };
 
 export function IconoArchivo({ formato, tamano = 28 }) {
   const insignia = INSIGNIAS[formato] ?? '';

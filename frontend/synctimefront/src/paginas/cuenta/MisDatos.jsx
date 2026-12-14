@@ -162,7 +162,7 @@ function DialogoBaja({ abierto, alCerrar }) {
       descripcion="Dejarás de poder ingresar y de recibir correos. Esta acción no se puede deshacer desde el portal."
       pie={(
         <>
-          <Boton ref={refCancelar} variante="secundario" onClick={alCerrar} disabled={estado.enviando}>Cancelar</Boton>
+          <Boton ref={refCancelar} variante="fantasma" onClick={alCerrar} disabled={estado.enviando}>Cancelar</Boton>
           <Boton type="submit" form="formulario-baja" variante="peligro" iconoInicio={UserX} cargando={estado.enviando} textoCargando="Dando de baja…">
             Dar de baja
           </Boton>

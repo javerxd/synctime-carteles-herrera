@@ -7,11 +7,10 @@ import {
 import { misSolicitudes } from '../../api/solicitudes';
 import { formatearFecha, formatearFechaHora, formatearPesos } from '../../utilidades/formato';
 import { useConsulta } from '../../utilidades/useConsulta';
-import { numeroCotizacion } from '../cotizaciones/reglasCotizacion';
-import { numeroPedido } from '../pedidos/reglasPedido';
 import { Comprobante } from './Comprobante';
 import { CotizacionCliente, PedidoCliente, Seguimiento } from './Seguimiento';
 import { formatearArea, numeroSolicitud } from './reglasSolicitud';
+import { Valoranos } from './Valoranos';
 import estilos from './Solicitudes.module.css';
 
 const POR_PAGINA = 10;
@@ -26,19 +25,19 @@ function SeguimientoEnTarjeta({ s }) {
     <div className={estilos.seguimientoTarjeta}>
       {cotizacion && !pedido && (
         <p className={estilos.lineaSeguimiento}>
-          <span>Cotización <span className="cifras">{numeroCotizacion(cotizacion)}</span> · <strong className="cifras">{formatearPesos(cotizacion.total)}</strong></span>
+          <span>Cotización · <strong className="cifras">{formatearPesos(cotizacion.total)}</strong></span>
           <EstadoCotizacion estado={cotizacion.estado} />
           {cotizacion.estado === 'pendiente' && <span className={estilos.porResponder}>Por responder: ábrela para aprobarla o rechazarla.</span>}
         </p>
       )}
       {pedido?.eliminado && (
         <p className={estilos.lineaSeguimiento}>
-          <span>Pedido <span className="cifras">{numeroPedido(pedido)}</span>: este pedido fue eliminado por el taller.</span>
+          <span>Pedido: este pedido fue eliminado por el taller.</span>
         </p>
       )}
       {pedido && !pedido.eliminado && (
         <p className={estilos.lineaSeguimiento}>
-          <span>Pedido <span className="cifras">{numeroPedido(pedido)}</span></span>
+          <span>Pedido</span>
           <EstadoPedido estado={pedido.estadoPedido} />
           <EstadoPago estado={pedido.estadoPago} />
           <span className={estilos.metaLinea}>
@@ -47,6 +46,7 @@ function SeguimientoEnTarjeta({ s }) {
           </span>
         </p>
       )}
+      {pedido && <Valoranos pedido={pedido} />}
     </div>
   );
 }
@@ -77,7 +77,7 @@ export default function MisSolicitudes() {
           <h1 ref={refTitulo} tabIndex={-1} className={estilos.titulo}>Mis solicitudes</h1>
           <p className={estilos.bajada}>El estado de cada solicitud, su cotización y tu pedido.</p>
         </div>
-        {lista.length > 0 && <Boton como={Link} to="/cuenta/solicitud" iconoInicio={Plus}>Nueva solicitud</Boton>}
+        {lista.length > 0 && <Boton variante="crear" como={Link} to="/cuenta/solicitud" iconoInicio={Plus}>Nueva solicitud</Boton>}
       </div>
 
       {consulta.cargando && (
@@ -97,8 +97,8 @@ export default function MisSolicitudes() {
       {consulta.datos && lista.length === 0 && (
         <EstadoVacio
           titulo="Aún no envías solicitudes"
-          descripcion="Cuéntanos qué letrero necesitas y te respondemos con una cotización sin compromiso."
-          accion={<Boton como={Link} to="/cuenta/solicitud" iconoInicio={Plus}>Solicitar una cotización</Boton>}
+          descripcion="Indica qué letrero necesitas y te responderemos con una cotización sin compromiso."
+          accion={<Boton variante="crear" como={Link} to="/cuenta/solicitud" iconoInicio={Plus}>Solicitar una cotización</Boton>}
         />
       )}
 
@@ -170,15 +170,16 @@ export function MiSolicitud() {
       )}
       {solicitud && (
         <>
+          {/* Fase 20, fase 7 (revisión de usuarios): seguimiento, pedido, lo pedido y la cotización, en ese orden. */}
           <Seguimiento solicitud={solicitud} />
+          {solicitud.pedido && <PedidoCliente pedido={solicitud.pedido} />}
+          <Tarjeta como="section" aria-labelledby="titulo-comprobante" className={estilos.tarjetaComprobante}>
+            <h2 id="titulo-comprobante" className={estilos.subtitulo}>Información de la solicitud</h2>
+            <Comprobante solicitud={solicitud} nivel={3} paraCliente />
+          </Tarjeta>
           {solicitud.cotizacion && (
             <CotizacionCliente resumen={solicitud.cotizacion} versionSolicitud={solicitud.rowVersion} alCambiar={consulta.recargar} />
           )}
-          {solicitud.pedido && <PedidoCliente pedido={solicitud.pedido} />}
-          <Tarjeta como="section" aria-labelledby="titulo-comprobante" className={estilos.tarjetaComprobante}>
-            <h2 id="titulo-comprobante" className="solo-lectores">Comprobante de la solicitud</h2>
-            <Comprobante solicitud={solicitud} nivel={3} />
-          </Tarjeta>
         </>
       )}
     </div>

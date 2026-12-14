@@ -32,7 +32,7 @@ public sealed class AuditoriaFase11Tests(ApiFixture api)
         var creada = Assert.Single(await api.AuditoriaAsync("categoria", id.ToString(), "crear"));
         Assert.Equal(idAdmin, creada.IdEmpleado);
         Assert.Null(creada.IdCliente);
-        Assert.Equal(Roles.Administrador, creada.Rol);
+        Assert.Equal(Roles.Dueno, creada.Rol);
         Assert.True(DateTimeOffset.UtcNow - creada.Fecha < TimeSpan.FromMinutes(5));
 
         await admin.SendAsync(ApiFixture.ConVersion(HttpMethod.Patch, $"/api/v1/categorias/{id}/activo", categoria.GetProperty("rowVersion").GetString()!,
@@ -116,7 +116,7 @@ public sealed class AuditoriaFase11Tests(ApiFixture api)
         var pedido = await api.CrearPedidoAsync(50_000, abonoInicial: new { monto = 10_000, medioPago = "efectivo" });
         var idCliente = await api.CrearClienteAsync();
         var (idEmpleado, _, _) = await api.CrearEmpleadoAsync(Roles.Operario);
-        await admin.PostAsJsonAsync("/api/v1/materiales", new { nombre = $"Material {api.Siguiente()}", unidadMedida = "m2", costoUnitarioAprox = 1000 })
+        await admin.PostAsJsonAsync("/api/v1/materiales", new { nombre = $"Material {api.Siguiente()}", unidadMedida = "m²", costoUnitarioAprox = 1000 })
             .EsperarAsync(HttpStatusCode.Created);
         await admin.PostAsJsonAsync("/api/v1/productos", new { idCategoria = 1, nombre = $"Producto {api.Siguiente()}", descripcion = "x" })
             .EsperarAsync(HttpStatusCode.Created);

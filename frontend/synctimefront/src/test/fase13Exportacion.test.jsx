@@ -8,14 +8,15 @@ import { useExportacion } from '../paginas/reportes/useExportacion';
 // Fase 13B (RNFP18, RFU26, E20): pedir un archivo, esperar a que el servidor lo prepare y bajarlo, sin bloquear la pantalla.
 // Los tres botones, su estado de carga y los avisos se prueban aquí; la red es una simulación del contrato (docs/api/openapi.json).
 
-const FILTROS = { reporte: 'operativo', periodo: 'mes', anio: '2026', mes: '11', estadoPedido: 'entregado', estadoPago: '', cliente: '7', comparar: 'anterior', alcanceSaldo: 'periodo', pagina: 1 };
+// Fase 20 (Fase 11): lo único que se exporta es el dashboard, con sus filtros de período.
+const FILTROS = { periodo: 'mes', anio: '2026', mes: '11', semana: '' };
 const sinEspera = () => Promise.resolve();
 
 function servidor({ estados = [], pedir, descargar } = {}) {
   const cola = [...estados];
   return {
     pedirExportacion: pedir ?? vi.fn(async () => ({ id: 'trabajo-1', estado: 'pendiente' })),
-    estado: vi.fn(async () => cola.shift() ?? { id: 'trabajo-1', estado: 'listo', nombreArchivo: 'reporte-operativo-2026-11-20.xlsx' }),
+    estado: vi.fn(async () => cola.shift() ?? { id: 'trabajo-1', estado: 'listo', nombreArchivo: 'dashboard-2026-11-20.xlsx' }),
     descargar: descargar ?? vi.fn(async () => new Blob(['datos'])),
   };
 }
@@ -23,21 +24,19 @@ function servidor({ estados = [], pedir, descargar } = {}) {
 function dibujarHook(api, extra = {}) {
   const guardar = vi.fn();
   const esperar = extra.esperar ?? vi.fn(sinEspera);
-  const vista = renderHook(() => useExportacion({ reporte: 'operativo', filtros: FILTROS }, { api, guardar, esperar }));
+  const vista = renderHook(() => useExportacion({ reporte: 'dashboard', filtros: FILTROS }, { api, guardar, esperar }));
   return { ...vista, guardar, esperar };
 }
 
 describe('pedir un archivo', () => {
-  it('manda el formato y los filtros de pantalla tal cual, solo los que ese reporte admite', async () => {
+  it('manda el formato y los filtros del dashboard tal cual (los vacíos no viajan)', async () => {
     const api = servidor();
     const { result } = dibujarHook(api);
 
     await act(async () => { await result.current.pedir('xlsx'); });
 
     expect(api.pedirExportacion).toHaveBeenCalledTimes(1);
-    expect(api.pedirExportacion).toHaveBeenCalledWith('operativo', 'xlsx', {
-      periodo: 'mes', anio: '2026', mes: '11', estadoPedido: 'entregado', cliente: '7',
-    });
+    expect(api.pedirExportacion).toHaveBeenCalledWith('dashboard', 'xlsx', { periodo: 'mes', anio: '2026', mes: '11' });
   });
 
   it('pasa de «preparando» a «lista» y baja el archivo con el nombre del servidor', async () => {
@@ -49,8 +48,8 @@ describe('pedir un archivo', () => {
     expect(api.estado).toHaveBeenCalledTimes(3);
     expect(api.descargar).toHaveBeenCalledWith('trabajo-1');
     expect(guardar).toHaveBeenCalledTimes(1);
-    expect(guardar.mock.calls[0][1]).toBe('reporte-operativo-2026-11-20.xlsx');
-    expect(result.current.estado).toMatchObject({ fase: 'lista', formato: 'xlsx', nombreArchivo: 'reporte-operativo-2026-11-20.xlsx' });
+    expect(guardar.mock.calls[0][1]).toBe('dashboard-2026-11-20.xlsx');
+    expect(result.current.estado).toMatchObject({ fase: 'lista', formato: 'xlsx', nombreArchivo: 'dashboard-2026-11-20.xlsx' });
   });
 
   it('mientras se prepara no deja pedir otro (un trabajo por persona): no hay una segunda petición', async () => {
@@ -102,18 +101,18 @@ describe('cuando algo falla', () => {
     const pedir = vi.fn().mockRejectedValue(new ErrorApi({ estado: 409, codigo: 'conflicto', mensaje: 'Ya tienes un archivo en preparación. Espera a que termine para pedir otro.' }));
     const { result } = dibujarHook(servidor({ pedir }));
 
-    await act(async () => { await result.current.pedir('csv'); });
+    await act(async () => { await result.current.pedir('pdf'); });
 
     expect(result.current.estado).toMatchObject({ fase: 'fallida', mensaje: expect.stringContaining('en preparación') });
   });
 
-  it('un reporte demasiado grande (400) muestra el mensaje de la API y no ofrece reintentar', async () => {
-    const pedir = vi.fn().mockRejectedValue(new ErrorApi({ estado: 400, codigo: 'reporte_muy_grande', mensaje: 'Un PDF admite hasta 10.000 filas. Acota el rango, o descarga el reporte en Excel o CSV.' }));
+  it('un filtro inválido (400) muestra el mensaje de la API y no ofrece reintentar', async () => {
+    const pedir = vi.fn().mockRejectedValue(new ErrorApi({ estado: 400, codigo: 'validacion', mensaje: 'El mes no es válido.' }));
     const { result } = dibujarHook(servidor({ pedir }));
 
     await act(async () => { await result.current.pedir('pdf'); });
 
-    expect(result.current.estado).toMatchObject({ fase: 'fallida', reintentable: false, mensaje: expect.stringContaining('10.000 filas') });
+    expect(result.current.estado).toMatchObject({ fase: 'fallida', reintentable: false, mensaje: expect.stringContaining('El mes no es válido') });
   });
 
   it('sin permiso (403) tampoco se reintenta', async () => {
@@ -189,10 +188,10 @@ describe('errores pasajeros y «Reintentar» (revisión de ECC)', () => {
     expect(result.current.estado.fase).toBe('lista');
   });
 
-  it('«Reintentar» repite el reporte, el formato y los filtros del pedido original, no los de la pantalla de ahora', async () => {
+  it('«Reintentar» repite el formato y los filtros del pedido original, no los de la pantalla de ahora', async () => {
     const pedir = vi.fn().mockRejectedValueOnce(sinRed()).mockResolvedValue({ id: 'trabajo-1', estado: 'pendiente' });
     const api = servidor({ pedir });
-    let reporte = 'operativo';
+    const reporte = 'dashboard';
     let filtros = FILTROS;
     const guardar = vi.fn();
     const { result, rerender } = renderHook(() => useExportacion({ reporte, filtros }, { api, guardar, esperar: sinEspera }));
@@ -200,13 +199,13 @@ describe('errores pasajeros y «Reintentar» (revisión de ECC)', () => {
     await act(async () => { await result.current.pedir('pdf'); });
     expect(result.current.estado.fase).toBe('fallida');
 
-    reporte = 'parametrizable';
-    filtros = { ...FILTROS, estadoPago: 'por_cobrar' };
+    filtros = { ...FILTROS, mes: '10' };
     rerender();
     await act(async () => { await result.current.reintentar(); });
 
     expect(pedir.mock.calls[1]).toEqual(pedir.mock.calls[0]);
-    expect(pedir.mock.calls[1][0]).toBe('operativo');
+    expect(pedir.mock.calls[1][0]).toBe('dashboard');
+    expect(pedir.mock.calls[1][2]).toEqual({ periodo: 'mes', anio: '2026', mes: '11' });
     expect(pedir.mock.calls[1][1]).toBe('pdf');
   });
 
@@ -258,7 +257,7 @@ describe('«Descargar de nuevo» y salir de la pantalla', () => {
 
   it('«cerrar» descarta el aviso de un archivo ya listo', async () => {
     const { result } = dibujarHook(servidor());
-    await act(async () => { await result.current.pedir('csv'); });
+    await act(async () => { await result.current.pedir('pdf'); });
     expect(result.current.estado.fase).toBe('lista');
 
     act(() => result.current.cerrar());
@@ -267,35 +266,34 @@ describe('«Descargar de nuevo» y salir de la pantalla', () => {
   });
 });
 
-describe('los tres botones (RFU26)', () => {
+// Fase 20 (Fase 11): la exportación vive en el dashboard y solo ofrece Excel y PDF (sin CSV ni «Imprimir»).
+describe('los botones Excel y PDF (RFU26)', () => {
   const dibujar = (estado = EXPORTACION_INICIAL, props = {}) => {
     const acciones = { alPedir: vi.fn(), alReintentar: vi.fn(), alDescargar: vi.fn(), alCerrar: vi.fn() };
-    render(<BotonesExportar reporte="operativo" estado={estado} {...acciones} {...props} />);
+    render(<BotonesExportar estado={estado} {...acciones} {...props} />);
     return acciones;
   };
 
-  it('Excel, CSV y PDF, con su texto completo como nombre accesible', () => {
+  it('Excel y PDF, con su texto completo como nombre accesible; sin CSV ni «Imprimir»', () => {
     dibujar();
     expect(screen.getByRole('button', { name: 'Exportar a Excel' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Exportar a CSV' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Exportar a PDF' })).toBeInTheDocument();
+    expect(screen.getAllByRole('button')).toHaveLength(2);
   });
 
   it('cada botón pide su formato', () => {
     const { alPedir } = dibujar();
     fireEvent.click(screen.getByRole('button', { name: 'Exportar a Excel' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Exportar a CSV' }));
     fireEvent.click(screen.getByRole('button', { name: 'Exportar a PDF' }));
-    expect(alPedir.mock.calls.map(([f]) => f)).toEqual(['xlsx', 'csv', 'pdf']);
+    expect(alPedir.mock.calls.map(([f]) => f)).toEqual(['xlsx', 'pdf']);
   });
 
-  it('mientras se prepara: el pulsado dice «Preparando…» y los TRES quedan inactivos, sin perder el foco', () => {
+  it('mientras se prepara: el pulsado dice «Preparando…» y los dos quedan inactivos, sin perder el foco', () => {
     const { alPedir } = dibujar({ fase: 'preparando', formato: 'pdf', id: 'a' });
     const pdf = screen.getByRole('button', { name: /Preparando/ });
     expect(pdf).toHaveAttribute('aria-disabled', 'true');
     expect(pdf).not.toBeDisabled();   // sigue enfocable: el foco no se pierde
     expect(screen.getByRole('button', { name: 'Exportar a Excel' })).toHaveAttribute('aria-disabled', 'true');
-    expect(screen.getByRole('button', { name: 'Exportar a CSV' })).toHaveAttribute('aria-disabled', 'true');
 
     fireEvent.click(screen.getByRole('button', { name: 'Exportar a Excel' }));
     fireEvent.click(pdf);
@@ -306,7 +304,7 @@ describe('los tres botones (RFU26)', () => {
     const acciones = dibujar({ fase: 'preparando', formato: 'xlsx', id: 'a' });
     expect(screen.getByRole('status')).toHaveTextContent('Preparando tu archivo');
 
-    render(<BotonesExportar reporte="operativo" estado={{ fase: 'lista', formato: 'xlsx', id: 'a', nombreArchivo: 'reporte-operativo-2026-11-20.xlsx' }}
+    render(<BotonesExportar estado={{ fase: 'lista', formato: 'xlsx', id: 'a', nombreArchivo: 'dashboard-2026-11-20.xlsx' }}
       alPedir={vi.fn()} alReintentar={vi.fn()} alDescargar={acciones.alDescargar} alCerrar={vi.fn()} />);
     const regiones = screen.getAllByRole('status');
     expect(regiones.some((r) => /Tu archivo está listo/.test(r.textContent))).toBe(true);
@@ -324,40 +322,31 @@ describe('los tres botones (RFU26)', () => {
     expect(screen.getByRole('button', { name: 'Exportar a Excel' })).not.toHaveAttribute('aria-disabled', 'true');
   });
 
-  it('un fallo que no se arregla reintentando (reporte muy grande, sin permiso) no ofrece «Reintentar»', () => {
-    dibujar({ fase: 'fallida', formato: 'pdf', mensaje: 'Un PDF admite hasta 10.000 filas.', reintentable: false });
-    expect(screen.getByRole('alert')).toHaveTextContent('10.000 filas');
+  it('un fallo que no se arregla reintentando (filtro inválido, sin permiso) no ofrece «Reintentar»', () => {
+    dibujar({ fase: 'fallida', formato: 'pdf', mensaje: 'No tienes permiso para hacer esto.', reintentable: false });
+    expect(screen.getByRole('alert')).toHaveTextContent('No tienes permiso');
     expect(screen.queryByRole('button', { name: /Reintentar/ })).toBeNull();
   });
 
-  it('la leyenda dice qué llevan los archivos: los filtros de pantalla y el separador del CSV', () => {
+  it('la leyenda dice qué llevan los archivos: lo mismo que muestra el dashboard, del período elegido', () => {
     dibujar();
-    expect(screen.getByText(/filtros de pantalla/i)).toBeInTheDocument();
-    expect(screen.getByText(/«;»/)).toBeInTheDocument();
-    expect(screen.getByText(/solo la tabla de pedidos/i)).toBeInTheDocument();
+    expect(screen.getByText('El archivo lleva lo mismo que muestra el dashboard, del período elegido.')).toBeInTheDocument();
   });
 
   it('el foco no se pierde: al cerrar el aviso (el botón desaparece) vuelve al botón del formato', () => {
-    const { rerender } = render(<BotonesExportar reporte="operativo" estado={{ fase: 'lista', formato: 'csv', reporte: 'operativo', id: 'a', nombreArchivo: 'a.csv' }}
+    const { rerender } = render(<BotonesExportar estado={{ fase: 'lista', formato: 'pdf', reporte: 'dashboard', id: 'a', nombreArchivo: 'a.pdf' }}
       alPedir={vi.fn()} alReintentar={vi.fn()} alDescargar={vi.fn()} alCerrar={vi.fn()} />);
     screen.getByRole('button', { name: /Descargar de nuevo/ }).focus();
 
-    rerender(<BotonesExportar reporte="operativo" estado={EXPORTACION_INICIAL} alPedir={vi.fn()} alReintentar={vi.fn()} alDescargar={vi.fn()} alCerrar={vi.fn()} />);
+    rerender(<BotonesExportar estado={EXPORTACION_INICIAL} alPedir={vi.fn()} alReintentar={vi.fn()} alDescargar={vi.fn()} alCerrar={vi.fn()} />);
 
     expect(screen.queryByRole('button', { name: /Descargar de nuevo/ })).toBeNull();
     expect(document.activeElement).not.toBe(document.body);
   });
 
   it('el fallo dice de qué reporte y de qué formato era', () => {
-    dibujar({ fase: 'fallida', formato: 'pdf', reporte: 'gerencial', mensaje: 'No se pudo.', reintentable: true });
-    expect(screen.getByRole('alert')).toHaveTextContent(/Reporte gerencial en PDF/);
+    dibujar({ fase: 'fallida', formato: 'pdf', reporte: 'dashboard', mensaje: 'No se pudo.', reintentable: true });
+    expect(screen.getByRole('alert')).toHaveTextContent(/Dashboard en PDF/);
   });
 
-  it('el botón «Imprimir» llama a la impresión de la página', () => {
-    const imprimir = vi.spyOn(window, 'print').mockImplementation(() => {});
-    dibujar();
-    fireEvent.click(screen.getByRole('button', { name: 'Imprimir' }));
-    expect(imprimir).toHaveBeenCalledTimes(1);
-    imprimir.mockRestore();
-  });
 });

@@ -41,7 +41,7 @@ public static class SemillaDemo
 
         var creada = await SembrarAsync(db, scope.ServiceProvider.GetRequiredService<AuthService>(), password!);
         if (creada)
-            logger.LogInformation("Semilla de demostracion cargada en {Base}. Usuarios: dueno, admin, disenador, operario y cliente, todos {Dominio}.", nombreBase, DominioCorreo);
+            logger.LogInformation("Semilla de demostracion cargada en {Base}. Usuarios: dueno, admin, disenador (operaria), operario y cliente, todos {Dominio}.", nombreBase, DominioCorreo);
         else
             logger.LogInformation("La base {Base} ya tenia la semilla de demostracion: no se cambio nada.", nombreBase);
 
@@ -188,7 +188,8 @@ public static class SemillaDemo
 
         var dueno = Empleado(45000001, "Marta", "Fuentes", "900000101", "dueno", Roles.Dueno, hash);
         var administrador = Empleado(45000002, "Pablo", "Rojas", "900000102", "admin", Roles.Administrador, hash);
-        var disenador = Empleado(45000003, "Daniela", "Soto", "900000103", "disenador", Roles.Disenador, hash);
+        // Fase 20: sin el rol diseñador; Daniela es operaria (su usuario de prueba sigue siendo «disenador»).
+        var disenador = Empleado(45000003, "Daniela", "Soto", "900000103", "disenador", Roles.Operario, hash);
         var operario = Empleado(45000004, "Hugo", "Vera", "900000104", "operario", Roles.Operario, hash);
         db.Empleados.AddRange(dueno, administrador, disenador, operario);
 
@@ -251,17 +252,17 @@ public static class SemillaDemo
         int MesesAtras, int Dia, int DiasEntrega, int? DiasEntregaReal, string? Factura, (int Monto, string Medio, int DiasDespues)[] Abonos);
 
     // Datos inventados para la revision: cubren cada estado del pedido y de pago, los dos origenes
-    // (cotizacion y presencial directo), un cliente habitual con pedido entregado sin pagar y entregas a
+    // (cotizacion y presencial directo), entregados siempre pagados (fase 20) y entregas a
     // tiempo y atrasadas, repartidos en los ultimos seis meses.
     private static readonly PedidoDemo[] Pedidos =
     [
         new("trigal", 9, "Letrero metálico de fachada", 185000, 0, "cotizacion", "en_proceso", 0, 4, 12, null, null, [(100000, "transferencia", 0)]),
-        new("biobio", 1, "Lienzos para liquidación de temporada", 96000, 0, "cotizacion", "entregado", 0, 2, 5, 4, null, []),
+        new("biobio", 1, "Lienzos para liquidación de temporada", 96000, 0, "cotizacion", "entregado", 0, 2, 5, 4, null, [(96000, "efectivo", 4)]),
         new("sonrie", 9, "Letras metálicas para la recepción", 240000, 35000, "cotizacion", "terminado", 1, 28, 10, null, null, [(275000, "transferencia", 1)]),
         new("lucho", 12, "Palomita de doble cara para la vereda", 54000, 0, "directo", "aceptado", 0, 6, 7, null, null, []),
         new("ruiz", 9, "Cartel metálico para la bodega", 410000, 0, "cotizacion", "entregado", 1, 15, 14, 13, "F-1021", [(200000, "transferencia", 0), (210000, "transferencia", 13)]),
         new("900000202", 12, "Palomita para cafetería", 72000, 0, "cotizacion", "anulado", 2, 1, 7, null, null, []),
-        new("900000201", 1, "Lienzo con logo para una feria", 128000, 0, "cotizacion", "entregado", 2, 10, 6, 8, null, [(100000, "efectivo", 0)]),
+        new("900000201", 1, "Lienzo con logo para una feria", 128000, 0, "cotizacion", "entregado", 2, 10, 6, 8, null, [(100000, "efectivo", 0), (28000, "efectivo", 8)]),
         new("biobio", 9, "Cartel de horario de atención", 64000, 0, "directo", "entregado", 3, 5, 4, 4, "F-0998", [(64000, "tarjeta_debito", 4)]),
         new("trigal", 1, "Lienzo de temporada", 45000, 0, "cotizacion", "entregado", 4, 12, 5, 5, "F-0975", [(45000, "efectivo", 5)]),
         new("sonrie", 12, "Señalética para el estacionamiento", 88000, 0, "cotizacion", "en_proceso", 0, 1, 3, null, null, []),

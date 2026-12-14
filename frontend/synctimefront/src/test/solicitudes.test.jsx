@@ -37,7 +37,8 @@ vi.mock('../api/solicitudes', () => ({
   clientes: {},
 }));
 
-const PRODUCTOS = [{ idProducto: 1, nombre: 'Letrero luminoso' }, { idProducto: 2, nombre: 'Letras corpóreas' }];
+// Fase 20: con rango de medidas (tipos de medida variable), como en el catálogo real.
+const PRODUCTOS = [{ idProducto: 1, nombre: 'Letrero luminoso', anchoMinMm: 10, anchoMaxMm: 50000, altoMinMm: 10, altoMaxMm: 50000, medidasFijas: [], opciones: [] }, { idProducto: 2, nombre: 'Letras corpóreas', anchoMinMm: 10, anchoMaxMm: 50000, altoMinMm: 10, altoMaxMm: 50000, medidasFijas: [], opciones: [] }];
 const MI_CUENTA = { idCliente: 9, nombre: 'Rosa', apellido: 'Pino', correo: 'rosa@correo.test', correoVerificado: true };
 const COMPROBANTE = {
   idSolicitud: 123, numero: '#123', fechaChile: '2026-11-14T10:32:00', origen: 'online', estado: 'solicitado',
@@ -99,9 +100,12 @@ describe('reglas de la solicitud', () => {
     expect(detallesParaApi([{ ...itemVacio(3), cantidad: '1' }])[0]).toMatchObject({ anchoMm: null, altoMm: null, descripcion: null });
   });
 
-  it('exige el tipo, ambas medidas o ninguna, la cantidad de 1 a 999 y 10 letras de descripción', () => {
-    const errores = validarSolicitud({ items: [{ ...itemVacio(), ancho: '100', cantidad: '0' }], descripcionGeneral: 'Hola' });
-    expect(Object.keys(errores).sort()).toEqual(['descripcionGeneral', 'detalles.0.alto', 'detalles.0.cantidad', 'detalles.0.idProducto']);
+  it('exige el tipo, ambas medidas o ninguna y la cantidad de 1 a 999; la descripción general es opcional', () => {
+    const errores = validarSolicitud({ items: [{ ...itemVacio(), ancho: '100', cantidad: '0' }], descripcionGeneral: '' });
+    expect(Object.keys(errores).sort()).toEqual(['detalles.0.alto', 'detalles.0.cantidad', 'detalles.0.idProducto']);
+    // Fase 20, fase 7: la cantidad empieza vacía y es obligatoria.
+    expect(itemVacio().cantidad).toBe('');
+    expect(validarSolicitud({ items: [{ ...itemVacio(1) }], descripcionGeneral: '' })).toHaveProperty(['detalles.0.cantidad']);
     expect(validarSolicitud({ items: [{ ...itemVacio(1), ancho: '6000', alto: '10', cantidad: '1' }], descripcionGeneral: 'Un letrero grande' }))
       .toEqual({ 'detalles.0.ancho': expect.stringMatching(/entre 0,1 y 5\.000/) });
   });
@@ -111,10 +115,11 @@ describe('reglas de la solicitud', () => {
       .toEqual({ 'detalles.1.ancho': 'Muy ancho', descripcionGeneral: 'Muy corta', adjuntos: 'Ya no existe' });
   });
 
+  // Fase 20: «Solicitar cotización» lleva a /cotizar, que no exige sesión.
   it('«Cotizar uno similar» lleva el tipo de letrero y la referencia; el personal va al registro presencial', () => {
     expect(destinoSolicitud({ trabajo: { idProducto: 4, titulo: 'Letrero para panadería' } }))
-      .toBe('/cuenta/solicitud?producto=4&referencia=Letrero+para+panader%C3%ADa');
-    expect(destinoSolicitud()).toBe('/cuenta/solicitud');
+      .toBe('/cotizar?producto=4&referencia=Letrero+para+panader%C3%ADa');
+    expect(destinoSolicitud()).toBe('/cotizar');
     expect(destinoSolicitud({ esPersonal: true })).toBe('/panel/solicitudes/nueva');
   });
 });
@@ -129,7 +134,8 @@ describe('formulario de solicitud del cliente', () => {
     escribir(screen.getByRole('textbox', { name: /^Ancho/ }), '120');
     escribir(screen.getByRole('textbox', { name: /^Alto/ }), '60');
     escribir(screen.getByRole('textbox', { name: /^Cantidad/ }), '2');
-    escribir(screen.getByRole('textbox', { name: /^Descripción/ }), 'Letras para la fachada del local');
+    // Fase 20, fase 7: sin «Descripción general»; el detalle va en cada letrero.
+    escribir(screen.getByRole('textbox', { name: /^Detalles/ }), 'Letras para la fachada del local');
   }
 
   it('precarga el tipo de letrero de «Cotizar uno similar» y la referencia', async () => {
@@ -137,7 +143,7 @@ describe('formulario de solicitud del cliente', () => {
     const tipo = await screen.findByRole('combobox', { name: /Tipo de letrero/ });
     await waitFor(() => expect(tipo).toHaveValue('2'));
     expect(screen.getByText('Letras doradas', { selector: 'strong' })).toBeInTheDocument();
-    expect(screen.getByRole('textbox', { name: /^Descripción/ })).toHaveValue('Me interesa un trabajo similar a «Letras doradas». ');
+    expect(screen.getByRole('textbox', { name: /^Detalles/ })).toHaveValue('Me interesa un trabajo similar a «Letras doradas». ');
   });
 
   it('agrega y quita letreros, con el área estimada en vivo', async () => {
@@ -147,8 +153,12 @@ describe('formulario de solicitud del cliente', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Agregar otro letrero' }));
     const segundo = screen.getByRole('group', { name: 'Letrero 2' });
     await waitFor(() => expect(within(segundo).getByRole('combobox', { name: /Tipo de letrero/ })).toHaveFocus());
+    // Fase 20: ancho y alto aparecen al elegir un tipo de medida variable.
+    expect(within(segundo).queryByRole('textbox', { name: /^Ancho/ })).toBeNull();
+    escribir(within(segundo).getByRole('combobox', { name: /Tipo de letrero/ }), '1');
     escribir(within(segundo).getByRole('textbox', { name: /^Ancho/ }), '100');
     escribir(within(segundo).getByRole('textbox', { name: /^Alto/ }), '100');
+    escribir(within(segundo).getByRole('textbox', { name: /^Cantidad/ }), '1');
     expect(screen.getByText(/Área total estimada/)).toHaveTextContent('2,44 m²');
     fireEvent.click(within(segundo).getByRole('button', { name: 'Quitar el letrero 2' }));
     expect(screen.queryByRole('group', { name: 'Letrero 2' })).not.toBeInTheDocument();
@@ -162,7 +172,8 @@ describe('formulario de solicitud del cliente', () => {
     const tipo = screen.getByRole('combobox', { name: /Tipo de letrero/ });
     expect(tipo).toHaveFocus();
     expect(tipo).toHaveAttribute('aria-invalid', 'true');
-    expect(screen.getByRole('textbox', { name: /^Descripción/ })).toHaveAccessibleDescription(/al menos 10 letras/);
+    expect(screen.getByRole('textbox', { name: /^Cantidad/ })).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.queryByRole('textbox', { name: /^Descripción/ })).not.toBeInTheDocument();
     expect(misSolicitudes.enviar).not.toHaveBeenCalled();
   });
 
@@ -179,9 +190,9 @@ describe('formulario de solicitud del cliente', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Enviar solicitud' }));
     expect(screen.queryByText(/Espera a que terminen/)).not.toBeInTheDocument();
     await waitFor(() => expect(misSolicitudes.enviar).toHaveBeenCalledWith({
-      descripcionGeneral: 'Letras para la fachada del local',
-      detalles: [{ idProducto: 2, descripcion: null, anchoMm: 1200, altoMm: 600, cantidad: 2 }],
-      adjuntos: [7],
+      descripcionGeneral: '',
+      detalles: [{ idProducto: 2, descripcion: 'Letras para la fachada del local', anchoMm: 1200, altoMm: 600, cantidad: 2, adjuntos: [7] }],
+      adjuntos: [],
     }, { clave: expect.stringMatching(/^[0-9a-f-]{36}$/) }), { timeout: 3000 });
     const titulo = await screen.findByRole('heading', { level: 1, name: 'Recibimos tu solicitud #123' });
     await waitFor(() => expect(titulo).toHaveFocus());
@@ -189,6 +200,61 @@ describe('formulario de solicitud del cliente', () => {
     expect(screen.getByRole('rowheader', { name: 'Letras corpóreas' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Descargar logo.pdf' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Ver mis solicitudes' })).toHaveAttribute('href', '/cuenta/solicitudes');
+  });
+
+  // Fase 20, fase 7 (revisión de usuarios).
+  it('parte con «Diseño del cliente», duplica un letrero y envía cada archivo con su letrero', async () => {
+    publico.productos.mockResolvedValue([{
+      ...PRODUCTOS[1], opciones: [{ grupo: 'Diseño', valor: 'Del cliente' }, { grupo: 'Diseño', valor: 'Desarrollado por la oficina' }],
+    }]);
+    let siguiente = 40;
+    misSolicitudes.subirAdjunto.mockImplementation((archivo) => Promise.resolve({ idAdjunto: siguiente++, tipo: 'imagen', nombre: archivo.name, bytes: 10, urlMiniatura: null }));
+    misSolicitudes.enviar.mockResolvedValue(COMPROBANTE);
+    abrir();
+    await llenarMinimo();
+    const diseno = screen.getByRole('combobox', { name: /^Diseño/ });
+    await waitFor(() => expect(diseno).toHaveValue('Del cliente'));
+    expect(within(diseno).getByRole('option', { name: 'Diseño del cliente' })).toBeInTheDocument();
+    expect(within(diseno).getByRole('option', { name: 'Desarrollado por nosotros' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Duplicar el letrero 1' }));
+    const segundo = await screen.findByRole('group', { name: 'Letrero 2' });
+    expect(within(segundo).getByRole('textbox', { name: /^Ancho/ })).toHaveValue('120');
+    expect(within(segundo).getByRole('textbox', { name: /^Cantidad/ })).toHaveValue('2');
+    const [entradaUno, entradaDos] = screen.getAllByTestId('entrada-adjuntos');
+    fireEvent.change(entradaUno, { target: { files: [new File(['x'], 'logo.png', { type: 'image/png' })] } });
+    fireEvent.change(entradaDos, { target: { files: [new File(['x'], 'fachada.jpg', { type: 'image/jpeg' })] } });
+    await screen.findByRole('button', { name: 'Quitar fachada.jpg' });
+    await act(async () => { await new Promise((resolver) => { setTimeout(resolver, 0); }); });
+    fireEvent.click(screen.getByRole('button', { name: 'Enviar solicitud' }));
+
+    await waitFor(() => expect(misSolicitudes.enviar).toHaveBeenCalledTimes(1));
+    const [cuerpo] = misSolicitudes.enviar.mock.calls[0];
+    expect(cuerpo.adjuntos).toEqual([]);
+    expect(cuerpo.detalles.map((d) => [d.opciones, d.adjuntos])).toEqual([[{ Diseño: 'Del cliente' }, [40]], [{ Diseño: 'Del cliente' }, [41]]]);
+  });
+
+  it('al pasar las 5 solicitudes del día muestra el aviso con el contacto directo, sin perder lo escrito', async () => {
+    const mensaje = 'Ya enviaste 5 solicitudes hoy, el máximo por día. Mañana puedes enviar otra, o escríbenos por WhatsApp si es urgente.';
+    misSolicitudes.enviar.mockRejectedValue(new ErrorApi({ estado: 409, codigo: 'tope_diario', mensaje }));
+    abrir();
+    await llenarMinimo();
+    fireEvent.click(screen.getByRole('button', { name: 'Enviar solicitud' }));
+    expect(await screen.findByText(/Ya enviaste 5 solicitudes hoy/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Escribir por WhatsApp/ })).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: /^Detalles/ })).toHaveValue('Letras para la fachada del local');
+  });
+
+  it('tras enviar, «Enviar otra parecida» vuelve al formulario con los mismos letreros', async () => {
+    misSolicitudes.enviar.mockResolvedValue(COMPROBANTE);
+    abrir();
+    await llenarMinimo();
+    fireEvent.click(screen.getByRole('button', { name: 'Enviar solicitud' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Enviar otra parecida' }));
+    expect(await screen.findByRole('combobox', { name: /Tipo de letrero/ })).toHaveValue('2');
+    expect(screen.getByRole('textbox', { name: /^Ancho/ })).toHaveValue('120');
+    expect(screen.getByRole('textbox', { name: /^Detalles/ })).toHaveValue('Letras para la fachada del local');
+    expect(screen.getByRole('button', { name: 'Enviar solicitud' })).not.toHaveAttribute('aria-disabled', 'true');
   });
 
   it('no deja enviar mientras un archivo sigue subiendo', async () => {
@@ -202,24 +268,15 @@ describe('formulario de solicitud del cliente', () => {
     expect(misSolicitudes.enviar).not.toHaveBeenCalled();
   });
 
-  it('403 correo sin confirmar: ofrece reenviar el enlace y conserva lo escrito', async () => {
-    misSolicitudes.enviar.mockRejectedValue(new ErrorApi({ estado: 403, codigo: 'correo_sin_confirmar', mensaje: 'Confirma tu correo.' }));
-    authService.reenviarVerificacion.mockResolvedValue({ mensaje: 'Te enviamos un enlace nuevo.' });
+  // Fase 20 (revisión de la profesora Morelia): el correo sin confirmar ya no impide solicitar.
+  it('con el correo sin confirmar muestra el formulario y envía', async () => {
+    cuenta.obtener.mockResolvedValue({ ...MI_CUENTA, correoVerificado: false });
+    misSolicitudes.enviar.mockResolvedValue(COMPROBANTE);
     abrir();
     await llenarMinimo();
+    expect(screen.queryByText('Confirma tu correo para enviar solicitudes')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Enviar solicitud' }));
-    expect(await screen.findByText('Confirma tu correo para enviar solicitudes')).toBeInTheDocument();
-    expect(screen.getByRole('textbox', { name: /^Descripción/ })).toHaveValue('Letras para la fachada del local');
-    fireEvent.click(screen.getByRole('button', { name: 'Reenviar enlace' }));
-    await waitFor(() => expect(authService.reenviarVerificacion).toHaveBeenCalledTimes(1));
-  });
-
-  it('con el correo sin confirmar no muestra el formulario, solo el aviso', async () => {
-    cuenta.obtener.mockResolvedValue({ ...MI_CUENTA, correoVerificado: false });
-    abrir();
-    expect(await screen.findByText('Confirma tu correo para enviar solicitudes')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Enviar solicitud' })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Ya lo confirmé' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Recibimos tu solicitud #123' })).toBeInTheDocument();
   });
 
   it('409 contacto directo: muestra el horario, el estado del local, WhatsApp y teléfono sin perder lo escrito', async () => {
@@ -234,7 +291,7 @@ describe('formulario de solicitud del cliente', () => {
     expect(screen.getByText('Abierto / Disponible')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Escribir por WhatsApp/ })).toHaveAttribute('href', expect.stringMatching(/^https:\/\/wa\.me\//));
     expect(screen.getByRole('link', { name: /^Llamar al/ })).toHaveAttribute('href', expect.stringMatching(/^tel:\+56/));
-    expect(screen.getByRole('textbox', { name: /^Descripción/ })).toHaveValue('Letras para la fachada del local');
+    expect(screen.getByRole('textbox', { name: /^Detalles/ })).toHaveValue('Letras para la fachada del local');
   });
 
   it('503 ocupado (ya reintentado): explica que vuelva en unos segundos sin perder lo escrito', async () => {
@@ -245,7 +302,7 @@ describe('formulario de solicitud del cliente', () => {
     await llenarMinimo();
     fireEvent.click(screen.getByRole('button', { name: 'Enviar solicitud' }));
     expect(await screen.findByText('Estamos recibiendo muchas solicitudes; vuelve a intentarlo en unos segundos.')).toBeInTheDocument();
-    expect(screen.getByRole('textbox', { name: /^Descripción/ })).toHaveValue('Letras para la fachada del local');
+    expect(screen.getByRole('textbox', { name: /^Detalles/ })).toHaveValue('Letras para la fachada del local');
     expect(screen.getByRole('button', { name: 'Enviar solicitud' })).toBeInTheDocument();
   });
 
@@ -372,6 +429,20 @@ describe('ficha de la solicitud', () => {
   });
   afterEach(() => act(() => almacenSesion.cerrar()));
 
+  // Fase 20 (decisión A): enviada sin cuenta con el teléfono de otro cliente y otro correo.
+  it('una solicitud enviada sin cuenta muestra lo que se escribió y avisa si no coincide con la ficha', async () => {
+    solicitudes.obtener.mockResolvedValue({
+      ...FICHA,
+      solicitante: { nombre: 'Ana Pérez', correo: 'ana@correo.test', telefono: '912345678', correoDistinto: true, telefonoDistinto: false },
+    });
+    entrarComo('operario');
+    abrir();
+    expect(await screen.findByRole('heading', { level: 3, name: 'Enviada sin cuenta' })).toBeInTheDocument();
+    expect(screen.getByText('Datos distintos')).toBeInTheDocument();
+    expect(screen.getByText(/El correo que escribió no coincide con la ficha del cliente/)).toBeInTheDocument();
+    expect(screen.getByText('ana@correo.test')).toBeInTheDocument();
+  });
+
   it('muestra el comprobante, los adjuntos que se abren en grande, el historial y quién la registró', async () => {
     entrarComo('operario');
     abrir();
@@ -412,7 +483,7 @@ describe('ficha de la solicitud', () => {
   });
 
   it('un 409 version_obsoleta al rechazar recarga la ficha y ofrece ver la versión actual', async () => {
-    entrarComo('diseñador');
+    entrarComo('operario');
     solicitudes.cambiarEstado.mockRejectedValue(new ErrorApi({ estado: 409, codigo: 'version_obsoleta', mensaje: 'Otra persona modificó esta solicitud mientras la veías.' }));
     abrir();
     fireEvent.click(await screen.findByRole('button', { name: 'Rechazar con motivo' }));
@@ -502,7 +573,7 @@ describe('ficha de la solicitud', () => {
   });
 
   it('editar envía la versión vista (If-Match) y un 409 avisa que otra persona la modificó, sin perder lo escrito', async () => {
-    entrarComo('diseñador');
+    entrarComo('operario');
     publico.productos.mockResolvedValue(PRODUCTOS);
     solicitudes.editar.mockRejectedValue(new ErrorApi({ estado: 409, codigo: 'version_obsoleta', mensaje: 'Otra persona modificó esta solicitud mientras la veías. Recarga para ver la última versión.' }));
     abrir();
@@ -542,10 +613,11 @@ describe('revisión ECC del formulario y la bandeja', () => {
     expect(await screen.findByRole('button', { name: 'Quitar logo-antes.pdf' })).toBeInTheDocument();
     expect(screen.getByText(/Recuperamos el archivo que subiste antes/)).toBeInTheDocument();
     escribir(await tipoListo(), '2');
-    escribir(screen.getByRole('textbox', { name: /^Descripción/ }), 'Letras para la fachada del local');
+    escribir(screen.getByRole('textbox', { name: /^Cantidad/ }), '1');
+    escribir(screen.getByRole('textbox', { name: /^Detalles/ }), 'Letras para la fachada del local');
     await act(async () => { await new Promise((r) => { setTimeout(r, 0); }); });
     fireEvent.click(screen.getByRole('button', { name: 'Enviar solicitud' }));
-    await waitFor(() => expect(misSolicitudes.enviar).toHaveBeenCalledWith(expect.objectContaining({ adjuntos: [31] }), { clave: expect.stringMatching(/^[0-9a-f-]{36}$/) }));
+    await waitFor(() => expect(misSolicitudes.enviar).toHaveBeenCalledWith(expect.objectContaining({ detalles: [expect.objectContaining({ adjuntos: [31] })] }), { clave: expect.stringMatching(/^[0-9a-f-]{36}$/) }));
   });
 
   it('409 tope_adjuntos se explica junto al archivo', async () => {
@@ -561,13 +633,14 @@ describe('revisión ECC del formulario y la bandeja', () => {
     const { unmount } = abrir();
     escribir(await tipoListo(), '2');
     escribir(screen.getByRole('textbox', { name: /^Ancho/ }), '90');
-    escribir(screen.getByRole('textbox', { name: /^Descripción/ }), 'Un letrero con mi logo');
+    escribir(screen.getByRole('textbox', { name: /^Cantidad/ }), '1');
+    escribir(screen.getByRole('textbox', { name: /^Detalles/ }), 'Un letrero con mi logo');
     unmount();
 
     misSolicitudes.enviar.mockResolvedValue(COMPROBANTE);
     abrir();
     expect(await screen.findByText('Recuperamos lo que habías escrito en esta pestaña.')).toBeInTheDocument();
-    expect(screen.getByRole('textbox', { name: /^Descripción/ })).toHaveValue('Un letrero con mi logo');
+    expect(screen.getByRole('textbox', { name: /^Detalles/ })).toHaveValue('Un letrero con mi logo');
     expect(screen.getByRole('textbox', { name: /^Ancho/ })).toHaveValue('90');
     escribir(screen.getByRole('textbox', { name: /^Alto/ }), '40');
     await act(async () => { await new Promise((r) => { setTimeout(r, 0); }); });
@@ -581,7 +654,8 @@ describe('revisión ECC del formulario y la bandeja', () => {
     misSolicitudes.enviar.mockImplementation(() => new Promise((r) => { terminar = () => r(COMPROBANTE); }));
     abrir();
     escribir(await tipoListo(), '2');
-    escribir(screen.getByRole('textbox', { name: /^Descripción/ }), 'Letras para la fachada del local');
+    escribir(screen.getByRole('textbox', { name: /^Cantidad/ }), '1');
+    escribir(screen.getByRole('textbox', { name: /^Detalles/ }), 'Letras para la fachada del local');
     await act(async () => { await new Promise((r) => { setTimeout(r, 0); }); });
     const boton = screen.getByRole('button', { name: 'Enviar solicitud' });
     fireEvent.click(boton);

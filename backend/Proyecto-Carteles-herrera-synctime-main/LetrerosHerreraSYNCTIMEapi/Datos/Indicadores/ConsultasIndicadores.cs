@@ -1,4 +1,4 @@
-using LetrerosHerreraSYNCTIMEapi.Models;
+﻿using LetrerosHerreraSYNCTIMEapi.Models;
 using LetrerosHerreraSYNCTIMEapi.Negocio.Indicadores;
 using LetrerosHerreraSYNCTIMEapi.Negocio.Local;
 using Microsoft.EntityFrameworkCore;
@@ -8,32 +8,21 @@ namespace LetrerosHerreraSYNCTIMEapi.Datos.Indicadores;
 // Fase 12B (RNFO11, RNFP26): las consultas del dashboard. Cada una es UNA consulta agregada (GROUP BY / SUM / COUNT) sobre
 // las vistas vw_indicadores_*: nunca se traen pedidos a memoria para sumarlos aqui. Los pedidos anulados nunca cuentan.
 
-public sealed record MedicionPeriodo(
-    decimal Ingresos, int Entregados, int EntregadosATiempo,
-    int Pedidos, IReadOnlyDictionary<string, int> PedidosPorEstado,
-    int SolicitudesEnLinea, int SolicitudesPresenciales, int Concretadas,
-    decimal SaldoPorCobrar, int CantidadPorCobrar);
-
-public sealed record SegmentoCobranza(string EstadoPago, int Cantidad, decimal Saldo);
-
-public sealed record PasoEmbudo(string Clave, int Cantidad);
-
 public sealed record FilaDemanda(int Id, string Nombre, decimal Monto, int Cantidad, int Pedidos);
 
-public sealed record FilaPorCobrar(
-    int IdPedido, int IdCliente, string Cliente, DateOnly FechaPedido, DateOnly FechaEntregaEstimada, string EstadoPedido, string EstadoPago,
-    int MontoTotalFinal, int MontoAbonado, int SaldoPendiente);
+/// <summary>Fase 20: las ventas de un mes y una categoria (el monto de los pedidos repartido entre sus items) y cuantos pedidos las forman.</summary>
+public sealed record VentaMesCategoria(int Anio, int Mes, int IdCategoria, decimal Monto, int Trabajos);
 
-public sealed record PaginaPorCobrar(IReadOnlyList<FilaPorCobrar> Filas, int Total, decimal TotalSaldo);
+/// <summary>Fase 20: las solicitudes de un origen en el periodo y cuantas pasaron a un pedido no anulado.</summary>
+public sealed record SolicitudesDeOrigen(string Origen, int Solicitudes, int Concretadas);
 
 public sealed class ConsultasIndicadores(LetrerosHerreradbContext db)
 {
     // ── Filtros combinables ──
 
     /// <summary>
-    /// Pedidos vigentes y no anulados que cumplen los filtros (no las fechas: esas las pone cada indicador). Fase 13A: los reportes
-    /// usan esta misma consulta, para que sus cifras coincidan con las del dashboard; el reporte operativo es el unico que pide los
-    /// anulados (marcados), con <paramref name="incluirAnulados"/>.
+    /// Pedidos vigentes y no anulados que cumplen los filtros (no las fechas: esas las pone cada indicador). Los anulados solo
+    /// entran si se piden con <paramref name="incluirAnulados"/>.
     /// </summary>
     public IQueryable<VistaIndicadorPedido> Pedidos(FiltroIndicadores f, bool incluirAnulados = false)
     {
@@ -76,44 +65,68 @@ public sealed class ConsultasIndicadores(LetrerosHerreradbContext db)
         return consulta;
     }
 
-    public static IQueryable<VistaIndicadorPedido> CreadosEn(IQueryable<VistaIndicadorPedido> pedidos, Periodo p) =>
-        pedidos.Where(x => x.FechaPedido >= p.Desde && x.FechaPedido <= p.Hasta);
-
-    public static IQueryable<VistaIndicadorPedido> EntregadosEn(IQueryable<VistaIndicadorPedido> pedidos, Periodo p) =>
-        pedidos.Where(x => x.EstadoPedido == "entregado" && x.FechaEntregaReal >= p.Desde && x.FechaEntregaReal <= p.Hasta);
-
-    // ── Resumen ──
-
-    /// <summary>Las cifras de un periodo: ingresos, pedidos por estado, solicitudes, concretadas, entregas y saldo del periodo.</summary>
-    public async Task<MedicionPeriodo> MedirAsync(FiltroIndicadores f, Periodo periodo, CancellationToken ct)
+    // Fase 20 (Fase 11): con meses sueltos (p.Meses), solo cuentan las fechas de esos meses.
+    public static IQueryable<VistaIndicadorPedido> CreadosEn(IQueryable<VistaIndicadorPedido> pedidos, Periodo p)
     {
-        var pedidos = Pedidos(f);
+        var consulta = pedidos.Where(x => x.FechaPedido >= p.Desde && x.FechaPedido <= p.Hasta);
+        return p.Meses is { } meses ? consulta.Where(x => meses.Contains(x.FechaPedido.Month)) : consulta;
+    }
 
-        var porEstado = await CreadosEn(pedidos, periodo).GroupBy(p => p.EstadoPedido)
-            .Select(g => new { Estado = g.Key, Cantidad = g.Count() }).ToListAsync(ct);
+    public static IQueryable<VistaIndicadorPedido> EntregadosEn(IQueryable<VistaIndicadorPedido> pedidos, Periodo p)
+    {
+        var consulta = pedidos.Where(x => x.EstadoPedido == "entregado" && x.FechaEntregaReal >= p.Desde && x.FechaEntregaReal <= p.Hasta);
+        return p.Meses is { } meses ? consulta.Where(x => meses.Contains(x.FechaEntregaReal!.Value.Month)) : consulta;
+    }
 
-        var entregas = await EntregadosEn(pedidos, periodo).GroupBy(_ => 1)
+    private static IQueryable<VistaIndicadorSolicitud> EnMeses(IQueryable<VistaIndicadorSolicitud> solicitudes, Periodo p) =>
+        p.Meses is { } meses ? solicitudes.Where(s => meses.Contains(s.FechaSolicitud.Month)) : solicitudes;
+
+    // ── Dashboard (fase 20): todo sobre los pedidos del periodo ──
+
+    /// <summary>Los filtros vacios: el dashboard no filtra por estado, cliente, origen ni categoria (solo por periodo).</summary>
+    public static readonly FiltroIndicadores SinFiltros =
+        new("mes", null, null, null, null, "ninguno", [], [], null, null, null, "periodo", "categoria", 1, ReglasIndicadores.TamanoPorOmision);
+
+    /// <summary>Los pedidos no anulados creados en el periodo, por estado.</summary>
+    public async Task<IReadOnlyDictionary<string, int>> TrabajosPorEstadoAsync(Periodo periodo, CancellationToken ct) =>
+        (await CreadosEn(Pedidos(SinFiltros), periodo).GroupBy(p => p.EstadoPedido)
+            .Select(g => new { Estado = g.Key, Cantidad = g.Count() }).ToListAsync(ct))
+        .ToDictionary(e => e.Estado, e => e.Cantidad);
+
+    /// <summary>El monto de los pedidos del periodo, el saldo que falta cobrar y cuantos pedidos lo forman.</summary>
+    public async Task<(decimal Monto, decimal Saldo, int ConSaldo)> DineroAsync(Periodo periodo, CancellationToken ct)
+    {
+        var fila = await CreadosEn(Pedidos(SinFiltros), periodo).GroupBy(_ => 1)
             .Select(g => new
             {
-                Cantidad = g.Count(),
-                Suma = g.Sum(p => (decimal)p.MontoTotalFinal),
-                ATiempo = g.Count(p => p.FechaEntregaReal <= p.FechaEntregaEstimada)
+                Monto = g.Sum(p => (decimal)p.MontoTotalFinal),
+                Saldo = g.Sum(p => p.EstadoPago != "pagado_total" ? (decimal)p.SaldoPendiente : 0),
+                ConSaldo = g.Count(p => p.EstadoPago != "pagado_total")
             }).FirstOrDefaultAsync(ct);
-
-        var solicitudes = await Solicitudes(f).Where(s => s.FechaSolicitud >= periodo.Desde && s.FechaSolicitud <= periodo.Hasta)
-            .GroupBy(s => s.Origen)
-            .Select(g => new { Origen = g.Key, Cantidad = g.Count(), Concretadas = g.Count(s => s.Concretada) }).ToListAsync(ct);
-
-        var saldo = await CreadosEn(pedidos, periodo).Where(p => p.EstadoPago != "pagado_total").GroupBy(_ => 1)
-            .Select(g => new { Cantidad = g.Count(), Suma = g.Sum(p => (decimal)p.SaldoPendiente) }).FirstOrDefaultAsync(ct);
-
-        var enLinea = solicitudes.FirstOrDefault(s => s.Origen == "online");
-        return new MedicionPeriodo(
-            entregas?.Suma ?? 0, entregas?.Cantidad ?? 0, entregas?.ATiempo ?? 0,
-            porEstado.Sum(e => e.Cantidad), porEstado.ToDictionary(e => e.Estado, e => e.Cantidad),
-            enLinea?.Cantidad ?? 0, solicitudes.FirstOrDefault(s => s.Origen == "presencial")?.Cantidad ?? 0, enLinea?.Concretadas ?? 0,
-            saldo?.Suma ?? 0, saldo?.Cantidad ?? 0);
+        return (fila?.Monto ?? 0, fila?.Saldo ?? 0, fila?.ConSaldo ?? 0);
     }
+
+    /// <summary>
+    /// Las ventas del periodo por mes y categoria: el monto de cada pedido repartido entre sus items segun su cantidad (la suma de un
+    /// pedido es su monto) y los pedidos distintos de cada grupo. Un pedido tiene una sola fecha: cae en un solo mes.
+    /// </summary>
+    public async Task<IReadOnlyList<VentaMesCategoria>> VentasPorMesYCategoriaAsync(Periodo periodo, CancellationToken ct) =>
+        await (from i in db.IndicadoresItems.AsNoTracking()
+               join p in CreadosEn(Pedidos(SinFiltros), periodo) on i.IdPedido equals p.IdPedido
+               group new { i.IdPedido, i.MontoAsignado } by new { p.FechaPedido.Year, p.FechaPedido.Month, i.IdCategoria } into g
+               select new VentaMesCategoria(g.Key.Year, g.Key.Month, g.Key.IdCategoria, g.Sum(x => x.MontoAsignado), g.Select(x => x.IdPedido).Distinct().Count()))
+            .ToListAsync(ct);
+
+    /// <summary>Los nombres de las categorias pedidas.</summary>
+    public async Task<IReadOnlyDictionary<int, string>> NombresDeCategoriasAsync(IReadOnlyCollection<int> ids, CancellationToken ct) =>
+        await db.Categorias.AsNoTracking().Where(c => ids.Contains(c.IdCategoria)).ToDictionaryAsync(c => c.IdCategoria, c => c.Nombre, ct);
+
+    /// <summary>Las solicitudes del periodo por origen, con las que ya tienen un pedido no anulado.</summary>
+    public async Task<IReadOnlyList<SolicitudesDeOrigen>> SolicitudesPorOrigenAsync(Periodo periodo, CancellationToken ct) =>
+        await EnMeses(Solicitudes(SinFiltros).Where(s => s.FechaSolicitud >= periodo.Desde && s.FechaSolicitud <= periodo.Hasta), periodo)
+            .GroupBy(s => s.Origen)
+            .Select(g => new SolicitudesDeOrigen(g.Key, g.Count(), g.Count(s => s.Concretada)))
+            .ToListAsync(ct);
 
     /// <summary>
     /// Fase 18 (H1): las cotizaciones RESPONDIDAS en el periodo, por su fecha de respuesta en hora de Chile (aprobadas + rechazadas;
@@ -124,13 +137,15 @@ public sealed class ConsultasIndicadores(LetrerosHerreradbContext db)
         var desde = InicioDelDiaEnChile(periodo.Desde);
         var hasta = InicioDelDiaEnChile(periodo.Hasta.AddDays(1));
         var solicitudes = Solicitudes(f).Select(s => s.IdSolicitud);
-        var fila = await db.Cotizaciones.AsNoTracking()
+        var filas = await db.Cotizaciones.AsNoTracking()
             .Where(c => !c.EliminadoLogico && (c.Estado == "aprobada" || c.Estado == "rechazada")
                 && c.FechaRespuesta >= desde && c.FechaRespuesta < hasta && solicitudes.Contains(c.IdSolicitud))
-            .GroupBy(_ => 1)
-            .Select(g => new { Respondidas = g.Count(), Rechazadas = g.Count(c => c.Estado == "rechazada") })
-            .FirstOrDefaultAsync(ct);
-        return (fila?.Rechazadas ?? 0, fila?.Respondidas ?? 0);
+            .Select(c => new { c.Estado, c.FechaRespuesta })
+            .ToListAsync(ct);
+        // Fase 20 (Fase 11): con meses sueltos, solo las respondidas en esos meses (por su fecha en hora de Chile).
+        var respondidas = periodo.Meses is null ? filas
+            : filas.Where(c => periodo.Incluye(DateOnly.FromDateTime(HoraChile.Convertir(c.FechaRespuesta!.Value)))).ToList();
+        return (respondidas.Count(c => c.Estado == "rechazada"), respondidas.Count);
     }
 
     private static DateTimeOffset InicioDelDiaEnChile(DateOnly dia)
@@ -139,72 +154,16 @@ public sealed class ConsultasIndicadores(LetrerosHerreradbContext db)
         return new DateTimeOffset(local, HoraChile.ZonaHoraria.GetUtcOffset(local));
     }
 
-    /// <summary>Toda la deuda vigente del taller (pedidos no anulados en «no pagado» o «abonado»), sin limite de fecha.</summary>
-    public async Task<(decimal Saldo, int Cantidad)> SaldoVigenteAsync(FiltroIndicadores f, CancellationToken ct)
-    {
-        var saldo = await Pedidos(f).Where(p => p.EstadoPago != "pagado_total").GroupBy(_ => 1)
-            .Select(g => new { Cantidad = g.Count(), Suma = g.Sum(p => (decimal)p.SaldoPendiente) }).FirstOrDefaultAsync(ct);
-        return (saldo?.Suma ?? 0, saldo?.Cantidad ?? 0);
-    }
-
-    // ── Evolucion ──
-
-    /// <summary>Ingresos y pedidos por DIA del periodo (la API los agrupa en tramos): una fila por dia con movimiento.</summary>
-    public async Task<(IReadOnlyDictionary<DateOnly, decimal> Ingresos, IReadOnlyDictionary<DateOnly, int> Pedidos)> PorDiaAsync(
-        FiltroIndicadores f, Periodo periodo, CancellationToken ct)
-    {
-        var pedidos = Pedidos(f);
-        var ingresos = await EntregadosEn(pedidos, periodo).GroupBy(p => p.FechaEntregaReal!.Value)
-            .Select(g => new { Dia = g.Key, Suma = g.Sum(p => (decimal)p.MontoTotalFinal) }).ToListAsync(ct);
-        var creados = await CreadosEn(pedidos, periodo).GroupBy(p => p.FechaPedido)
-            .Select(g => new { Dia = g.Key, Cantidad = g.Count() }).ToListAsync(ct);
-        return (ingresos.ToDictionary(i => i.Dia, i => i.Suma), creados.ToDictionary(c => c.Dia, c => c.Cantidad));
-    }
-
-    // ── Cobranza ──
-
-    /// <summary>Pedidos y saldo por estado de pago. Con `vigente`, sin limite de fecha.</summary>
-    public async Task<IReadOnlyList<SegmentoCobranza>> CobranzaAsync(FiltroIndicadores f, Periodo periodo, bool vigente, CancellationToken ct)
-    {
-        var pedidos = vigente ? Pedidos(f) : CreadosEn(Pedidos(f), periodo);
-        var filas = await pedidos.GroupBy(p => p.EstadoPago)
-            .Select(g => new SegmentoCobranza(g.Key, g.Count(), g.Sum(p => (decimal)p.SaldoPendiente))).ToListAsync(ct);
-        // Siempre los tres, en este orden, aunque no tengan pedidos.
-        return ReglasIndicadores.EstadosPago.Select(e => filas.FirstOrDefault(s => s.EstadoPago == e) ?? new SegmentoCobranza(e, 0, 0)).ToList();
-    }
-
-    // ── Embudo ──
-
-    /// <summary>Solicitudes en linea del periodo → cotizadas → aprobadas → con un pedido no anulado.</summary>
-    public async Task<IReadOnlyList<PasoEmbudo>> EmbudoAsync(FiltroIndicadores f, Periodo periodo, CancellationToken ct)
-    {
-        // El embudo es del canal web: con «presencial» no hay solicitudes en linea que seguir.
-        if (f.Origen == "presencial")
-            return [new("solicitudes", 0), new("cotizadas", 0), new("aprobadas", 0), new("concretadas", 0)];
-        var cifras = await Solicitudes(f).Where(s => s.Origen == "online" && s.FechaSolicitud >= periodo.Desde && s.FechaSolicitud <= periodo.Hasta)
-            .GroupBy(_ => 1)
-            // Acumulativo: una solicitud con pedido (por ejemplo, convertida directo por el taller) tambien paso por los pasos anteriores.
-            .Select(g => new
-            {
-                Total = g.Count(),
-                Cotizadas = g.Count(s => s.Cotizada || s.Aprobada || s.Concretada),
-                Aprobadas = g.Count(s => s.Aprobada || s.Concretada),
-                Concretadas = g.Count(s => s.Concretada)
-            })
-            .FirstOrDefaultAsync(ct);
-        return [new("solicitudes", cifras?.Total ?? 0), new("cotizadas", cifras?.Cotizadas ?? 0), new("aprobadas", cifras?.Aprobadas ?? 0), new("concretadas", cifras?.Concretadas ?? 0)];
-    }
-
     // ── Demanda ──
 
     /// <summary>
-    /// Ingresos por categoria (o por tipo de letrero): el monto final de cada pedido entregado en el periodo, repartido entre
-    /// sus items segun su cantidad (la suma coincide con los ingresos), mas las unidades y los pedidos. De mayor a menor monto.
+    /// Ventas por categoria (o por tipo de letrero): el monto final de cada pedido del periodo (fase 20: por su fecha de pedido, como el
+    /// dashboard), repartido entre sus items segun su cantidad (la suma coincide con las ventas), mas las unidades y los pedidos. De mayor a menor monto.
     /// </summary>
     public async Task<IReadOnlyList<FilaDemanda>> DemandaAsync(FiltroIndicadores f, Periodo periodo, CancellationToken ct)
     {
-        var entregados = EntregadosEn(Pedidos(f), periodo);
-        var items = db.IndicadoresItems.AsNoTracking().Where(i => entregados.Any(p => p.IdPedido == i.IdPedido));
+        var delPeriodo = CreadosEn(Pedidos(f), periodo);
+        var items = db.IndicadoresItems.AsNoTracking().Where(i => delPeriodo.Any(p => p.IdPedido == i.IdPedido));
         if (f.Categoria is int categoria)
             items = items.Where(i => i.IdCategoria == categoria);
 
@@ -231,25 +190,5 @@ public sealed class ConsultasIndicadores(LetrerosHerreradbContext db)
         foreach (var i in montos.Select((m, i) => (Resto: m - abajo[i], i)).OrderByDescending(x => x.Resto).ThenBy(x => x.i).Take(Math.Max(faltan, 0)).Select(x => x.i))
             abajo[i] += 1;
         return abajo;
-    }
-
-    // ── Pedidos por cobrar ──
-
-    /// <summary>Pedidos no anulados en «no pagado» o «abonado», de mayor a menor saldo (a igual saldo, el mas antiguo), paginados en SQL.</summary>
-    public async Task<PaginaPorCobrar> PorCobrarAsync(FiltroIndicadores f, Periodo periodo, bool vigente, CancellationToken ct)
-    {
-        var deuda = (vigente ? Pedidos(f) : CreadosEn(Pedidos(f), periodo)).Where(p => p.EstadoPago != "pagado_total");
-        var totales = await deuda.GroupBy(_ => 1).Select(g => new { Total = g.Count(), Suma = g.Sum(p => (decimal)p.SaldoPendiente) }).FirstOrDefaultAsync(ct);
-        var total = totales?.Total ?? 0;
-
-        var totalPaginas = (int)Math.Ceiling(total / (double)f.Tamano);
-        var pagina = Math.Min(f.Pagina, Math.Max(totalPaginas, 1));   // una pagina fuera de rango devuelve la ultima
-        var filas = await (from p in deuda
-                           join c in db.Clientes.AsNoTracking() on p.IdCliente equals c.IdCliente
-                           orderby p.SaldoPendiente descending, p.FechaPedido, p.IdPedido
-                           select new FilaPorCobrar(p.IdPedido, p.IdCliente, (c.Nombre + " " + c.Apellido).Trim(), p.FechaPedido, p.FechaEntregaEstimada,
-                               p.EstadoPedido, p.EstadoPago, p.MontoTotalFinal, p.MontoAbonado, p.SaldoPendiente))
-            .Skip((pagina - 1) * f.Tamano).Take(f.Tamano).ToListAsync(ct);
-        return new PaginaPorCobrar(filas, total, totales?.Suma ?? 0);
     }
 }

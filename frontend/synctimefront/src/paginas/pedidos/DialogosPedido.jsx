@@ -10,7 +10,7 @@ import { useEnvioDialogo } from '../compartidos/useEnvioDialogo';
 import { fallaDeClave, useClaveIdempotencia } from '../compartidos/useClaveIdempotencia';
 import { CamposAbono } from './CamposPedido';
 import {
-  ABONO_VACIO, abonoParaApi, errorFechaEntrega, errorMotivo, LIMITES_PEDIDO, MEDIOS_PAGO, numeroPedido, ORDEN_ABONO, validarAbono,
+  ABONO_VACIO, faltaPagoParaEntregar, abonoParaApi, errorFechaEntrega, errorMotivo, LIMITES_PEDIDO, MEDIOS_PAGO, numeroPedido, ORDEN_ABONO, validarAbono,
 } from './reglasPedido';
 import estilosPanel from '../panel/Panel.module.css';
 
@@ -33,7 +33,7 @@ function useMotivo(abierto, limites) {
 /**
  * Registrar un abono (E25). El tope es el saldo pendiente: un abono mayor se explica antes de enviarlo y, si
  * otro abono llegó antes, la API responde 409 abono_excede_saldo con el saldo vigente, que se muestra en el
- * monto sin perder lo escrito; una factura distinta de la del pedido, en el número de factura.
+ * monto sin perder lo escrito. Fase 20 (Fase 8): sin número de factura (la factura es un dato del pedido) y con el saldo en negrita.
  * - Sin saldo (el pedido se pagó o se anuló mientras tanto) no se puede enviar.
  * - Si la respuesta se pierde, `alRegistrar` ya revisó la ficha: si no se pudo confirmar, el envío queda
  *   bloqueado hasta «Revisar de nuevo» (`alRevisar(abono)` → 'registrado' | 'no_registrado' | 'sin_confirmar').
@@ -67,13 +67,10 @@ export function DialogoAbono({ pedido, hoy, abierto, alCerrar, alRegistrar, alRe
         throw fallaDeClave(error, idempotencia.renovar);
       }
     });
-    // El error se explica junto a su campo cuando corresponde (el saldo vigente, en el monto; la factura, en
-    // la suya); si no, arriba.
+    // El error se explica junto a su campo cuando corresponde (el saldo vigente, en el monto); si no, arriba.
     let enCampo = false;
     if (falla?.codigo === 'abono_excede_saldo') enCampo = form.aplicarErroresApi({ errores: { monto: [falla.message] } });
-    else if (falla?.codigo === 'factura_distinta' || (falla?.estado === 409 && /factura/i.test(falla.message ?? ''))) {
-      enCampo = form.aplicarErroresApi({ errores: { numeroFactura: [falla.message] } });
-    } else if (falla?.estado === 400) enCampo = form.aplicarErroresApi(falla);
+    else if (falla?.estado === 400) enCampo = form.aplicarErroresApi(falla);
     if (enCampo) envio.olvidarFalla();
   }
 
@@ -88,11 +85,11 @@ export function DialogoAbono({ pedido, hoy, abierto, alCerrar, alRegistrar, alRe
 
   return (
     <Dialogo abierto={abierto} alCerrar={() => !envio.enviando && alCerrar()} titulo={`Registrar abono del pedido ${numeroPedido(pedido)}`}
-      descripcion={`Saldo pendiente: ${formatearPesos(saldo)}. Queda registrado con tu nombre, la fecha y el medio de pago.`}
+      descripcion={<>Saldo pendiente: <strong className="cifras">{formatearPesos(saldo)}</strong>. Queda registrado con tu nombre, la fecha, la hora y el medio de pago.</>}
       enfoqueInicial={refMonto} ancho="36rem" cerrarAlPulsarFondo={false}
       pie={(
         <>
-          <Boton variante="secundario" onClick={alCerrar} disabled={envio.enviando}>{sinSaldo ? 'Cerrar' : 'Cancelar'}</Boton>
+          <Boton variante="fantasma" onClick={alCerrar} disabled={envio.enviando}>{sinSaldo ? 'Cerrar' : 'Cancelar'}</Boton>
           <Boton type="submit" form="formulario-abono" iconoInicio={HandCoins} cargando={envio.enviando && !revisando} textoCargando="Registrando…"
             aria-disabled={bloqueado ? 'true' : undefined}>
             Registrar abono
@@ -105,7 +102,7 @@ export function DialogoAbono({ pedido, hoy, abierto, alCerrar, alRegistrar, alRe
         )}
         <AvisoFalla falla={envio.falla} alVerActual={alCerrar} entidad="este pedido" />
         <AvisoTrasCorte falla={envio.falla} alRevisar={revisar} revisando={revisando} />
-        <CamposAbono form={form} hoy={hoy} deshabilitado={envio.enviando || sinSaldo} conFactura prefijo="dialogo-" refMonto={refMonto} />
+        <CamposAbono form={form} hoy={hoy} deshabilitado={envio.enviando || sinSaldo} prefijo="dialogo-" refMonto={refMonto} />
       </form>
     </Dialogo>
   );
@@ -135,7 +132,7 @@ export function DialogoAnularAbono({ pago, abierto, alCerrar, alAnular }) {
       enfoqueInicial={refMotivo} ancho="32rem"
       pie={(
         <>
-          <Boton variante="secundario" onClick={alCerrar} disabled={envio.enviando}>Cancelar</Boton>
+          <Boton variante="fantasma" onClick={alCerrar} disabled={envio.enviando}>Cancelar</Boton>
           <Boton type="submit" form="formulario-anular-abono" variante="peligro" iconoInicio={Undo2} cargando={envio.enviando} textoCargando="Anulando…">Anular abono</Boton>
         </>
       )}>
@@ -174,7 +171,7 @@ export function DialogoAnularPedido({ pedido, abierto, alCerrar, alAnular }) {
       enfoqueInicial={refMotivo} ancho="32rem"
       pie={(
         <>
-          <Boton variante="secundario" onClick={alCerrar} disabled={envio.enviando}>Cancelar</Boton>
+          <Boton variante="fantasma" onClick={alCerrar} disabled={envio.enviando}>Cancelar</Boton>
           <Boton type="submit" form="formulario-anular-pedido" variante="peligro" iconoInicio={Ban} cargando={envio.enviando} textoCargando="Anulando…">Anular pedido</Boton>
         </>
       )}>
@@ -211,6 +208,7 @@ export function DialogoEntrega({ pedido, hoy, abierto, alCerrar, alEntregar }) {
   async function enviar(evento) {
     evento.preventDefault();
     setIntento(true);
+    if (conSaldo) return;
     if (errorFecha || errorNota) {
       evento.currentTarget.querySelector(errorFecha ? 'input' : 'textarea')?.focus();
       return;
@@ -219,19 +217,26 @@ export function DialogoEntrega({ pedido, hoy, abierto, alCerrar, alEntregar }) {
   }
 
   const saldo = Number(pedido?.saldoPendiente ?? 0);
+  // Fase 20 (Fase 8): con saldo no se entrega (la API responde 409 saldo_pendiente); se explica y no se envía.
+  const conSaldo = faltaPagoParaEntregar(pedido);
   return (
     <Dialogo abierto={abierto} alCerrar={() => !envio.enviando && alCerrar()} titulo={`Registrar la entrega del pedido ${numeroPedido(pedido)}`}
-      descripcion={saldo > 0
-        ? `Se puede entregar sin pagar: el saldo de ${formatearPesos(saldo)} sigue por cobrar y el ciclo se cierra al completar el pago.`
-        : 'Está pagado: al entregarlo, el ciclo del pedido queda cerrado.'}
+      descripcion={conSaldo ? undefined : 'Está pagado: al entregarlo, el ciclo del pedido queda cerrado.'}
       enfoqueInicial={refFecha} ancho="32rem"
       pie={(
         <>
-          <Boton variante="secundario" onClick={alCerrar} disabled={envio.enviando}>Cancelar</Boton>
-          <Boton type="submit" form="formulario-entrega" iconoInicio={Truck} cargando={envio.enviando} textoCargando="Registrando…">Registrar entrega</Boton>
+          <Boton variante="fantasma" onClick={alCerrar} disabled={envio.enviando}>Cancelar</Boton>
+          <Boton type="submit" form="formulario-entrega" iconoInicio={Truck} cargando={envio.enviando} textoCargando="Registrando…" disabled={conSaldo}>
+            Registrar entrega
+          </Boton>
         </>
       )}>
       <form id="formulario-entrega" className={estilosPanel.formulario} onSubmit={enviar} noValidate>
+        {conSaldo && (
+          <Aviso tono="peligro" titulo={`Falta pagar ${formatearPesos(saldo)}`}>
+            Registra el pago completo antes de entregar el pedido.
+          </Aviso>
+        )}
         <AvisoFalla falla={envio.falla} alVerActual={alCerrar} entidad="este pedido" />
         <Campo ref={refFecha} etiqueta="Fecha de entrega" type="date" requerido name="fechaEntregaReal" value={fecha} max={hoy} min={fechaPedido || undefined}
           onChange={(e) => setFecha(e.target.value)} error={intento ? errorFecha ?? undefined : undefined} disabled={envio.enviando} />

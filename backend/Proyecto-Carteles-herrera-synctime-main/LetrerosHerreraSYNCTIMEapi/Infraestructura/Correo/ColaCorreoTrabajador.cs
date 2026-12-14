@@ -16,6 +16,9 @@ public sealed record ResultadoLote(int Enviados, int Reintentar, int Fallidos, b
     public int Procesados => Enviados + Reintentar + Fallidos;
 }
 
+// Fase 20 (Fase 8): lo que muestra el aviso «correos en pausa» del panel.
+public sealed record EstadoCola(bool EnPausa, string? Motivo, int Pendientes);
+
 // Lo que un operador necesita saber de la cola: avisos que no salieron y avisos que llevan mucho esperando.
 public sealed record ResumenCola(int FallidosRecientes, int Atrasados, DateTimeOffset? AtrasadoDesde)
 {
@@ -40,6 +43,8 @@ public sealed class TrabajadorColaCorreo(
     TimeProvider reloj,
     ILogger<TrabajadorColaCorreo> logger)
 {
+    private static readonly string[] Urgentes = [.. PrioridadCorreo.TiposUrgentes];
+
     private const string Interrumpido = "interrumpido: El envío se cortó demasiadas veces (el proceso se detuvo mientras enviaba).";
 
     private readonly SemaphoreSlim unoALaVez = new(1, 1);
@@ -123,7 +128,9 @@ public sealed class TrabajadorColaCorreo(
             }
 
             var fallo = ClasificadorFallos.Clasificar(error);
-            var espera = fallo.Permanente ? null : PoliticaReintentos.Espera(correo.Intentos, maximo, problemaDelServidor: fallo.DetieneLote);
+            var espera = fallo.Permanente ? null
+                : PoliticaReintentos.Espera(correo.Intentos, maximo, problemaDelServidor: fallo.DetieneLote, urgente: PrioridadCorreo.EsUrgente(correo.Tipo),
+                    antiguedad: reloj.GetUtcNow() - correo.FechaCreacion);
             var ahora = reloj.GetUtcNow();
 
             // En un correo fallido, proximo_intento guarda cuando fallo: la purga cuenta desde ahi.
@@ -213,8 +220,9 @@ public sealed class TrabajadorColaCorreo(
         for (var intento = 0; intento < 5; intento++)
         {
             var ahora = reloj.GetUtcNow();
+            // Fase 20 (Fase 8): los codigos de verificacion y de recuperacion, primero.
             var id = await Disponibles(db, ahora, maximo)
-                .OrderBy(c => c.ProximoIntento).ThenBy(c => c.IdCorreo)
+                .OrderBy(c => Urgentes.Contains(c.Tipo) ? 0 : 1).ThenBy(c => c.ProximoIntento).ThenBy(c => c.IdCorreo)
                 .Select(c => (long?)c.IdCorreo)
                 .FirstOrDefaultAsync(ct);
             if (id is null)
@@ -239,6 +247,32 @@ public sealed class TrabajadorColaCorreo(
             (c.Estado == EstadosCorreo.Pendiente && c.ProximoIntento <= ahora)
             || (c.Estado == EstadosCorreo.Enviando && c.BloqueadoHasta < ahora && c.Intentos < maximo));
 
+
+    // Fase 20 (Fase 8): el aviso «correos en pausa». El ultimo error de un pendiente que espera por la cuenta o el servidor.
+    public async Task<EstadoCola> EstadoAsync(CancellationToken ct)
+    {
+        await using var ambito = ambitos.CreateAsyncScope();
+        var db = ambito.ServiceProvider.GetRequiredService<LetrerosHerreradbContext>();
+        var pendientes = db.CorreosSalientes.Where(c => c.Estado == EstadosCorreo.Pendiente || c.Estado == EstadosCorreo.Enviando);
+        var cantidad = await pendientes.CountAsync(ct);
+        // Los errores mas recientes: uno propio de un mensaje no tapa al de la cuenta que detiene la cola.
+        var errores = await pendientes.Where(c => c.UltimoError != null)
+            .OrderByDescending(c => c.IdCorreo).Take(50)
+            .Select(c => c.UltimoError).ToListAsync(ct);
+        var listo = enviador.Listo(out var motivoNoListo);
+        var motivo = PausaCorreo.MotivoDe(listo, motivoNoListo, errores);
+        return new EstadoCola(motivo is not null && (cantidad > 0 || !listo), motivo, cantidad);
+    }
+
+    // Fase 20 (Fase 8): «Reintentar ahora». Los pendientes que esperan pasan a intentarse ya, sin sumar intentos.
+    public async Task<int> ReintentarAhoraAsync(CancellationToken ct)
+    {
+        await using var ambito = ambitos.CreateAsyncScope();
+        var db = ambito.ServiceProvider.GetRequiredService<LetrerosHerreradbContext>();
+        var ahora = reloj.GetUtcNow();
+        return await db.CorreosSalientes.Where(c => c.Estado == EstadosCorreo.Pendiente && c.ProximoIntento > ahora)
+            .ExecuteUpdateAsync(s => s.SetProperty(c => c.ProximoIntento, ahora), ct);
+    }
 
     // Fallidos de los ultimos 7 dias y pendientes que llevan mas de 30 minutos sin salir.
     public async Task<ResumenCola> ResumirAsync(CancellationToken ct)

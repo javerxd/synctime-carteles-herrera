@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { ImagePlus, Trash2 } from 'lucide-react';
-import { Boton, Campo, Casilla } from '../../componentes/ui';
+import { Boton, Campo, CampoNumerico, Casilla } from '../../componentes/ui';
 import { todasLasPaginas, vitrina } from '../../api/mantenedores';
 import { useConsulta } from '../../utilidades/useConsulta';
 import { LIMITES, logoVigente } from './reglasMantenedores';
@@ -47,12 +47,12 @@ export function CamposVitrina({ campo, form, cambiar, registro, deshabilitado, e
       <SubidaImagen imagen={form.imagen} error={errores.imagen} deshabilitado={deshabilitado} alSubiendo={alSubiendo}
         alCambiar={(imagen) => cambiar('imagen', imagen)} />
 
+      {/* Fase 20: el libro de trabajos no lleva precios; el precio referencial que ya tenía se conserva sin mostrarse. */}
       <fieldset className={estilos.grupo}>
-        <legend>Medidas y precio de referencia</legend>
-        <div className={estilos.tresColumnas}>
-          <Campo etiqueta="Ancho (cm)" inputMode="decimal" {...campo('ancho')} />
-          <Campo etiqueta="Alto (cm)" inputMode="decimal" {...campo('alto')} />
-          <Campo etiqueta="Precio referencial" inputMode="numeric" ayuda="En pesos." {...campo('precioReferencial')} />
+        <legend>Medidas</legend>
+        <div className={estilos.dosColumnas}>
+          <CampoNumerico decimales={1} enteros={4} etiqueta="Ancho (cm)" {...campo('ancho')} />
+          <CampoNumerico decimales={1} enteros={4} etiqueta="Alto (cm)" {...campo('alto')} />
         </div>
       </fieldset>
 
@@ -85,7 +85,9 @@ export function CamposVitrina({ campo, form, cambiar, registro, deshabilitado, e
  * Subida de la foto del trabajo, con avance. La API la procesa (tamaños y formato) y devuelve sus direcciones.
  * Mientras sube, el formulario no se guarda (`alSubiendo`); al salir de la página, la subida se corta.
  */
-function SubidaImagen({ imagen, error, deshabilitado, alCambiar, alSubiendo }) {
+export function SubidaImagen({
+  imagen, error, deshabilitado, alCambiar, alSubiendo, titulo = 'Imagen del trabajo', ayuda = 'JPG, PNG o WebP. La ajustamos al tamaño de la vitrina.',
+}) {
   const [estado, setEstado] = useState({ subiendo: false, avance: 0, error: null, anuncio: '' });
   const refArchivo = useRef(null);
   const refControl = useRef(null);
@@ -129,7 +131,7 @@ function SubidaImagen({ imagen, error, deshabilitado, alCambiar, alSubiendo }) {
   const mensaje = estado.error || error;
   return (
     <div className={estilos.imagen} role="group" aria-labelledby={idTitulo} aria-describedby={mensaje ? idError : undefined}>
-      <span id={idTitulo} className={estilos.etiquetaGrupo}>Imagen del trabajo</span>
+      <span id={idTitulo} className={estilos.etiquetaGrupo}>{titulo}</span>
       <div className={estilos.filaImagen}>
         {imagen?.urlMiniatura
           ? <img src={imagen.urlMiniatura} alt="Vista previa de la imagen elegida" width="96" height="96" className={estilos.vistaPrevia} />
@@ -147,7 +149,7 @@ function SubidaImagen({ imagen, error, deshabilitado, alCambiar, alSubiendo }) {
               Quitar imagen
             </Boton>
           )}
-          <p className={estilos.ayudaImagen}>JPG, PNG o WebP. La ajustamos al tamaño de la vitrina.</p>
+          <p className={estilos.ayudaImagen}>{ayuda}</p>
         </div>
       </div>
       <p id={idError} className={estilos.errorImagen} aria-live="polite">{mensaje}</p>

@@ -148,6 +148,8 @@ builder.Services.AddSingleton<AlmacenImagenes>();
 builder.Services.AddScoped<ServicioImagenes>();
 // Portada publica (fase 5).
 builder.Services.AddScoped<ServicioVitrina>();
+builder.Services.AddScoped<ServicioNosotros>();
+builder.Services.AddScoped<ServicioTestimonios>();
 builder.Services.AddScoped<ServicioEstadoLocal>();
 builder.Services.AddScoped<ServicioContacto>();
 builder.Services.AddScoped<PurgaDatosPersonales>();
@@ -191,11 +193,10 @@ builder.Services.AddScoped<ServicioIndicadores>();
 builder.Services.AddScoped<ServicioPrivacidad>();
 builder.Services.AddSingleton<ServicioIdempotencia>();
 builder.Services.AddHostedService<ProcesoPurgaDatosPersonales>();
-// Fase 13A: reportes y exportaciones a Excel, PDF y CSV en segundo plano (mismo patron que la cola de correo).
+// Fase 13A; fase 20 (Fase 11): la exportacion del dashboard a Excel y PDF en segundo plano (mismo patron que la cola de correo).
 builder.Services.AddOptions<LetrerosHerreraSYNCTIMEapi.Infraestructura.Reportes.OpcionesReportes>().Bind(builder.Configuration.GetSection(LetrerosHerreraSYNCTIMEapi.Infraestructura.Reportes.OpcionesReportes.Seccion));
 builder.Services.AddSingleton<LetrerosHerreraSYNCTIMEapi.Infraestructura.Reportes.AlmacenExportaciones>();
 builder.Services.AddSingleton<LetrerosHerreraSYNCTIMEapi.Infraestructura.Reportes.SenalExportaciones>();
-builder.Services.AddScoped<LetrerosHerreraSYNCTIMEapi.Datos.Reportes.ConsultasReportes>();
 builder.Services.AddScoped<ServicioReportes>();
 builder.Services.AddScoped<ServicioExportaciones>();
 builder.Services.AddSingleton<TrabajadorExportaciones>();
@@ -288,6 +289,8 @@ var limiteIngresoGoogle = builder.Configuration.GetValue("RateLimiting:IngresoGo
 var limiteSalud = builder.Configuration.GetValue("RateLimiting:Salud", 60);
 // Por hora, no por minuto.
 var limiteContacto = builder.Configuration.GetValue("RateLimiting:ContactoPorHora", 5);
+// Fase 20: solicitudes sin cuenta por IP y por hora (además del tope por correo de la regla contra solicitudes falsas).
+var limiteSolicitudPublica = builder.Configuration.GetValue("RateLimiting:SolicitudPublicaPorHora", 5);
 var limiteCookies = builder.Configuration.GetValue("RateLimiting:CookiesPorHora", 5);
 // Una pagina de la vitrina pide varias imagenes a la vez; el navegador las guarda despues por un año.
 var limiteImagenes = builder.Configuration.GetValue("RateLimiting:Imagenes", 600);
@@ -295,8 +298,6 @@ var limiteImagenes = builder.Configuration.GetValue("RateLimiting:Imagenes", 600
 var limiteAdjuntos = builder.Configuration.GetValue("RateLimiting:Adjuntos", 10);
 // Fase 13A: pedir una exportacion cuesta (genera un archivo): 10 por minuto por persona.
 var limiteExportaciones = builder.Configuration.GetValue("RateLimiting:Exportaciones", 10);
-// Leer un reporte tambien cuesta (varias consultas y hasta 50.000 filas): 30 por minuto por persona.
-var limiteReportes = builder.Configuration.GetValue("RateLimiting:Reportes", 30);
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
@@ -310,12 +311,12 @@ builder.Services.AddRateLimiter(options =>
     options.AddPolicy("Publico", context => Ventana(Ip(context), limitePublico));
     options.AddPolicy(LetrerosHerreraSYNCTIMEapi.Endpoints.GoogleApi.PoliticaDeLimite, context => Ventana(Ip(context), limiteIngresoGoogle));
     options.AddPolicy("Contacto", context => VentanaHora(Ip(context), limiteContacto));
+    options.AddPolicy(LetrerosHerreraSYNCTIMEapi.Endpoints.MisSolicitudesApi.PoliticaSolicitudPublica, context => VentanaHora(Ip(context), limiteSolicitudPublica));
     options.AddPolicy("Cookies", context => VentanaHora(Ip(context), limiteCookies));
     // Holgado para que un orquestador pueda sondear cada pocos segundos, pero no ilimitado.
     options.AddPolicy(Salud.PoliticaDeLimite, context => Ventana(Ip(context), limiteSalud));
     options.AddPolicy("Imagenes", context => Ventana(Ip(context), limiteImagenes));
     options.AddPolicy(LetrerosHerreraSYNCTIMEapi.Endpoints.ArchivoSubido.PoliticaDeLimite, context => Ventana(UsuarioOIp(context), limiteAdjuntos));
-    options.AddPolicy(LetrerosHerreraSYNCTIMEapi.Endpoints.ReportesApi.PoliticaDeLectura, context => Ventana(UsuarioOIp(context), limiteReportes));
     options.AddPolicy(LetrerosHerreraSYNCTIMEapi.Endpoints.ReportesApi.PoliticaDeLimite, context => Ventana(UsuarioOIp(context), limiteExportaciones));
 });
 // El limite por IP no basta contra quien reparte sus intentos entre muchas IP: este cuenta por cuenta.
@@ -476,6 +477,7 @@ app.MapCotizacionApi();
 app.MapPedidoApi();
 app.MapImagenApi();
 app.MapPortadaApi();
+app.MapNosotrosApi();
 app.MapCuentaApi();
 app.MapCorreosApi();
 app.MapAuditoriaApi();

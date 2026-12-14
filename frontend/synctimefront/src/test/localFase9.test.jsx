@@ -87,11 +87,10 @@ describe('/panel/local (fase 9)', () => {
     entrarComo('operario');
     panel.actualizarCartel.mockResolvedValue(null);
     render(<ProveedorAvisos><EstadoLocal /></ProveedorAvisos>);
-    fireEvent.change(await screen.findByRole('combobox', { name: 'Estado' }), { target: { value: 'cerrado' } });
-    fireEvent.change(screen.getByRole('textbox', { name: 'Regreso estimado' }), { target: { value: '16:30' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Dar vuelta el cartel' }));
+    // Fase 20 (Personal): sin el select «Estado»; el botón da vuelta el cartel con el mensaje de siempre.
+    fireEvent.click(await screen.findByRole('button', { name: 'Dar vuelta el cartel' }));
     await waitFor(() => expect(panel.actualizarCartel).toHaveBeenCalledWith({
-      abiertoEnLocal: false, mensajeEstado: 'Salimos a una instalación en terreno', tiempoEstimadoRegreso: '16:30',
+      abiertoEnLocal: false, mensajeEstado: 'Salimos a una instalación en terreno', tiempoEstimadoRegreso: null,
     }, 'AAAAAAAACA1='));
     expect(screen.getByText('Lo cambian el dueño o el administrador.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Guardar horario' })).not.toBeInTheDocument();
@@ -101,7 +100,7 @@ describe('/panel/local (fase 9)', () => {
   });
 
   it('«Mi disponibilidad»: agrega una franja, valida el cruce sin enviar y guarda al corregir', async () => {
-    entrarComo('diseñador');
+    entrarComo('operario');
     panel.guardarMiDisponibilidad.mockResolvedValue(null);
     render(<ProveedorAvisos><EstadoLocal /></ProveedorAvisos>);
     fireEvent.click(await screen.findByRole('button', { name: 'Agregar franja el lunes' }));

@@ -68,13 +68,14 @@ public static class TransicionesSolicitud
 }
 
 // Lo que llega para crear o editar una solicitud, ya separado del formato de la peticion.
-public sealed record EntradaDetalle(int IdProducto, string? Descripcion, int? AnchoMm, int? AltoMm, int Cantidad, IReadOnlyDictionary<string, string>? Opciones = null);
+// Fase 20, fase 7: Adjuntos son los borradores (de la cuenta) que acompañan a este letrero.
+public sealed record EntradaDetalle(int IdProducto, string? Descripcion, int? AnchoMm, int? AltoMm, int Cantidad, IReadOnlyDictionary<string, string>? Opciones = null,
+    IReadOnlyList<int>? Adjuntos = null);
 
 public static class ValidacionSolicitud
 {
     public const int MinDetalles = 1;
     public const int MaxDetalles = 10;
-    public const int MinDescripcion = 10;
     public const int MaxDescripcion = 2000;
     public const int MaxDescripcionDetalle = 500;
     public const int MaxMedidaMm = 50_000;
@@ -97,12 +98,16 @@ public static class ValidacionSolicitud
         return errores;
     }
 
+    // Fase 20, fase 7 (revisión de usuarios): la sección «Cuéntanos más» se quitó del formulario; el detalle va en cada letrero.
+    // La descripción general queda opcional (el personal la sigue usando como nota), con su máximo.
     public static void ValidarDescripcion(string? descripcion, Dictionary<string, string[]> errores)
     {
-        var largo = descripcion?.Trim().Length ?? 0;
-        if (largo < MinDescripcion || largo > MaxDescripcion)
-            errores["descripcionGeneral"] = [$"Cuéntanos qué necesitas en {MinDescripcion} a {MaxDescripcion} caracteres."];
+        if ((descripcion?.Trim().Length ?? 0) > MaxDescripcion)
+            errores["descripcionGeneral"] = [$"La descripción puede tener hasta {MaxDescripcion} caracteres."];
     }
+
+    // Un texto opcional recortado, o null si quedó vacío.
+    public static string? Limpiar(string? texto) => string.IsNullOrWhiteSpace(texto) ? null : texto.Trim();
 
     public static void ValidarDetalles(IReadOnlyList<EntradaDetalle>? detalles, Dictionary<string, string[]> errores)
     {
@@ -188,12 +193,16 @@ public static class MedidasSolicitud
     public static string Numero(int idSolicitud) => $"#{idSolicitud.ToString(CultureInfo.InvariantCulture)}";
 
     // «2,5 m²» con coma decimal, como se escribe en Chile.
+    // Fase 20, fase 7: lo que ve el cliente en lugar del número interno: su propia numeración («Solicitud N.º 3»).
+    public static string NumeroPropio(int numero) => $"N.º {numero}";
+
     public static string Area(decimal areaM2) => $"{areaM2.ToString("0.##", CultureInfo.GetCultureInfo("es-CL"))} m²";
 }
 
-// RFS04, RNFP33: una persona no puede tener mas de una solicitud en linea en revision, ni enviar en
-// rafaga desde la misma conexion. Cuando la regla frena un envio no se guarda nada, y el aviso es el
-// mismo para todos los motivos: asi no revela si la otra solicitud es de esta cuenta o de otra persona.
+// RFS04, RNFP33: una persona no envia en rafaga ni desde la misma conexion. Fase 20, fase 7 (revision de usuarios): ya
+// no frena tener otra solicitud en revision; el tope es de 5 envios en linea por dia (de la cuenta, o del correo escrito
+// sin cuenta). Cuando la regla frena un envio no se guarda nada, y sin cuenta el aviso es el mismo para todos los motivos:
+// asi no revela si el correo o la conexion ya enviaron algo.
 public static class ReglaContraSolicitudesFalsas
 {
     // RNFP33: 3 envios por hora por IP. Son los valores propuestos; se cambian en
@@ -201,18 +210,58 @@ public static class ReglaContraSolicitudesFalsas
     public const int MaxEnLineaPorIpPredeterminado = 3;
     public const int VentanaIpMinutosPredeterminada = 60;
 
+    /// <summary>
+    /// Fase 20, fase 2: la clave con que se cuenta el tope por correo. Los alias llegan al mismo buzón y no estrenan cupo:
+    /// se quita la «+etiqueta» de cualquier dominio, y en Gmail también los puntos (googlemail.com es gmail.com).
+    /// Solo sirve para contar; el correo se guarda y se usa tal como se escribió.
+    /// </summary>
+    public static string ClaveCorreo(string correo)
+    {
+        var limpio = correo.Trim().ToLowerInvariant();
+        var arroba = limpio.LastIndexOf('@');
+        if (arroba <= 0)
+            return limpio;
+        var local = limpio[..arroba];
+        // Un punto final («gmail.com.») es el mismo dominio.
+        var dominio = limpio[(arroba + 1)..].TrimEnd('.');
+        var mas = local.IndexOf('+');
+        if (mas > 0)
+            local = local[..mas];
+        if (dominio is "gmail.com" or "googlemail.com")
+        {
+            local = local.Replace(".", "", StringComparison.Ordinal);
+            dominio = "gmail.com";
+        }
+        return $"{local}@{dominio}";
+    }
+
     public const string Codigo = "contacto_directo";
     // S25: el mismo aviso para todos los motivos.
     public const string Mensaje = "Para esta solicitud es preferible contactarse directamente con el local";
 
-    // EnviosRecientesDeLaIp: los envios en linea de la IP dentro de la ventana configurada.
-    public sealed record Hechos(bool CuentaConPendienteEnLinea, bool RutConPendiente, bool IpConPendienteEnLinea, int EnviosRecientesDeLaIp);
+    // Fase 20: las solicitudes sin cuenta tienen además un tope por correo escrito (Solicitudes:MaxPublicasPorCorreo), en la
+    // misma ventana que la IP: quien cambia de conexión no estrena cupo si repite el correo.
+    public const int MaxPublicasPorCorreoPredeterminado = 3;
 
-    public static bool Frena(Hechos hechos, int maxEnviosPorIp = MaxEnLineaPorIpPredeterminado) =>
-        hechos.CuentaConPendienteEnLinea
-        || hechos.RutConPendiente
-        || hechos.IpConPendienteEnLinea
-        || hechos.EnviosRecientesDeLaIp >= Math.Max(1, maxEnviosPorIp);
+    // Fase 20, fase 7: envios en linea por dia (Chile) de una cuenta, o de un correo sin cuenta (Solicitudes:MaxPorDia).
+    public const int MaxPorDiaPredeterminado = 5;
+    public const string CodigoTopeDiario = "tope_diario";
+    public static string MensajeTopeDiario(int maximo) =>
+        $"Ya enviaste {maximo} solicitudes hoy, el máximo por día. Mañana puedes enviar otra, o escríbenos por WhatsApp si es urgente.";
+
+    // EnviosHoy: los envios en linea de hoy de la cuenta (o del correo escrito, sin cuenta). EnviosRecientesDeLaIp: los envios
+    // en linea de la IP dentro de la ventana configurada (con cuenta, solo los de otras cuentas). EnviosRecientesDelCorreo: los
+    // envios sin cuenta con ese correo en la misma ventana (0 para quien envia con sesion).
+    public sealed record Hechos(int EnviosHoy, int EnviosRecientesDeLaIp, int EnviosRecientesDelCorreo = 0);
+
+    public static bool LlegoAlTopeDiario(Hechos hechos, int maxPorDia = MaxPorDiaPredeterminado) =>
+        hechos.EnviosHoy >= Math.Max(1, maxPorDia);
+
+    public static bool Frena(Hechos hechos, int maxEnviosPorIp = MaxEnLineaPorIpPredeterminado, int maxEnviosPorCorreo = MaxPublicasPorCorreoPredeterminado,
+        int maxPorDia = MaxPorDiaPredeterminado) =>
+        LlegoAlTopeDiario(hechos, maxPorDia)
+        || hechos.EnviosRecientesDeLaIp >= Math.Max(1, maxEnviosPorIp)
+        || hechos.EnviosRecientesDelCorreo >= Math.Max(1, maxEnviosPorCorreo);
 }
 
 // La IP nunca se guarda en claro: solo su HMAC-SHA256 con una clave propia del servidor. Sin la clave

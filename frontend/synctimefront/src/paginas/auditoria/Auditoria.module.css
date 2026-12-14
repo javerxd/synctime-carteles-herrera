@@ -71,37 +71,41 @@
   white-space: nowrap;
 }
 
-.detalle summary {
-  display: inline-flex;
-  align-items: center;
-  min-height: 2.75rem;
-  color: var(--color-texto);
-  font-size: var(--tamano-sm);
-  font-weight: var(--peso-seminegrita);
-  text-decoration: underline;
-  text-decoration-color: var(--color-borde-control);
-  text-underline-offset: 0.2em;
-  cursor: pointer;
-}
-
+/* Fase 20 (cierre): el detalle, en la ventana: cada dato en su renglón, con el nombre a la izquierda y el valor a la
+   derecha, separados por una línea suave (en el teléfono, el nombre arriba y el valor debajo). */
 .lista {
   display: grid;
-  gap: var(--espacio-2);
-  margin: var(--espacio-2) 0 0;
+  margin: 0;
   font-size: var(--tamano-sm);
 }
 
 .fila {
   display: grid;
-  gap: 0.125rem;
+  grid-template-columns: minmax(7rem, 11rem) minmax(0, 1fr);
+  gap: var(--espacio-1) var(--espacio-4);
+  padding-block: var(--espacio-2-5);
+  border-bottom: 1px solid var(--color-borde-sutil);
+}
+
+.fila:last-child {
+  border-bottom: none;
 }
 
 .fila dt {
   color: var(--color-texto-secundario);
+  font-weight: var(--peso-seminegrita);
 }
 
 .fila dd {
   margin: 0;
+  color: var(--color-texto);
+  line-height: var(--interlineado-texto);
+}
+
+@media (max-width: 30rem) {
+  .fila {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .valor {

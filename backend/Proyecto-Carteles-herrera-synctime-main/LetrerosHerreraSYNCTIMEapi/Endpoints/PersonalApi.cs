@@ -39,7 +39,7 @@ public static class PersonalApi
         {
             if (!await reautenticacion.ConfirmarAsync(user.IdUsuario(), req.PasswordActual, ct))
                 return RespuestasGestion.ReautenticacionFallida();
-            return RespuestasGestion.Responder(await servicio.CrearAsync(new EntradaAltaEmpleado(req.Entrada(), req.Password), ct), http,
+            return RespuestasGestion.Responder(await servicio.CrearAsync(user.IdUsuario(), new EntradaAltaEmpleado(req.Entrada(), req.Password), ct), http,
                 e => Results.Created($"/api/v1/empleados/{e.IdEmpleado}", e), ServicioEmpleados.MensajeVersionObsoleta);
         })
         .RequireRateLimiting("Reautenticacion")

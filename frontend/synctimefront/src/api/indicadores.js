@@ -1,26 +1,16 @@
 import { api } from './cliente';
-import { parametrosIndicadores } from '../paginas/indicadores/reglasIndicadores';
 
-// Dashboard de gestión (fase 12): GET /api/v1/indicadores/* (solo dueño y administrador). Contrato en
-// docs/api/openapi.json y docs/plan/fase-12-especificacion.md. Desde la fase 12B las cifras las calcula el servidor
-// sobre vistas SQL; el adaptador de demostración de la 12A ya no existe.
+// Dashboard de gestión. Fase 20 (revisión de la profesora Morelia, Fase 4): una sola consulta, GET /api/v1/indicadores/tablero
+// (solo dueño y administrador), con todos los bloques calculados en el servidor sobre los pedidos del período. Contrato en
+// docs/api/openapi.json. Las seis consultas de la fase 12 ya no existen.
 
-const consulta = (ruta, { listado = false } = {}) => (filtros, { senal } = {}) =>
-  api.get(`/indicadores/${ruta}`, { parametros: parametrosIndicadores(filtros, { listado, ruta }), senal });
-
-/**
- * Las seis consultas del dashboard. Cada una recibe los filtros de la pantalla ({ periodo, desde, hasta, anio, mes,
- * comparar, estadoPedido, estadoPago, categoria, origen, cliente, alcanceSaldo, agrupar, cobro, pagina }) y { senal }.
- */
 export const indicadores = {
-  resumen: consulta('resumen'),
-  evolucion: consulta('evolucion'),
-  cobranza: consulta('cobranza'),
-  embudo: consulta('embudo'),
-  demanda: consulta('demanda'),
-  porCobrar: consulta('por-cobrar', { listado: true }),
+  /** El dashboard de un período: { periodo: 'semana' | 'mes' | 'anio', anio?, mes?, semana? } (reglasDashboard.parametrosTablero). */
+  tablero(parametros, { senal } = {}) {
+    return api.get('/indicadores/tablero', { parametros, senal });
+  },
 
-  /** Las opciones de los filtros: las categorías. Los clientes se buscan en el servidor al escribir (clientesFiltro, RFU27). */
+  /** El catálogo de categorías, que fija el color de cada una en el dashboard. Los clientes se buscan en el servidor al escribir (clientesFiltro, RFU27). */
   async catalogos({ senal } = {}) {
     const categorias = await api.get('/categorias', { parametros: { tamano: 100 }, senal });
     const filas = Array.isArray(categorias) ? categorias : categorias?.elementos ?? [];

@@ -160,3 +160,16 @@ export function validarBaja({ password = '', confirmacion = '' }) {
   if (confirmacion.trim() !== FRASE_BAJA) errores.confirmacion = `Escribe ${FRASE_BAJA}, en mayúsculas, para confirmar.`;
   return errores;
 }
+
+// Fase 20: los datos de contacto de quien solicita una cotización sin cuenta. Sin RUT, dirección ni contraseña.
+export const ORDEN_COTIZAR = ['nombre', 'apellido', 'telefono', 'correo', 'aceptaTerminosYPrivacidad'];
+
+export function validarContactoCotizar(datos) {
+  const errores = { ...validarDatos({ nombre: datos.nombre, apellido: datos.apellido, telefono: datos.telefono }) };
+  const correo = errorCorreo(datos.correo);
+  if (correo) errores.correo = correo;
+  if (!datos.aceptaTerminosYPrivacidad) {
+    errores.aceptaTerminosYPrivacidad = 'Para enviar la solicitud debes aceptar los términos y condiciones y la política de privacidad.';
+  }
+  return errores;
+}

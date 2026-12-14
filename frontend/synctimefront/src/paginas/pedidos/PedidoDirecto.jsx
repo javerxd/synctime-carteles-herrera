@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ArrowLeft, PackagePlus } from 'lucide-react';
 import { Aviso, Boton, Campo, Enlace, Tarjeta } from '../../componentes/ui';
@@ -17,7 +17,6 @@ import { CostosCotizacion, EditorMateriales } from '../cotizaciones/EditorMateri
 import { calcularTotales, cotizacionParaApi, pesosDesdeTexto } from '../cotizaciones/reglasCotizacion';
 import { useCotizacionEditable } from '../cotizaciones/useCotizacionEditable';
 import { EditorItems } from '../solicitudes/EditorItems';
-import { BuscarCliente, ClienteElegido, CrearCliente } from '../solicitudes/panel/RegistroPresencial';
 import { EDITAN_CLIENTES } from '../solicitudes/panel/reglasClientes';
 import { LIMITES_SOLICITUD, nombreCompleto } from '../solicitudes/reglasSolicitud';
 import { useSolicitudEditable } from '../solicitudes/useSolicitudEditable';
@@ -26,6 +25,12 @@ import { ResumenMontos } from './ResumenMontos';
 import { abonoParaApi, costoInstalacion, datosPedidoParaApi, numeroPedido } from './reglasPedido';
 import { usePedidoNuevo } from './usePedidoNuevo';
 import estilosPanel from '../panel/Panel.module.css';
+
+// Fase 20: buscar, crear y mostrar al cliente bajan aparte (presupuesto de peso por ruta).
+const presencial = () => import('../solicitudes/panel/ClientePresencial');
+const BuscarCliente = lazy(() => presencial().then((m) => ({ default: m.BuscarCliente })));
+const ClienteElegido = lazy(() => presencial().then((m) => ({ default: m.ClienteElegido })));
+const CrearCliente = lazy(() => presencial().then((m) => ({ default: m.CrearCliente })));
 import estilosSolicitud from '../solicitudes/Solicitudes.module.css';
 import estilos from './Pedidos.module.css';
 
@@ -57,7 +62,7 @@ function FormularioDirecto({ cliente, alCrear }) {
   const productos = useConsulta('productos', publico.productos);
   const catalogo = useConsulta('materiales', apiMateriales.listar);
   const empleados = useConsulta('empleados', apiEmpleados.listar);
-  const solicitud = useSolicitudEditable();
+  const solicitud = useSolicitudEditable({ productos: productos.datos });
   const cotizacion = useCotizacionEditable({ materiales: catalogo.datos ?? [] });
   const trabajo = calcularTotales(cotizacion.datos).totalRedondeado;
   const { datos, abono, comprobar, aplicarError } = usePedidoNuevo({ hoy, trabajo, responsable: usuario?.idEmpleado });
@@ -171,7 +176,7 @@ function FormularioDirecto({ cliente, alCrear }) {
           {estado.falla && !Object.values(TRAS_CORTE).includes(estado.falla.codigo) && (
             <Aviso tono="peligro" titulo={estado.falla.message || 'No pudimos crear el pedido. Inténtalo de nuevo.'} />
           )}
-          <Boton type="submit" form="formulario-directo" iconoInicio={PackagePlus} anchoCompleto cargando={ocupado} textoCargando="Creando…"
+          <Boton variante="crear" type="submit" form="formulario-directo" iconoInicio={PackagePlus} anchoCompleto cargando={ocupado} textoCargando="Creando…"
             aria-disabled={bloqueaReintento(estado.falla) ? 'true' : undefined}>
             {estado.candidato ? 'Crear otro pedido directo' : 'Crear pedido directo'}
           </Boton>
@@ -206,7 +211,9 @@ export default function PedidoDirecto() {
       </div>
       <Tarjeta como="section" aria-labelledby="titulo-cliente-directo" className={`${estilosSolicitud.seccion} ${estilos.pasoCliente}`}>
         <h2 id="titulo-cliente-directo" className={estilosSolicitud.subtitulo}>1. Cliente</h2>
-        <PasoCliente cliente={cliente} alElegir={elegir} alCambiar={() => setCliente(null)} />
+        <Suspense fallback={<p role="status">Cargando…</p>}>
+          <PasoCliente cliente={cliente} alElegir={elegir} alCambiar={() => setCliente(null)} />
+        </Suspense>
       </Tarjeta>
       {!cliente && <p className={estilosSolicitud.explicacion}>Elige o crea al cliente para registrar el trabajo, los costos y el abono.</p>}
       {/* Queda montado aunque se cambie de cliente: lo escrito no se pierde. */}

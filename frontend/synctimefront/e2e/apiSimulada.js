@@ -1,5 +1,4 @@
-import { respuestaIndicadores } from './indicadoresFalsos.js';
-import { DOCUMENTOS } from './reportesFalsos.js';
+import { respuestaTablero } from './indicadoresFalsos.js';
 
 // API simulada compartida por los recorridos de Playwright (fase 15B: antes vivía dentro de pantallas.spec.js). Los datos imitan
 // la semilla de demostración; `conSesion`, `entrarComo` y `entrarComoCliente` ponen la sesión y responden a /api/v1/**.
@@ -30,7 +29,8 @@ export const RESPUESTAS = {
   '/api/v1/cartel-digital': { abiertoEnLocal: false, mensajeEstado: 'Salimos a una instalación', tiempoEstimadoRegreso: '16:30', fechaUltimaModificacion: fecha(0, 1) },
   '/api/v1/horarios': [1, 2, 3, 4, 5, 6, 7].map((d) => ({ diaSemana: d, nombreDia: ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'][d - 1], horaInicio: d < 7 ? '09:00:00' : null, horaFin: d < 6 ? '18:30:00' : d === 6 ? '14:00:00' : null, abierto: d < 7 })),
   '/api/v1/metricas/conversion-online': [{ anio: hoy.getFullYear(), mes: hoy.getMonth() + 1, totalSolicitudesOnline: 4, solicitudesConcretadasEnPedido: 1, porcentajeConversion: 25 }],
-  '/api/v1/productos': [{ idProducto: 1, nombre: 'Cartel metálico impreso' }],
+  // Fase 20: el formulario pide ancho y alto solo en los tipos con rango de medidas (modoMedidas).
+  '/api/v1/productos': [{ idProducto: 1, nombre: 'Cartel metálico impreso', anchoMinMm: 100, anchoMaxMm: 5000, altoMinMm: 100, altoMaxMm: 5000, medidasFijas: [], opciones: [] }],
   '/api/v1/catalogo': {
     total: 2, pagina: 1, tamano: 9, totalPaginas: 1,
     elementos: [
@@ -49,12 +49,32 @@ export const RESPUESTAS = {
   // Fase 14C: Mi perfil consulta si el empleado tiene Google vinculado (con el ID de cliente de pruebas que pone playwright.config.js).
   '/api/v1/mi-perfil/google': { vinculado: false, correo: null },
   '/api/v1/contacto': { recibida: true, mensaje: 'Recibimos tu consulta. Te responderemos a tu correo lo antes posible.' },
+  // Fase 20: «Sobre nosotros» y testimonios (portada y panel). La trayectoria sin datos no se muestra en la portada.
+  '/api/v1/portada/nosotros': {
+    tarjetas: [
+      { orden: 1, etiqueta: '01 / PROPÓSITO', titulo: 'Misión', texto: 'Diseñamos y fabricamos publicidad gráfica.', encuadre: 'centro', imagen: null },
+      { orden: 2, etiqueta: '02 / EL TALLER', titulo: 'Nuestra Historia', texto: 'El taller y su maestro a cargo.', encuadre: 'arriba', imagen: null },
+      { orden: 3, etiqueta: '03 / FUTURO', titulo: 'Visión', texto: 'Ser el taller de referencia de la zona.', encuadre: 'centro', imagen: null },
+    ],
+    trayectoria: null,
+  },
+  '/api/v1/portada/testimonios': [],
+  '/api/v1/nosotros/tarjetas': [1, 2, 3].map((orden) => ({
+    orden, etiqueta: `0${orden} / ETIQUETA`, titulo: ['Misión', 'Nuestra Historia', 'Visión'][orden - 1], texto: 'Texto de la tarjeta.',
+    encuadre: 'centro', idImagen: null, imagen: null, rowVersion: `AAAAAAAATA${orden}=`,
+  })),
+  '/api/v1/nosotros/trayectoria': { formacion: null, anioInicioOficio: null, completa: false, rowVersion: 'AAAAAAAATRA=' },
+  '/api/v1/nosotros/hitos': [],
+  '/api/v1/testimonios': [],
+  // Cierre de la fase 20: la nota y el total de Google (panel), el QR vigente del local y el estado de la cola de correos.
+  '/api/v1/testimonios/resumen': { notaPromedio: 4.8, totalResenas: 37, rowVersion: 'AAAAAAAARRG=' },
+  '/api/v1/cartel-digital/qr': { codigo: 'QrDePrueba1234AB', fechaGeneracion: fecha(0, 2) },
+  '/api/v1/correos/estado-cola': { enPausa: false, motivo: null, pendientes: 0 },
+  // Fase 20: solicitud sin cuenta (202, sin comprobante ni precios).
+  '/api/v1/publico/solicitudes': { recibida: true, mensaje: 'Recibimos tu solicitud. Te enviamos el número a tu correo y te contactaremos por teléfono o WhatsApp para conversar tu cotización.' },
   '/api/v1/categorias': [{ idCategoria: 1, nombre: 'Impresión y publicidad gráfica' }, { idCategoria: 2, nombre: 'Letreros y estructuras' }],
-  // Fase 12B: el dashboard de gestión (cifras simuladas con el formato del contrato).
-  ...Object.fromEntries(['resumen', 'evolucion', 'cobranza', 'embudo', 'demanda', 'por-cobrar']
-    .map((r) => [`/api/v1/indicadores/${r}`, (parametros) => respuestaIndicadores(r, parametros)])),
-  // Fase 13B: los tres reportes (documentos con el formato del contrato).
-  ...Object.fromEntries(Object.entries(DOCUMENTOS).map(([r, documento]) => [`/api/v1/reportes/${r}`, documento])),
+  // Fase 20: el dashboard de gestión, una sola consulta (cifras simuladas con el formato del contrato).
+  '/api/v1/indicadores/tablero': (parametros) => respuestaTablero(parametros),
 };
 
 // ── Fase 7: solicitudes, adjuntos y clientes ──
@@ -115,9 +135,9 @@ export const diaChile = (dias) => {
   return new Date(Date.UTC(a, m - 1, d + dias)).toISOString().slice(0, 10);
 };
 export const MATERIALES = [
-  { idMaterial: 1, nombre: 'Acrílico 3 mm', unidadMedida: 'm2', costoUnitarioAprox: 18500, activo: true },
-  { idMaterial: 2, nombre: 'Vinilo impreso', unidadMedida: 'm2', costoUnitarioAprox: 9900, activo: true },
-  { idMaterial: 3, nombre: 'Perfil de aluminio', unidadMedida: 'ml', costoUnitarioAprox: 4200, activo: false },
+  { idMaterial: 1, nombre: 'Acrílico 3 mm', unidadMedida: 'm²', costoUnitarioAprox: 18500, activo: true },
+  { idMaterial: 2, nombre: 'Vinilo impreso', unidadMedida: 'm²', costoUnitarioAprox: 9900, activo: true },
+  { idMaterial: 3, nombre: 'Perfil de aluminio', unidadMedida: 'm', costoUnitarioAprox: 4200, activo: false },
 ];
 export const EMPLEADOS = [
   { idEmpleado: 1, nombre: 'Marta', apellido: 'Fuentes', rol: 'dueño', activo: true },
@@ -331,6 +351,19 @@ Object.assign(RESPUESTAS, {
 });
 export const IMAGEN_PRUEBA = 'public/marca/logo-lh-256.webp';
 
+/**
+ * Fase 19: /ingresar y /cuenta/registro cargan el script de Google al abrir. Las pruebas nunca contactan a Google: se entrega
+ * un reemplazo mínimo de `google.accounts.id` (e2e/google.spec.js prueba el ingreso con Google en detalle).
+ */
+const GOOGLE_SIMULADO = `window.google = { accounts: { id: {
+  initialize() {}, cancel() {}, disableAutoSelect() {},
+  renderButton(elemento) { const b = document.createElement('button'); b.type = 'button'; b.textContent = 'Botón de Google simulado'; elemento.replaceChildren(b); },
+} } };`;
+export function simularGoogle(page) {
+  return page.route('https://accounts.google.com/**', (ruta) => ruta.fulfill({ contentType: 'text/javascript', body: GOOGLE_SIMULADO }));
+}
+RESPUESTAS['/api/v1/auth/google/nonce'] = { nonce: 'nonce-e2e', venceEn: '2099-01-01T00:00:00Z' };
+
 export function tokenDePrueba() {
   const carga = Buffer.from(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + 3600 })).toString('base64url');
   return `cabecera.${carga}.firma`;
@@ -349,6 +382,7 @@ export const MI_CUENTA = {
  * POST /auth/renovar. La marca de sessionStorage le dice que hay sesión; la API simulada entrega el token.
  */
 export async function conSesion(page, sesion, extras = {}) {
+  await simularGoogle(page);
   await page.route('**/api/v1/**', (ruta) => {
     const destino = destinoDe(ruta);
     if (destino === '/api/v1/auth/renovar') return ruta.fulfill({ json: { token: tokenDePrueba(), ...sesion } });

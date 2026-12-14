@@ -9,9 +9,37 @@ namespace LetrerosHerreraSYNCTIMEapi.Infraestructura.Correo;
 
 // El proveedor respondio con un error. Solo guarda el codigo HTTP: el cuerpo de un error suele repetir el correo del destinatario o datos de
 // la cuenta, y ese texto terminaria en la base (ultimo_error) o en los registros (ClasificadorFallos solo usa el codigo).
-public sealed class FalloApiCorreoException(int estado) : Exception("El proveedor de correo rechazo el envio.")
+// Fase 20 (Fase 8): tambien el codigo propio del proveedor («unauthorized», «permission_denied»...), ya filtrado por CodigoProveedorCorreo.
+public sealed class FalloApiCorreoException(int estado, string? codigoProveedor = null) : Exception("El proveedor de correo rechazo el envio.")
 {
     public int Estado { get; } = estado;
+    public string? CodigoProveedor { get; } = codigoProveedor;
+}
+
+// Fase 20 (Fase 8): del cuerpo de un error de Brevo ({"code":"unauthorized","message":"..."}) se guarda SOLO «code», y solo si es una
+// palabra corta en minusculas y guiones bajos: el mensaje puede traer la IP o el correo, y nunca se conserva.
+public static partial class CodigoProveedorCorreo
+{
+    public static string? Leer(string? cuerpo)
+    {
+        if (string.IsNullOrWhiteSpace(cuerpo))
+            return null;
+        try
+        {
+            using var json = JsonDocument.Parse(cuerpo);
+            if (json.RootElement.ValueKind == JsonValueKind.Object
+                && json.RootElement.TryGetProperty("code", out var codigo) && codigo.ValueKind == JsonValueKind.String
+                && codigo.GetString() is { } texto && CodigoValido().IsMatch(texto))
+                return texto;
+        }
+        catch (JsonException)
+        {
+        }
+        return null;
+    }
+
+    [GeneratedRegex("^[a-z_]{2,40}$")]
+    private static partial Regex CodigoValido();
 }
 
 // Fase 16C-1 (H11, D8): envio real por HTTPS con la API transaccional de Brevo (https://developers.brevo.com/reference/send-transac-email).
@@ -66,7 +94,19 @@ public sealed partial class EnviadorCorreoApi(IOptions<OpcionesCorreo> opciones,
         {
             using var respuesta = await fabrica.CreateClient(NombreDelCliente).SendAsync(peticion, HttpCompletionOption.ResponseHeadersRead, limite.Token);
             if (!respuesta.IsSuccessStatusCode)
-                throw new FalloApiCorreoException((int)respuesta.StatusCode);
+            {
+                // Solo los primeros 2 KB del cuerpo y solo para leer su codigo: el texto no se guarda ni se registra.
+                string? cuerpo = null;
+                try
+                {
+                    var leido = await respuesta.Content.ReadAsStringAsync(limite.Token);
+                    cuerpo = leido.Length > 2048 ? leido[..2048] : leido;
+                }
+                catch (Exception e) when (e is HttpRequestException or IOException)
+                {
+                }
+                throw new FalloApiCorreoException((int)respuesta.StatusCode, CodigoProveedorCorreo.Leer(cuerpo));
+            }
         }
         catch (OperationCanceledException e) when (!ct.IsCancellationRequested)
         {

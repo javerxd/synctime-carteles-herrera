@@ -15,6 +15,8 @@ import { RequiereCliente, RequierePersonal } from './sesion/Guardas';
 const Portada = lazy(() => import('./paginas/publicas/Portada'));
 const Consultas = lazy(() => import('./paginas/publicas/Consultas'));
 const Ingreso = lazy(() => import('./paginas/publicas/Ingreso'));
+const Cotizar = lazy(() => import('./paginas/publicas/Cotizar'));
+const QrPuerta = lazy(() => import('./paginas/publicas/QrPuerta'));
 const DocumentoLegal = lazy(() => import('./paginas/publicas/legales/DocumentoLegal'));
 const Registro = lazy(() => import('./paginas/cuenta/Registro'));
 const CompletarGoogle = lazy(() => import('./paginas/cuenta/CompletarGoogle'));
@@ -40,13 +42,14 @@ const ListaCotizaciones = lazy(() => import('./paginas/cotizaciones/ListaCotizac
 const FichaCotizacion = lazy(() => import('./paginas/cotizaciones/FichaCotizacion'));
 const EditorCotizacion = lazy(() => import('./paginas/cotizaciones/EditorCotizacion'));
 const EstadoLocal = lazy(() => import('./paginas/panel/EstadoLocal'));
-const Indicadores = lazy(() => import('./paginas/indicadores/Indicadores'));
-const Reportes = lazy(() => import('./paginas/reportes/Reportes'));
 const Perfil = lazy(() => import('./paginas/panel/Perfil'));
 const ConfirmarDestino = lazy(() => import('./paginas/avisosTaller/ConfirmarDestino'));
 const Mantenedores = lazy(() => import('./paginas/mantenedores/Mantenedores'));
 const InicioMantenedores = lazy(() => import('./paginas/mantenedores/Mantenedores').then((m) => ({ default: m.InicioMantenedores })));
 const ListaMantenedor = lazy(() => import('./paginas/mantenedores/ListaMantenedor'));
+// Fase 20: el contenido de la portada («Sobre nosotros» con su trayectoria, y las reseñas de Google).
+const PortadaNosotros = lazy(() => import('./paginas/mantenedores/PortadaNosotros').then((m) => ({ default: m.PortadaNosotros })));
+const PanelResenasGoogle = lazy(() => import('./paginas/mantenedores/PortadaNosotros').then((m) => ({ default: m.PanelResenasGoogle })));
 const EditorMantenedor = lazy(() => import('./paginas/mantenedores/EditorMantenedor'));
 const Empleados = lazy(() => import('./paginas/empleados/Empleados'));
 const FichaEmpleado = lazy(() => import('./paginas/empleados/Empleados').then((m) => ({ default: m.FichaEmpleado })));
@@ -87,6 +90,10 @@ export default function App() {
             <Route element={<EstructuraPublica />}>
               <Route index element={enCarga(<Portada />)} />
               <Route path="consultas" element={enCarga(<Consultas />)} />
+              {/* Fase 20: solicitar una cotización sin cuenta (con sesión de cliente, el formulario de su cuenta). */}
+              <Route path="cotizar" element={enCarga(<Cotizar />)} />
+              {/* Fase 20 (Personal): el QR de la puerta con su código; uno regenerado deja de servir. */}
+              <Route path="qr/:codigo" element={enCarga(<QrPuerta />)} />
               {/* Fase 18 (I): un solo ingreso para clientes y personal. Las direcciones antiguas llevan a él con su estado. */}
               <Route path="ingresar" element={enCarga(<Ingreso />)} />
               <Route path="ingresar/cliente" element={<AlIngreso />} />
@@ -136,12 +143,17 @@ export default function App() {
               <Route path="clientes" element={enCarga(<Clientes />)} />
               <Route path="clientes/nuevo" element={enCarga(<NuevoCliente />)} />
               <Route path="clientes/:id" element={enCarga(<FichaCliente />)} />
-              {/* Fase 13B: el operativo es de todo el personal; cada pestaña limita por rol (y la API también). */}
-              <Route path="reportes" element={enCarga(<Reportes />)} />
+              {/* Fase 20 (Fase 11): ya no hay un apartado de reportes; se exportan desde el dashboard. La dirección antigua
+                  lleva al panel. */}
+              <Route path="reportes" element={<Navigate to="/panel" replace />} />
+              {/* Fase 20: los indicadores viven ahora en el dashboard, la primera vista de la gestión. La dirección antigua lleva
+                  a cada uno a su inicio (el dashboard o el resumen del día), sin la página 403 de antes. */}
+              <Route path="indicadores" element={<Navigate to="/panel" replace />} />
               <Route element={<RequierePersonal roles={GESTION} />}>
-                <Route path="indicadores" element={enCarga(<Indicadores />)} />
                 <Route path="mantenedores" element={enCarga(<Mantenedores />)}>
                   <Route index element={enCarga(<InicioMantenedores />)} />
+                  <Route path="sobre-nosotros" element={enCarga(<PortadaNosotros />)} />
+                  <Route path="testimonios" element={enCarga(<PanelResenasGoogle />)} />
                   <Route path=":tipo" element={enCarga(<ListaMantenedor />)} />
                 </Route>
                 <Route path="mantenedores/:tipo/nuevo" element={enCarga(<EditorMantenedor />)} />

@@ -106,7 +106,7 @@ export default function RostrosRegistrados() {
           </Boton>
         )}
         {puedeDesactivar(fila) && (
-          <Boton variante="fantasma" tamano="compacto" iconoInicio={Trash2} aria-label={`Desactivar el rostro de ${fila.nombre}`}
+          <Boton variante="peligro" tamano="compacto" iconoInicio={Trash2} aria-label={`Desactivar el rostro de ${fila.nombre}`}
             onClick={() => setDesactivando(fila)}>
             Desactivar
           </Boton>

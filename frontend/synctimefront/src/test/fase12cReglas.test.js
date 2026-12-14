@@ -1,72 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { OPCIONES_TESELAS, URL_TESELAS } from '../paginas/publicas/mapa/teselas';
 import { estadoCartel } from '../paginas/publicas/cartel/estadoCartel';
-import { filtrarTrabajos, normalizar } from '../paginas/publicas/vitrina/reglasVitrina';
 import { rutaInterna } from '../sesion/rutas';
 
-// Fase 12C: las reglas puras del portal público (búsqueda de la vitrina, cartel, mapa e ingreso).
+// Fase 12C: las reglas puras del portal público (cartel, mapa e ingreso; la búsqueda de la vitrina salió en la fase 20).
 const leer = (ruta) => readFileSync(resolve(process.cwd(), ruta), 'utf8');
-
-const trabajo = (id, titulo, categoria, tipoLetrero = 'Letrero') => ({
-  idCatalogo: id, titulo, tipoLetrero, categoria: { idCategoria: [...categoria].reduce((n, c) => n + c.charCodeAt(0), 0), nombre: categoria },
-});
-const TRABAJOS = [
-  trabajo(1, 'Letrero luminoso para panadería', 'Luminosos', 'Caja de luz'),
-  trabajo(2, 'Señalización de bodega', 'Señalética', 'Señal vial'),
-  trabajo(3, 'Vinilo para vitrina', 'Vinilos', 'Vinilo de corte'),
-  trabajo(4, 'Panel de señal vial', 'Señalética', 'Panel'),
-  trabajo(5, 'Rotulación de camioneta', 'Vehículos', 'Vinilo'),
-];
-const titulos = (lista) => lista.map((t) => t.titulo);
-
-describe('búsqueda de la vitrina (decisión 5: «contiene»)', () => {
-  it('normaliza sin tildes ni mayúsculas', () => {
-    expect(normalizar('  Señalización ')).toBe('senalizacion');
-    expect(normalizar('PANADERÍA')).toBe('panaderia');
-    expect(normalizar(null)).toBe('');
-  });
-
-  it('sin texto ni categoría devuelve todos, en su orden', () => {
-    expect(filtrarTrabajos(TRABAJOS, {})).toEqual(TRABAJOS);
-  });
-
-  it('«señal» encuentra «Señalización» sin importar tildes, y no «Vinilo»', () => {
-    expect(titulos(filtrarTrabajos(TRABAJOS, { texto: 'senal' }))).toEqual(['Señalización de bodega', 'Panel de señal vial']);
-    expect(titulos(filtrarTrabajos(TRABAJOS, { texto: 'SEÑAL' }))).toEqual(['Señalización de bodega', 'Panel de señal vial']);
-  });
-
-  it('primero los títulos que empiezan con lo escrito, luego los que lo contienen', () => {
-    const lista = titulos(filtrarTrabajos(TRABAJOS, { texto: 'pan' }));
-    expect(lista).toEqual(['Panel de señal vial', 'Letrero luminoso para panadería']);
-  });
-
-  it('busca también en el tipo de letrero y en la categoría', () => {
-    expect(titulos(filtrarTrabajos(TRABAJOS, { texto: 'caja de luz' }))).toEqual(['Letrero luminoso para panadería']);
-    expect(titulos(filtrarTrabajos(TRABAJOS, { texto: 'vehiculos' }))).toEqual(['Rotulación de camioneta']);
-  });
-
-  it('se combina con la categoría', () => {
-    const categoria = TRABAJOS[1].categoria.idCategoria;
-    expect(titulos(filtrarTrabajos(TRABAJOS, { categoria }))).toEqual(['Señalización de bodega', 'Panel de señal vial']);
-    expect(titulos(filtrarTrabajos(TRABAJOS, { categoria, texto: 'bodega' }))).toEqual(['Señalización de bodega']);
-    expect(filtrarTrabajos(TRABAJOS, { categoria, texto: 'vinilo' })).toEqual([]);
-  });
-
-  it('con varias palabras exige todas, en cualquier orden', () => {
-    expect(titulos(filtrarTrabajos(TRABAJOS, { texto: 'letrero panaderia' }))).toEqual(['Letrero luminoso para panadería']);
-    expect(titulos(filtrarTrabajos(TRABAJOS, { texto: 'panaderia luminoso' }))).toEqual(['Letrero luminoso para panadería']);
-    expect(filtrarTrabajos(TRABAJOS, { texto: 'letrero bodega' })).toEqual([]);
-  });
-
-  it('sin coincidencias devuelve una lista vacía', () => {
-    expect(filtrarTrabajos(TRABAJOS, { texto: 'zzz' })).toEqual([]);
-  });
-
-  it('un trabajo sin categoría ni tipo no rompe la búsqueda', () => {
-    expect(filtrarTrabajos([{ idCatalogo: 9, titulo: 'Solo título' }], { texto: 'solo' })).toHaveLength(1);
-  });
-});
 
 describe('cartel del local', () => {
   it('dice solo «Abierto» o «Cerrado»', () => {
@@ -86,19 +24,11 @@ describe('cartel del local', () => {
   });
 });
 
-describe('mapa «Cómo llegar» (diagnóstico del 403)', () => {
-  it('las teselas se piden con política de referencia y atribución', () => {
-    expect(URL_TESELAS).toMatch(/\{z\}\/\{x\}\/\{y\}/);
-    expect(OPCIONES_TESELAS.referrerPolicy).toBe('strict-origin-when-cross-origin');
-    expect(OPCIONES_TESELAS.attribution).toMatch(/OpenStreetMap/);
-  });
-
-  it('la página ya no apaga el Referer: causa del bloqueo de OpenStreetMap', () => {
+describe('política de referencia de la página', () => {
+  it('no apaga el Referer: los mapas de Google lo necesitan', () => {
     const html = leer('index.html');
     expect(html).not.toMatch(/name="referrer"\s+content="no-referrer"/);
     expect(html).toMatch(/name="referrer"\s+content="strict-origin-when-cross-origin"/);
-    // La CSP sigue permitiendo solo ese servidor de teselas.
-    expect(html).toMatch(/img-src [^;]*https:\/\/tile\.openstreetmap\.org/);
   });
 });
 

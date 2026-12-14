@@ -243,7 +243,7 @@ public sealed class ServicioCodigosCuenta(
     }
 
     // Siempre termina igual, exista o no la cuenta: la respuesta no revela quien tiene cuenta.
-    public async Task SolicitarRecuperacionAsync(string tipo, string? correoEscrito, CancellationToken ct)
+    public async Task SolicitarRecuperacionAsync(string? tipo, string? correoEscrito, CancellationToken ct)
     {
         var correoNormalizado = NormalizarCorreo(correoEscrito);
         if (!Reglas.EsCorreo(correoNormalizado))
@@ -275,7 +275,7 @@ public sealed class ServicioCodigosCuenta(
         await EncolarAsync(CorreosDeCuenta.Recuperacion(cuenta.Correo, cuenta.Nombre, codigo, MinutosRecuperacion, opcionesCorreo.Value.ContactoTaller), ct);
     }
 
-    public async Task<ResultadoRestablecer> RestablecerAsync(string tipo, string? correoEscrito, string? codigoEscrito, string? passwordNueva, CancellationToken ct)
+    public async Task<ResultadoRestablecer> RestablecerAsync(string? tipo, string? correoEscrito, string? codigoEscrito, string? passwordNueva, CancellationToken ct)
     {
         if (AuthService.ProblemaPassword(passwordNueva) is { } problema)
             return new ResultadoRestablecer.PasswordInvalida(problema);
@@ -329,6 +329,8 @@ public sealed class ServicioCodigosCuenta(
             if (cliente is null)
                 return new ResultadoRestablecer.Invalido();
             cliente.PasswordHash = hash;
+            // Fase 20: quien cotizo sin cuenta queda registrado al crear su contraseña.
+            cliente.Registrado = true;
             // Recibir el codigo en ese correo prueba que es suyo.
             if (string.Equals(cliente.Email, registro.Correo, StringComparison.OrdinalIgnoreCase))
                 cliente.FechaVerificacionCorreo ??= ahora;
@@ -348,12 +350,18 @@ public sealed class ServicioCodigosCuenta(
 
     private sealed record CuentaEncontrada(TitularSesion Titular, string Correo, string Nombre);
 
-    private async Task<CuentaEncontrada?> BuscarCuentaAsync(string tipo, string correoNormalizado, CancellationToken ct)
+    private async Task<CuentaEncontrada?> BuscarCuentaAsync(string? tipo, string correoNormalizado, CancellationToken ct)
     {
+        // Fase 20: sin tipo (la recuperacion unica), primero el personal y luego los clientes. Si el mismo correo esta en
+        // las dos tablas, se recupera la cuenta del personal.
+        if (tipo is null)
+            return await BuscarCuentaAsync(TipoPersonal, correoNormalizado, ct) ?? await BuscarCuentaAsync(TipoCliente, correoNormalizado, ct);
         if (tipo == TipoCliente)
             return await db.Clientes.AsNoTracking()
-                // Fase 14A: quien nacio con Google crea su contraseña con este mismo codigo (RFU05).
-                .Where(c => c.Email == correoNormalizado && c.Activo && (c.PasswordHash != null || c.IdentidadesExternas.Any()))
+                // Fase 14A: quien nacio con Google crea su contraseña con este mismo codigo (RFU05). Fase 20: tambien quien cotizo
+                // sin cuenta con ese correo (lo escribio la misma persona, no el personal); asi crea su acceso y ve sus solicitudes.
+                .Where(c => c.Email == correoNormalizado && c.Activo && c.InhabilitadoEn == null
+                    && (c.PasswordHash != null || c.IdentidadesExternas.Any() || c.Solicitudes.Any(s => s.SolicitanteCorreo == c.Email && !s.CorreoDistinto)))
                 .Select(c => new CuentaEncontrada(TitularSesion.DeCliente(c.IdCliente), c.Email!, c.Nombre))
                 .FirstOrDefaultAsync(ct);
         if (tipo == TipoPersonal)
@@ -427,7 +435,8 @@ public abstract record ResultadoCuenta
 {
     public sealed record Lista(Cliente Cliente) : ResultadoCuenta;
     public sealed record Invalida(IReadOnlyDictionary<string, string[]> Errores) : ResultadoCuenta;
-    public sealed record Conflicto(string Mensaje) : ResultadoCuenta;
+    // Fase 20: el código dice al frontend qué hacer (activar_con_codigo, cuenta_deshabilitada); sin él, el «conflicto» de siempre.
+    public sealed record Conflicto(string Mensaje, string Codigo = "conflicto") : ResultadoCuenta;
     public sealed record NoEncontrada : ResultadoCuenta;
 }
 
@@ -441,6 +450,13 @@ public sealed class ServicioMiCuenta(
 {
     public const string MensajeTelefonoDelTaller =
         "Ese teléfono o ese RUT ya están registrados en el taller. Pide en el local que activen tu acceso web: así nadie puede quedarse con tus pedidos sabiendo solo tu número.";
+
+    // Fase 20: el correo es de quien cotizo sin cuenta. Crea su acceso con el codigo que llega a ese correo.
+    public const string CodigoActivarConCodigo = "activar_con_codigo";
+    public const string MensajeActivarConCodigo =
+        "Ya recibimos solicitudes con ese correo. Crea tu acceso con «¿Olvidaste tu contraseña?»: te enviaremos un código a ese correo para elegir tu contraseña.";
+    public const string MensajeCorreoDeshabilitado =
+        "Ese correo es de una cuenta deshabilitada. Para crear una cuenta nueva usa otro correo y otro teléfono.";
 
     public const string MensajeGoogleYaRegistrado = "Ya existe una cuenta con ese correo o con ese Google. Vuelve a ingresar con Google o con tu contraseña.";
 
@@ -465,7 +481,21 @@ public sealed class ServicioMiCuenta(
 
         var telefono = ValidacionCuenta.NormalizarTelefono(datos.Telefono)!;
         var rut = ValidacionCuenta.NormalizarRut(datos.Rut);
-        if (await db.Clientes.AnyAsync(c => c.Email == correo, ct))
+        var conElCorreo = await db.Clientes.AsNoTracking().Where(c => c.Email == correo)
+            .Select(c => new
+            {
+                c.Activo,
+                TieneAccesoWeb = c.PasswordHash != null || c.IdentidadesExternas.Any(),
+                CotizoSinCuenta = c.Solicitudes.Any(s => s.SolicitanteCorreo == c.Email && !s.CorreoDistinto)
+            })
+            .FirstOrDefaultAsync(ct);
+        if (conElCorreo is { Activo: false })
+            return new ResultadoCuenta.Conflicto(MensajeCorreoDeshabilitado, Negocio.Cuentas.CuentaDeshabilitada.Codigo);
+        if (conElCorreo is { TieneAccesoWeb: false, CotizoSinCuenta: true })
+            return new ResultadoCuenta.Conflicto(MensajeActivarConCodigo, CodigoActivarConCodigo);
+        // Fase 20: el correo de una persona del taller tampoco sirve para una cuenta de cliente (mismo mensaje: no se
+        // revela que es del personal).
+        if (conElCorreo is not null || await db.Empleados.AnyAsync(e => e.Email == correo, ct))
             return new ResultadoCuenta.Conflicto("Ya existe una cuenta con ese correo. Ingresa o recupera tu contraseña.");
         // Telefono y RUT dan el mismo mensaje: no se confirma cual de los dos dato ya conoce el taller.
         if (await db.Clientes.AnyAsync(c => c.Telefono == telefono || (rut != null && c.Rut == rut), ct))
@@ -589,7 +619,7 @@ public sealed class ServicioMiCuenta(
             return new ResultadoCuenta.Invalida(new Dictionary<string, string[]> { ["passwordActual"] = [MensajePasswordActual] });
         if (string.Equals(correo, cliente.Email, StringComparison.OrdinalIgnoreCase))
             return new ResultadoCuenta.Lista(cliente);
-        if (await db.Clientes.AnyAsync(c => c.Email == correo && c.IdCliente != idCliente, ct))
+        if (await db.Clientes.AnyAsync(c => c.Email == correo && c.IdCliente != idCliente, ct) || await db.Empleados.AnyAsync(e => e.Email == correo, ct))
             return new ResultadoCuenta.Conflicto("Ese correo ya está en uso en otra cuenta.");
 
         var anterior = cliente.Email;

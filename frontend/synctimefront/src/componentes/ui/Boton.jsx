@@ -5,8 +5,9 @@ import estilos from './Boton.module.css';
 const ICONO = { size: 18, strokeWidth: 1.75, 'aria-hidden': true };
 
 /**
- * Botón del sistema. Variantes: primario (naranja, la acción principal de la pantalla), secundario,
- * fantasma y peligro.
+ * Botón del sistema. Variantes (fase 20): primario (naranja, la acción principal o «Siguiente»), crear (verde,
+ * crear algo nuevo), peligro (rojo: deshabilitar, eliminar, anular o rechazar), fantasma (transparente: volver o
+ * cancelar sin hacer nada), secundario y whatsapp (verde con texto y logo blancos).
  *
  * - `aria-disabled`: inactivo pero enfocable (por ejemplo, «Elegir archivos» al llegar al tope), para que el
  *   foco no se pierda; quien lo usa decide qué hace el clic.
@@ -52,6 +53,8 @@ export function Boton({
       disabled={esBoton ? disabled : undefined}
       aria-disabled={inactivo || resto['aria-disabled'] === 'true' || resto['aria-disabled'] === true ? 'true' : undefined}
       aria-busy={cargando ? 'true' : undefined}
+      // Colores de marca que eligió el taller (14-12-2026): las pruebas de contraste los saltan a propósito.
+      data-color-de-marca={variante === 'whatsapp' ? '' : undefined}
       onClick={manejarClic}
       className={unirClases(
         estilos.boton,

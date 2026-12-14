@@ -23,12 +23,13 @@ public static class ProcesadorImagenes
     private const int Calidad = 82;
     private static readonly SKSamplingOptions Muestreo = new(SKFilterMode.Linear, SKMipmapMode.Linear);
 
-    public static ImagenProcesada Procesar(byte[] datos)
+    // `ampliado`: los adjuntos de las solicitudes también aceptan GIF (su primer cuadro) y BMP (fase 20).
+    public static ImagenProcesada Procesar(byte[] datos, bool ampliado = false)
     {
         if (datos.LongLength > ReglasImagen.MaxBytes)
             throw new ImagenInvalidaException(ReglasImagen.MensajeTamano);
 
-        var formato = ReglasImagen.Detectar(datos);
+        var formato = ReglasImagen.Detectar(datos, ampliado);
         if (formato == FormatoImagen.Desconocido)
             throw new ImagenInvalidaException(ReglasImagen.MensajeFormato);
 
@@ -42,7 +43,7 @@ public static class ProcesadorImagenes
         if (info.Width <= 0 || info.Height <= 0)
             throw new ImagenInvalidaException(ReglasImagen.MensajeDanada);
         if (info.Width > ReglasImagen.MaxLado || info.Height > ReglasImagen.MaxLado || pixeles > ReglasImagen.MaxPixeles
-            || (formato == FormatoImagen.Png && pixeles > ReglasImagen.MaxPixelesPng))
+            || ((formato is FormatoImagen.Png or FormatoImagen.Gif or FormatoImagen.Bmp) && pixeles > ReglasImagen.MaxPixelesPng))
             throw new ImagenInvalidaException(ReglasImagen.MensajeDemasiadoGrande);
 
         // JPEG y WebP pueden decodificarse ya reducidos (nunca por debajo de lo que se necesita).
@@ -74,6 +75,8 @@ public static class ProcesadorImagenes
     {
         FormatoImagen.Jpeg => SKEncodedImageFormat.Jpeg,
         FormatoImagen.Png => SKEncodedImageFormat.Png,
+        FormatoImagen.Gif => SKEncodedImageFormat.Gif,
+        FormatoImagen.Bmp => SKEncodedImageFormat.Bmp,
         _ => SKEncodedImageFormat.Webp
     };
 

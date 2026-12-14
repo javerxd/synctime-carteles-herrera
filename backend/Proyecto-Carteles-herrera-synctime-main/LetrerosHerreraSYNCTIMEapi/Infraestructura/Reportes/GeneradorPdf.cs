@@ -7,7 +7,7 @@ namespace LetrerosHerreraSYNCTIMEapi.Infraestructura.Reportes;
 
 // Fase 13A (RFS10, RNFP18, S18): el reporte como PDF (PDFsharp y MigraDoc, MIT). Hoja A4 horizontal con titulo, fecha de emision y
 // filtros aplicados; cada tabla con su encabezado repetido en cada pagina y su fila de totales; «Página X de Y» al pie. El texto es
-// TEXTO (fuente incrustada, seleccionable), no una imagen. En el gerencial, cada grafico va como imagen sobre la tabla de sus datos.
+// TEXTO (fuente incrustada, seleccionable), no una imagen. En el dashboard, cada grafico va como imagen sobre la tabla de sus datos.
 // Limite conocido: no es un PDF accesible etiquetado (PDF/UA); queda anotado en docs/plan/desviaciones.md.
 public static class GeneradorPdf
 {

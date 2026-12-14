@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { Suspense, useEffect, useId, useRef, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, Save } from 'lucide-react';
 import { Aviso, Boton, Esqueleto, EstadoVacio, Tarjeta } from '../../componentes/ui';
@@ -9,7 +9,7 @@ import { AvisoConflicto } from '../compartidos/AvisoConflicto';
 import { useConflictoDeVersion } from '../compartidos/useConflictoDeVersion';
 import { Pagina404 } from '../errores/PaginasDeError';
 import { esPasswordIncorrecta, mensajeFallaGestion, textoPasswordIncorrecta } from '../compartidos/reautenticacion';
-import { campoDeConflicto, erroresDeApi, requierePasswordEmpleado, textoConflicto } from './reglasMantenedores';
+import { campoDeConflicto, erroresDeApi, MENSAJE_SOLO_DUENO, puedeGestionarPersona, requierePasswordEmpleado, textoConflicto } from './reglasMantenedores';
 import { MedidasYOpciones } from './MedidasYOpciones';
 import { baseDe, TIPOS } from './tipos';
 import { ZonaActivo, ZonaEliminar, ZonaVitrina } from './Zonas';
@@ -53,7 +53,7 @@ export default function EditorMantenedor({ tipo: tipoFijo }) {
       {consulta.error && (
         consulta.error.estado === 404
           ? <EstadoVacio titulo={`No encontramos ${tipo.entidad}`} descripcion="Puede que la dirección esté incompleta."
-            accion={<Boton como={Link} to={volver} variante="secundario">Volver al listado</Boton>} />
+            accion={<Boton como={Link} to={volver} variante="fantasma">Volver al listado</Boton>} />
           : (
             <Aviso tono="peligro" titulo="No pudimos cargar el registro"
               accion={<Boton variante="secundario" tamano="compacto" onClick={consulta.recargar}>Reintentar</Boton>}>
@@ -106,6 +106,8 @@ function Formulario({ tipo, registro, nuevo, id, alGuardar, alCambiarSucio }) {
   // La sesión expone el id del empleado como usuario.id (sesion.js, usuarioDesde).
   const esUnoMismo = tipo.clave === 'personal' && !nuevo && Number(registro?.idEmpleado) === Number(usuario?.id);
   const pidePassword = tipo.clave === 'personal' && !nuevo && requierePasswordEmpleado(form, registro);
+  // Fase 20 (Personal): el administrador no edita al dueño ni a otros administradores (la API respondería 403).
+  const sinPermiso = tipo.clave === 'personal' && !nuevo && !esUnoMismo && !puedeGestionarPersona(usuario?.rol, registro?.rol);
 
   if (registro !== registroVisto) {
     setRegistroVisto(registro);
@@ -225,8 +227,14 @@ function Formulario({ tipo, registro, nuevo, id, alGuardar, alCambiarSucio }) {
           resumen={actual ? `${tipo.nombreDe(actual)}${actual.activo === false ? ' (inactivo)' : ''}.` : null}
           alGuardarSobre={() => guardar(null, true)} alReintentar={version.detectar} alDescartar={descartar} />
         {estado.error && <Aviso tono="peligro" titulo={estado.error} />}
-        <Campos campo={campo} form={form} cambiar={cambiar} errores={errores} registro={registro} nuevo={nuevo}
-          deshabilitado={estado.guardando} esUnoMismo={esUnoMismo} pidePassword={pidePassword} alSubiendo={setSubiendo} />
+        {sinPermiso && <Aviso tono="info" titulo={MENSAJE_SOLO_DUENO} />}
+        <fieldset disabled={sinPermiso} className={estilos.sinMarco}>
+          <Suspense fallback={<Esqueleto lineas={6} />}>
+            <Campos campo={campo} form={form} cambiar={cambiar} errores={errores} registro={registro} nuevo={nuevo}
+              deshabilitado={estado.guardando || sinPermiso} esUnoMismo={esUnoMismo} pidePassword={pidePassword} alSubiendo={setSubiendo} />
+          </Suspense>
+        </fieldset>
+        {!sinPermiso && (
         <div className={estilosPanel.pieFormulario}>
           {subiendo && <p id={idMotivoGuardar} className={estilos.motivo}>{MENSAJE_SUBIENDO}</p>}
           <Boton type="submit" iconoInicio={Save} cargando={estado.guardando} textoCargando="Guardando…"
@@ -235,6 +243,7 @@ function Formulario({ tipo, registro, nuevo, id, alGuardar, alCambiarSucio }) {
             {nuevo ? 'Guardar' : 'Guardar cambios'}
           </Boton>
         </div>
+        )}
       </form>
     </Tarjeta>
   );

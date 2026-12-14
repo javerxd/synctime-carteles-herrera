@@ -1,7 +1,7 @@
 import { Aviso, Boton, EstadoVacio, TablaAdaptable } from '../../componentes/ui';
 import { panel } from '../../api/panel';
 import { useConsulta } from '../../utilidades/useConsulta';
-import { DIAS, equipoPorPersona, textoFranja } from './reglasLocal';
+import { DIAS, equipoPorPersona, textoAtencion } from './reglasLocal';
 import estilos from './Local.module.css';
 
 /** Gestión: la disponibilidad de todo el personal, una fila por persona y una columna por día. */
@@ -26,7 +26,7 @@ export function DisponibilidadEquipo() {
         if (!delDia.length) return <span className={estilos.sinFranja}>—<span className="solo-lectores">Sin franjas</span></span>;
         return (
           <span className={`cifras ${estilos.franjasEquipo}`}>
-            {delDia.map((f) => <span key={`${f.horaInicio}-${f.horaFin}`}>{textoFranja(f.horaInicio, f.horaFin)}</span>)}
+            {delDia.map((f) => <span key={`${f.horaInicio}-${f.horaFin}`}>{textoAtencion(p.nombre, f.horaInicio, f.horaFin)}</span>)}
           </span>
         );
       },

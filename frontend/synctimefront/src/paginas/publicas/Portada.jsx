@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import { Link, Navigate, useLocation } from 'react-router-dom';
 import { ArrowRight, Clock, Mail, MapPin, MessageSquareText, Navigation, Phone, Store } from 'lucide-react';
 import {
-  Aviso, Boton, Enlace, Esqueleto, IconoWhatsapp, Insignia, Tarjeta,
+  Aviso, Boton, Enlace, EnlaceFacebook, Esqueleto, IconoWhatsappBoton, Insignia, Tarjeta,
 } from '../../componentes/ui';
 import { publico } from '../../api/publico';
 import { enlaceTelefono, enlaceWhatsapp, TALLER } from '../../configuracion/taller';
@@ -14,14 +14,18 @@ import { franja, hora } from './horario';
 import { MapaUbicacion } from './mapa/MapaUbicacion';
 import { useEstadoLocal } from './useEstadoLocal';
 import { Servicios } from './Servicios';
-import { Vitrina } from './vitrina/Vitrina';
+import { LibroTrabajos } from './libro/LibroTrabajos';
+import { SobreNosotros } from './nosotros/SobreNosotros';
+import { ResenasGoogle } from './ResenasGoogle';
+import { BotonesMapa } from './BotonesMapa';
 import estilos from './Portada.module.css';
 
 /**
  * Portada pública, estructura «Mostrador» (elegida por el usuario el 13-11-2026): la propuesta de
  * valor y la acción principal a la izquierda; a la derecha, la ficha del mostrador con el estado del
- * local (horario en hora de Chile y cartel), el horario de hoy y cómo contactarnos. Debajo, la vitrina,
- * el horario semanal con el mapa y los canales de contacto. El formulario «Escríbenos» vive en /consultas
+ * local (horario en hora de Chile y cartel), el horario de hoy y cómo contactarnos. Fase 20 (revisión): debajo van
+ * Servicios, Sobre nosotros (con la trayectoria), Trabajos realizados (el libro), Reseñas en Google, el horario semanal,
+ * la ubicación con el mapa y los canales de contacto. Cada botón de acción aparece una sola vez. El formulario «Escríbenos» vive en /consultas
  * (fase 12C); el estado del local lo comparte la estructura pública con el cartel pequeño de la barra.
  */
 export default function Portada() {
@@ -29,7 +33,7 @@ export default function Portada() {
   const { hash, key } = useLocation();
   const ajustePendiente = useRef(null);
 
-  // Con un ancla (/#vitrina, /#horario) se baja a la sección, también al repetir el mismo enlace (cada
+  // Con un ancla (/#trabajos, /#horario) se baja a la sección, también al repetir el mismo enlace (cada
   // navegación trae otra key). Cuando llega el estado del local, la altura de arriba cambia: se ajusta
   // una sola vez, para no devolver al ancla a quien ya siguió bajando.
   useEffect(() => {
@@ -58,8 +62,8 @@ export default function Portada() {
               Letreros, rotulación y gráfica para tu negocio en Los Ángeles, del diseño a la instalación.
             </p>
             <div className={estilos.acciones}>
-              <BotonSolicitar />
-              <Boton como="a" href="#vitrina" variante="secundario" iconoFin={ArrowRight}>Ver catálogo</Boton>
+              <BotonSolicitar iconoEnAngosto />
+              <Boton como="a" href="#trabajos" variante="secundario" iconoFin={ArrowRight}>Ver trabajos</Boton>
             </div>
           </div>
           <Mostrador estado={estado} />
@@ -67,7 +71,9 @@ export default function Portada() {
       </section>
 
       <Servicios />
-      <Vitrina />
+      <SobreNosotros />
+      <LibroTrabajos />
+      <ResenasGoogle />
       <HorarioYUbicacion estado={estado} />
       <Ubicacion />
       <Contacto />
@@ -75,9 +81,10 @@ export default function Portada() {
   );
 }
 
+// Fase 20: sin botones propios. «Cómo llegar» está en «Dónde encontrarnos» y WhatsApp en «¿Tienes una consulta?» y en
+// el botón flotante: repetirlos aquí era duplicar acciones.
 function Mostrador({ estado }) {
   const datos = estado.datos;
-  const whatsapp = enlaceWhatsapp();
   const telefono = enlaceTelefono();
   return (
     <Tarjeta como="aside" aria-labelledby="titulo-mostrador" className={estilos.mostrador}>
@@ -103,15 +110,11 @@ function Mostrador({ estado }) {
             <Enlace href={`mailto:${TALLER.correo}`}>{TALLER.correo}</Enlace>
           </li>
         )}
+        <li>
+          <Navigation size={18} strokeWidth={1.75} aria-hidden="true" />
+          <Enlace href="#ubicacion">Ver en el mapa</Enlace>
+        </li>
       </ul>
-      <div className={estilos.accionesMostrador}>
-        <Boton como="a" href="#ubicacion" variante="secundario" tamano="compacto" iconoInicio={MapPin}>Cómo llegar</Boton>
-        {whatsapp && (
-          <Boton como="a" href={whatsapp} target="_blank" rel="noopener noreferrer" variante="secundario" tamano="compacto" iconoInicio={IconoWhatsapp}>
-            Escribir por WhatsApp<span className="solo-lectores"> (se abre en otra pestaña)</span>
-          </Boton>
-        )}
-      </div>
     </Tarjeta>
   );
 }
@@ -127,7 +130,7 @@ function HorarioYUbicacion({ estado }) {
     <section className={estilos.seccion} aria-label="Horario de atención">
       <div className={estilos.contenedorSimple}>
         <div id="horario">
-          <h2 className={estilos.tituloBloque}>Horario de atención</h2>
+          <h2 className={estilos.tituloSeccion}>Horario de <strong>atención</strong></h2>
           {estado.cargando && <Esqueleto lineas={7} />}
           {estado.error && <Aviso tono="aviso" titulo="No pudimos cargar el horario" />}
           {datos && (
@@ -136,7 +139,8 @@ function HorarioYUbicacion({ estado }) {
                 <caption className="solo-lectores">Horario semanal de atención</caption>
                 <tbody>
                   {datos.semana.map((dia) => (
-                    <tr key={dia.diaSemana} className={dia.diaSemana === hoy ? estilos.hoy : undefined}>
+                    // Fase 20: cada fila se resalta al pasar el mouse o al llegar con el teclado (Tab).
+                    <tr key={dia.diaSemana} tabIndex={0} className={dia.diaSemana === hoy ? `${estilos.fila} ${estilos.hoy}` : estilos.fila}>
                       <th scope="row">
                         {dia.nombreDia}
                         {dia.diaSemana === hoy && <Insignia tono="neutro" className={estilos.marcaHoy}>Hoy</Insignia>}
@@ -164,12 +168,6 @@ function HorarioYUbicacion({ estado }) {
     </section>
   );
 }
-
-const ABRIR_EN = [
-  { nombre: 'Google Maps', enlace: () => TALLER.mapa },
-  { nombre: 'Waze', enlace: ({ latitud, longitud }) => `https://waze.com/ul?ll=${latitud},${longitud}&navigate=yes` },
-  { nombre: 'Apple Maps', enlace: ({ latitud, longitud }) => `https://maps.apple.com/?daddr=${latitud},${longitud}` },
-];
 
 /**
  * Fase 19 (pedido del usuario, con dos referencias de diseño): «Dónde encontrarnos». A la izquierda la ficha
@@ -206,18 +204,7 @@ function Ubicacion() {
                 </span>
               )}
             </address>
-            <Boton como="a" href={TALLER.mapa} target="_blank" rel="noopener noreferrer" iconoInicio={Navigation} className={estilos.botonRuta}>
-              Cómo llegar<span className="solo-lectores"> (abre Google Maps en otra pestaña)</span>
-            </Boton>
-            <ul className={estilos.appsMapa} aria-label="Abrir la ubicación en otra app">
-              {ABRIR_EN.map(({ nombre, enlace }) => (
-                <li key={nombre}>
-                  <a className={estilos.chipMapa} href={enlace(TALLER.coordenadas)} target="_blank" rel="noopener noreferrer">
-                    {nombre}<span className="solo-lectores"> (se abre en otra pestaña)</span>
-                  </a>
-                </li>
-              ))}
-            </ul>
+            <BotonesMapa />
           </Tarjeta>
         </div>
         <MapaUbicacion />
@@ -243,7 +230,7 @@ function Contacto() {
         <div className={estilos.canales}>
           <Boton como={Link} to="/consultas" variante="secundario" iconoInicio={MessageSquareText}>Escribir una consulta</Boton>
           {whatsapp && (
-            <Boton como="a" href={whatsapp} target="_blank" rel="noopener noreferrer" variante="secundario" iconoInicio={IconoWhatsapp}>
+            <Boton como="a" href={whatsapp} target="_blank" rel="noopener noreferrer" variante="whatsapp" iconoInicio={IconoWhatsappBoton}>
               Escribir por WhatsApp<span className="solo-lectores"> (se abre en otra pestaña)</span>
             </Boton>
           )}
@@ -255,6 +242,7 @@ function Contacto() {
           {TALLER.correo && (
             <li><Mail size={16} strokeWidth={1.75} aria-hidden="true" /><Enlace href={`mailto:${TALLER.correo}`}>{TALLER.correo}</Enlace></li>
           )}
+          <li><EnlaceFacebook tamano={16} className={estilos.enlaceFacebook} /></li>
         </ul>
       </div>
     </section>

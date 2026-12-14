@@ -267,11 +267,12 @@ public sealed partial class GoogleFase14aTests(ApiFixture api)
         var (tokenMalo, nonceMalo) = await TokenAsync(NuevoSub(), NuevoCorreo(), c => c with { CorreoVerificado = false });
 
         var deBaja = await IngresarAsync(api.Cliente(), tokenDeBaja, nonceDeBaja).EsperarAsync(HttpStatusCode.Unauthorized);
-        var deInactiva = await IngresarAsync(api.Cliente(), tokenInactiva, nonceInactiva).EsperarAsync(HttpStatusCode.Unauthorized);
+        // Fase 20 (revisión de la profesora Morelia): la deshabilitada por el personal recibe el mensaje exacto (403).
+        var deInactiva = await IngresarAsync(api.Cliente(), tokenInactiva, nonceInactiva).EsperarAsync(HttpStatusCode.Forbidden);
         var invalido = await IngresarAsync(api.Cliente(), tokenMalo, nonceMalo).EsperarAsync(HttpStatusCode.Unauthorized);
 
         Assert.Equal(invalido.SinTraza(), deBaja.SinTraza());
-        Assert.Equal(invalido.SinTraza(), deInactiva.SinTraza());
+        Assert.Equal("cuenta_deshabilitada", Codigo(deInactiva));
         Assert.Equal("google_token_invalido", Codigo(invalido));
     }
 

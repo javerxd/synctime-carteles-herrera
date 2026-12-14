@@ -1,8 +1,8 @@
 # Modelo entidad-relación — LetreriaLosHerreraDB
 
-Estado del esquema: migración `HoraDeChileEnLaBase` (22-11-2026), la última de las 20; es el de la base de producción (Azure SQL) y el que crea el script. Revisado el 6-12-2026 (fase 17). Fuente única del esquema: el modelo de EF Core (`LetrerosHerreradbContext.cs`) y sus migraciones. El script completo para crear la base está en [`LetreriaLosHerreraDB.sql`](LetreriaLosHerreraDB.sql) y el detalle de cada columna en el [diccionario de datos](diccionario-de-datos.md).
+Estado del esquema: migración `ExportacionesSoloDelDashboard` (14-12-2026), la última de las 34; es el de la demo y el que crea el script (producción llega a él con `migrar.yml`). Revisado el 14-12-2026 (cierre de la fase 20; antes, el 12-12-2026 y el 6-12-2026). Fuente única del esquema: el modelo de EF Core (`LetrerosHerreradbContext.cs`) y sus migraciones. El script completo para crear la base está en [`LetreriaLosHerreraDB.sql`](LetreriaLosHerreraDB.sql) y el detalle de cada columna en el [diccionario de datos](diccionario-de-datos.md).
 
-35 tablas (más `__EFMigrationsHistory`), 4 vistas, 3 triggers y 1 procedimiento almacenado. Todas las tablas están en el diagrama; el diagrama muestra en cada una las columnas que explican sus relaciones, y el diccionario las tiene todas.
+41 tablas (más `__EFMigrationsHistory`), 4 vistas, 3 triggers y 1 procedimiento almacenado. Todas las tablas están en el diagrama; el diagrama muestra en cada una las columnas que explican sus relaciones, y el diccionario las tiene todas.
 
 ## Diagrama
 
@@ -71,12 +71,57 @@ erDiagram
     empleados |o--o{ correos_salientes : "reenvía (fase 11)"
     empleados ||--o{ trabajos_exportacion : "pide el reporte (fase 13A)"
 
+    imagenes |o--o{ categorias : "ilustra el servicio (fase 20)"
+    imagenes |o--o{ nosotros_tarjetas : "ilustra (fase 20)"
+    imagenes |o--o{ trayectoria_hitos : "ilustra (fase 20)"
+    empleados |o--o{ codigo_qr_local : "regenera el QR (fase 20)"
+
     categorias {
         int id_categoria PK
         nvarchar nombre UK
         nvarchar descripcion
         bit activo
         rowversion row_version "fase 9"
+        int id_imagen FK "fase 20"
+    }
+    nosotros_tarjetas {
+        int id_tarjeta PK
+        tinyint orden UK "1 a 3"
+        nvarchar titulo
+        nvarchar texto
+        int id_imagen FK
+        varchar encuadre
+    }
+    trayectoria_taller {
+        int id_trayectoria PK "siempre 1"
+        nvarchar formacion
+        smallint anio_inicio_oficio
+    }
+    trayectoria_hitos {
+        int id_hito PK
+        smallint anio
+        nvarchar titulo
+        nvarchar frase
+        int id_imagen FK
+    }
+    testimonios {
+        int id_testimonio PK
+        nvarchar autor "reseña de Google"
+        date fecha
+        nvarchar texto "opcional"
+        tinyint estrellas "1 a 5"
+        bit publicado
+    }
+    resumen_resenas_google {
+        int id_resumen PK "siempre 1"
+        decimal nota_promedio "1,0 a 5,0"
+        int total_resenas
+    }
+    codigo_qr_local {
+        int id_qr PK "siempre 1"
+        nvarchar codigo UK
+        datetime2 fecha_generacion
+        int id_empleado_genera FK
     }
     productos {
         int id_producto PK
@@ -130,7 +175,7 @@ erDiagram
         varchar telefono
         nvarchar email UK
         varchar password_hash
-        nvarchar rol "administrador, dueño, diseñador, operario"
+        nvarchar rol "administrador, dueño, operario; un solo dueño (fase 20)"
         bit activo
         rowversion row_version "fase 9"
     }
@@ -174,13 +219,14 @@ erDiagram
         int id_cliente FK "o"
         int id_empleado FK "o"
         char clave UK "aleatoria, nombre del archivo en disco"
-        varchar tipo "imagen o pdf"
+        varchar tipo "imagen, pdf, tiff, svg, eps, raw o avif"
         nvarchar nombre_original "saneado, hasta 120"
         int bytes
         int ancho "solo imagenes"
         int alto "solo imagenes"
         datetimeoffset fecha_subida
         datetimeoffset fecha_vinculo "presente si hay solicitud"
+        int numero_letrero "fase 20, 1 a 10"
     }
     materiales {
         int id_material PK
@@ -199,6 +245,8 @@ erDiagram
         decimal costo_materiales_total "lo mantiene el trigger"
         decimal costo_mano_obra
         decimal otros_costos
+        decimal descuento_porcentaje "fase 20, opcional"
+        bit requiere_instalacion "fase 20"
         decimal total_cotizacion "calculada"
         nvarchar estado "pendiente, aprobada, rechazada"
         datetimeoffset fecha_respuesta "fase 8, nula si pendiente"
@@ -464,8 +512,8 @@ erDiagram
     }
     trabajos_exportacion {
         uniqueidentifier id_trabajo PK
-        varchar reporte "operativo, gerencial, parametrizable"
-        varchar formato "xlsx, csv, pdf"
+        varchar reporte "dashboard (fase 20)"
+        varchar formato "xlsx, pdf"
         varchar estado "pendiente, procesando, listo, fallido"
         int id_empleado FK
         datetimeoffset fecha_pedido
@@ -473,13 +521,15 @@ erDiagram
     }
 ```
 
-`horarios_atencion` se relaciona solo con `empleados`, por quién lo cambió por última vez. `correos_salientes` tampoco: es la cola de salida del correo, y cada fila dice a qué se refiere en `referencia`. `consultas_contacto` tampoco: es la bandeja del formulario de contacto de la portada, y su consentimiento de privacidad queda en `consentimientos` con la referencia `contacto:{id}`. La vista `vw_metricas_conversion_online` se calcula a partir de `solicitudes` y `pedidos`. `trabajos_exportacion` (fase 13A) guarda los archivos de reportes que se preparan en segundo plano y se relaciona solo con `empleados`, por quién los pidió; el contenido del reporte no se guarda en la base, solo el archivo temporal en `almacen/exportaciones/`.
+`horarios_atencion` se relaciona solo con `empleados`, por quién lo cambió por última vez. `correos_salientes` tampoco: es la cola de salida del correo, y cada fila dice a qué se refiere en `referencia`. `consultas_contacto` tampoco: es la bandeja del formulario de contacto de la portada, y su consentimiento de privacidad queda en `consentimientos` con la referencia `contacto:{id}`. La vista `vw_metricas_conversion_online` se calcula a partir de `solicitudes` y `pedidos`. `trabajos_exportacion` (fase 13A) guarda los archivos que se preparan en segundo plano (desde la fase 20, solo el dashboard en Excel o PDF) y se relaciona solo con `empleados`, por quién los pidió; el contenido del reporte no se guarda en la base, solo el archivo temporal en `almacen/exportaciones/`.
 
 `auditoria` y `claves_idempotencia` (fase 11) no tienen claves foráneas a propósito. La bitácora guarda quién hizo cada cosa (`id_empleado` o `id_cliente`) sin FK, para que sobreviva a la persona; es inmutable (trigger `trg_auditoria_inmutable`, salvo borrar la IP a los 90 días). Las claves de idempotencia guardan la respuesta de una petición que crea algo, para que repetirla no cree nada dos veces, y vencen a las 24 horas. `desafios_rostro` (fase 10) tampoco tiene FK: identifica a la persona por el hash de su correo, y cada desafío sirve una sola vez. `calibracion_rostro` guarda solo distancias y giros, sin datos biométricos.
 
 `adjuntos_solicitud` guarda los logos y diseños que acompañan a una solicitud. Mientras no tiene solicitud es un borrador del cliente, y se vincula al enviarla. Sus archivos son privados (carpeta `Adjuntos:Carpeta`, fuera del repositorio). `solicitudes_historial` guarda cada cambio de estado de una solicitud, con quién lo hizo: un empleado, el cliente o, si ninguno, el sistema.
 
 `tokens_renovacion` y `codigos_cuenta` son de la cuenta: cada fila pertenece a un cliente o a un empleado, nunca a los dos, y se borran con su titular. `clientes.fecha_verificacion_correo` dice si el correo del cliente está confirmado. `identidades_externas` (fase 14A) guarda la cuenta de Google vinculada a un cliente: a lo más una por cliente (`uq_identidades_externas_cliente`) y un mismo `sub` de Google en una sola cuenta (`uq_identidades_externas_sub`); se borra con su cliente. Una cuenta creada con Google no tiene contraseña (`clientes.password_hash` nulo). Desde la fase 14C la identidad también puede ser de un empleado (`id_empleado`): `ck_identidades_externas_destino` exige exactamente uno de los dos (cliente o empleado), a lo más una por empleado (`uq_identidades_externas_empleado`), y el `sub` sigue siendo único entre las dos clases de cuenta.
+
+**Fase 20.** `nosotros_tarjetas`, `trayectoria_taller` (una sola fila) y `trayectoria_hitos` son el contenido de la portada que edita el dueño; sus fotos están en `imagenes`, igual que la de cada categoría en «Servicios». `testimonios` guarda las reseñas de Google que el dueño o un administrador copian a mano, y `resumen_resenas_google` la nota promedio y el total (una sola fila); desde el cierre de la fase 20 no hay reseñas internas ni `resenas_retiradas`. `codigo_qr_local` (una sola fila) guarda el código vigente del QR de la puerta. Las solicitudes enviadas sin cuenta guardan en `solicitudes` los datos que declaró la persona (`solicitante_*`).
 
 `pedidos_historial` guarda cada cambio de estado de un pedido, con quién lo hizo (fase 8). Una cotización o un pedido eliminados no se borran: se marcan con `eliminado_logico`, y el pedido eliminado sigue ocupando su cotización (`uq_pedidos_cotizacion`). Un abono anulado tampoco se borra: queda en `pagos` con `anulado = 1`.
 

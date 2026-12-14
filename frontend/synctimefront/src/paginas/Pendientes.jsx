@@ -13,8 +13,8 @@ export function SeccionPendiente({ titulo, fase, descripcion, publica = false })
         titulo={`Esta sección se construye en la fase ${fase}`}
         descripcion={descripcion}
         accion={publica
-          ? <Boton como={Link} to="/" variante="secundario">Volver a la portada</Boton>
-          : <Boton como={Link} to="/panel" variante="secundario">Volver al inicio del panel</Boton>}
+          ? <Boton como={Link} to="/" variante="fantasma">Volver a la portada</Boton>
+          : <Boton como={Link} to="/panel" variante="fantasma">Volver al inicio del panel</Boton>}
       />
     </div>
   );

@@ -73,6 +73,8 @@ function dibujar(entrada, elemento, ruta) {
         <Routes>
           <Route path={ruta} element={elemento} />
           <Route path="/cuenta" element={<Destino nombre="Mi cuenta (destino)" />} />
+          {/* Fase 20: tras ingresar, el cliente llega a «Mis solicitudes». */}
+          <Route path="/cuenta/solicitudes" element={<Destino nombre="Mi cuenta (destino)" />} />
           <Route path="/ingresar" element={<Destino nombre="Ingreso de clientes" />} />
           <Route path="/cuenta/google/completar" element={<Destino nombre="Completa tu registro (destino)" />} />
           <Route path="/cuenta/recuperar" element={<Destino nombre="Recuperar" />} />

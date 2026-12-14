@@ -85,9 +85,9 @@ describe('horario y cartel con versión (If-Match y 409)', () => {
     entrarComo('operario');
     panel.actualizarCartel.mockRejectedValueOnce(version409()).mockResolvedValueOnce({ ...CARTEL, abiertoEnLocal: false });
     render(<ProveedorAvisos><EstadoLocal /></ProveedorAvisos>);
-    fireEvent.change(await screen.findByRole('combobox', { name: 'Estado' }), { target: { value: 'cerrado' } });
+    const darVuelta = await screen.findByRole('button', { name: 'Dar vuelta el cartel' });
     panel.cartel.mockResolvedValue({ ...CARTEL, rowVersion: 'AAAAAAAACA2=' });
-    fireEvent.click(screen.getByRole('button', { name: 'Dar vuelta el cartel' }));
+    fireEvent.click(darVuelta);
     await waitFor(() => expect(panel.actualizarCartel).toHaveBeenCalledWith(expect.objectContaining({ abiertoEnLocal: false }), 'AAAAAAAACA1='));
     expect(await screen.findByText('Otra persona modificó el cartel mientras lo editabas')).toBeInTheDocument();
     fireEvent.click(await screen.findByRole('button', { name: 'Guardar sobre la versión actual' }));
@@ -147,7 +147,7 @@ describe('solicitud del cliente: misma clave tras un corte de red', () => {
     await waitFor(() => expect(within(tipo).getByRole('option', { name: 'Letras corpóreas' })).toBeInTheDocument());
     escribir(tipo, '2');
     escribir(screen.getByRole('textbox', { name: /^Cantidad/ }), '1');
-    escribir(screen.getByRole('textbox', { name: /^Descripción/ }), 'Letras para la fachada del local');
+    escribir(screen.getByRole('textbox', { name: /^Detalles/ }), 'Letras para la fachada del local');
     fireEvent.click(screen.getByRole('button', { name: 'Enviar solicitud' }));
     expect(await screen.findByText('No pudimos conectar con el servidor.')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Enviar solicitud' }));

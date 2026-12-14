@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { Adjuntos } from '../componentes/ui';
-import { ErrorApi } from '../api/cliente';
-import { mensajeSubida, validarArchivo } from '../componentes/ui/reglasAdjuntos';
+import { Adjuntos, ListaAdjuntos } from '../componentes/ui';
+import { ErrorApi, tiempoMaximoSubida } from '../api/cliente';
+import { ACEPTA_ADJUNTOS, mensajeSubida, tipoLocal, validarArchivo } from '../componentes/ui/reglasAdjuntos';
 
 const MB = 1024 * 1024;
 
@@ -37,21 +37,68 @@ beforeEach(() => {
 });
 
 describe('reglas de los adjuntos', () => {
-  it('acepta JPG, PNG, WebP y PDF de hasta 10 MB', () => {
-    for (const [nombre, tipo] of [['a.jpg', 'image/jpeg'], ['a.png', 'image/png'], ['a.webp', 'image/webp'], ['a.pdf', 'application/pdf']]) {
+  it('un nombre con punto pero sin extensión real lo decide el tipo', () => {
+    const conTipo = (nombre, tipo) => Object.defineProperty(new File(['x'], nombre, { type: tipo }), 'size', { value: 2048 });
+    expect(validarArchivo(conTipo('Logo v2.0 final', 'image/png'))).toBeNull();
+    expect(validarArchivo(conTipo('foto.2024', 'image/jpeg'))).toBeNull();
+    expect(tipoLocal(conTipo('Logo v2.0 final', 'image/png'))).toBe('imagen');
+    expect(validarArchivo(conTipo('foto.2024', ''))).not.toBeNull();
+    // Con extensión, manda la extensión aunque el tipo diga otra cosa.
+    expect(tipoLocal(conTipo('a.svg', 'application/pdf'))).toBe('archivo');
+    expect(validarArchivo(conTipo('foto.3fr', ''))).toBeNull();
+  });
+
+  it('un envío grande tiene más tiempo para subir, nunca menos de 2 minutos', () => {
+    const grande = Object.defineProperty(new File(['x'], 'foto.nef'), 'size', { value: 75 * 1024 * 1024 });
+    const formulario = new FormData();
+    formulario.append('solicitud', '{}');
+    formulario.append('archivos', grande);
+    expect(tiempoMaximoSubida(new File(['x'], 'a.png'))).toBe(120_000);
+    expect(tiempoMaximoSubida(formulario)).toBeGreaterThanOrEqual(300_000);
+    expect(tiempoMaximoSubida(formulario)).toBeLessThan(302_000);
+  });
+
+  it('acepta JPG, PNG, GIF, BMP, WebP y PDF de hasta 10 MB', () => {
+    for (const [nombre, tipo] of [['a.jpg', 'image/jpeg'], ['a.png', 'image/png'], ['a.gif', 'image/gif'], ['a.bmp', 'image/bmp'],
+      ['a.webp', 'image/webp'], ['a.pdf', 'application/pdf']]) {
       expect(validarArchivo(archivo(nombre, tipo, 10 * MB))).toBeNull();
+      expect(validarArchivo(archivo(nombre, tipo, 10 * MB + 1))).toMatch(/demasiado grande.*10 MB/);
     }
   });
 
-  it('rechaza SVG, AI y archivos de más de 10 MB con un mensaje que dice cómo seguir', () => {
-    expect(validarArchivo(archivo('logo.svg', 'image/svg+xml'))).toMatch(/expórtalo a PDF o PNG/);
-    expect(validarArchivo(archivo('logo.ai', 'application/postscript'))).toMatch(/Formato no aceptado/);
-    expect(validarArchivo(archivo('foto.jpg', 'image/jpeg', 10 * MB + 1))).toMatch(/demasiado grande.*10 MB/);
+  it('acepta TIFF, SVG, EPS, RAW y AVIF de hasta 25 MB', () => {
+    for (const [nombre, tipo] of [['a.tif', 'image/tiff'], ['a.tiff', 'image/tiff'], ['logo.svg', 'image/svg+xml'], ['a.eps', 'application/postscript'],
+      ['a.avif', 'image/avif'], ['foto.raw', ''], ['foto.dng', 'image/x-adobe-dng'], ['foto.CR2', 'application/octet-stream'],
+      ['foto.nef', ''], ['foto.arw', 'application/octet-stream']]) {
+      expect(validarArchivo(archivo(nombre, tipo, 25 * MB))).toBeNull();
+      expect(validarArchivo(archivo(nombre, tipo, 25 * MB + 1))).toMatch(/demasiado grande.*25 MB/);
+    }
   });
 
-  it('sin tipo informado (algunos teléfonos), decide la extensión', () => {
+  it('rechaza lo que no es de la lista (AI, CDR, HEIC, ZIP) con un mensaje que nombra los formatos', () => {
+    for (const [nombre, tipo] of [['logo.ai', 'application/postscript'], ['diseño.cdr', ''], ['foto.heic', 'image/heic'], ['a.zip', 'application/zip']]) {
+      expect(validarArchivo(archivo(nombre, tipo))).toMatch(/Formato no aceptado.*JPG, PNG, GIF, BMP, TIFF, SVG, EPS, RAW, WebP o AVIF/);
+    }
+  });
+
+  it('sin tipo informado (algunos teléfonos), decide la extensión; sin extensión, el tipo', () => {
     expect(validarArchivo(archivo('foto.JPG', ''))).toBeNull();
     expect(validarArchivo(archivo('diseño.cdr', ''))).toMatch(/Formato no aceptado/);
+    expect(validarArchivo(archivo('foto', 'image/png'))).toBeNull();
+    expect(validarArchivo(archivo('foto', ''))).toMatch(/Formato no aceptado/);
+  });
+
+  it('el selector filtra por tipo y por extensión (los RAW suelen llegar sin tipo)', () => {
+    for (const parte of ['image/gif', 'image/tiff', 'image/svg+xml', 'image/avif', '.raw', '.dng', '.cr2', '.nef', '.arw', '.eps', 'application/pdf']) {
+      expect(ACEPTA_ADJUNTOS.split(',')).toContain(parte);
+    }
+  });
+
+  it('decide cómo se ve mientras sube: imagen con vista previa, PDF u original solo con su nombre', () => {
+    expect(tipoLocal(archivo('a.gif', 'image/gif'))).toBe('imagen');
+    expect(tipoLocal(archivo('a.pdf', 'application/pdf'))).toBe('pdf');
+    expect(tipoLocal(archivo('logo.svg', 'image/svg+xml'))).toBe('archivo');
+    expect(tipoLocal(archivo('foto.nef', ''))).toBe('archivo');
   });
 });
 
@@ -61,17 +108,17 @@ describe('zona de adjuntos', () => {
     expect(screen.getByRole('group', { name: /Adjunta tu logo o diseño/ })).toBeInTheDocument();
     expect(screen.getByText('0 de 5')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Elegir archivos' })).not.toHaveAttribute('aria-disabled');
-    expect(screen.getByTestId('entrada-adjuntos')).toHaveAttribute('accept', 'image/jpeg,image/png,image/webp,application/pdf');
+    expect(screen.getByTestId('entrada-adjuntos')).toHaveAttribute('accept', ACEPTA_ADJUNTOS);
   });
 
   it('rechaza en el navegador el formato y el tamaño, por archivo, sin perder el que sí sirve', async () => {
     const { subir, elegir } = dibujar();
-    elegir(archivo('logo.svg', 'image/svg+xml'), archivo('enorme.png', 'image/png', 12 * MB), archivo('logo.png', 'image/png'));
+    elegir(archivo('logo.ai', 'application/postscript'), archivo('enorme.png', 'image/png', 12 * MB), archivo('logo.png', 'image/png'));
 
-    expect(screen.getByRole('status')).toHaveTextContent(/logo\.svg no se adjuntó: Formato no aceptado/);
+    expect(screen.getByRole('status')).toHaveTextContent(/logo\.ai no se adjuntó: Formato no aceptado/);
     await waitFor(() => expect(subir).toHaveBeenCalledTimes(1));
     expect(subir.mock.calls[0][0].name).toBe('logo.png');
-    expect(screen.getByText(/logo\.svg/).closest('li')).toHaveTextContent(/Formato no aceptado/);
+    expect(screen.getByText(/logo\.ai/).closest('li')).toHaveTextContent(/Formato no aceptado/);
     expect(screen.getByText(/enorme\.png/).closest('li')).toHaveTextContent(/demasiado grande \(12 MB\)/);
     await waitFor(() => expect(screen.getByText('1 de 5')).toBeInTheDocument());
     expect(within(lista()).getByRole('button', { name: 'Quitar logo.png' })).toBeInTheDocument();
@@ -83,7 +130,7 @@ describe('zona de adjuntos', () => {
     elegir(...[1, 2, 3, 4, 5, 6].map((n) => archivo(`foto${n}.jpg`, 'image/jpeg')));
     await waitFor(() => expect(subir).toHaveBeenCalledTimes(5));
     expect(screen.getByText(/foto6\.jpg/).closest('li')).toHaveTextContent(/máximo por solicitud/);
-    await waitFor(() => expect(alCambiar).toHaveBeenLastCalledWith(expect.arrayContaining([expect.objectContaining({ nombre: 'foto5.jpg' })]), { subiendo: false }));
+    await waitFor(() => expect(alCambiar).toHaveBeenLastCalledWith(expect.arrayContaining([expect.objectContaining({ nombre: 'foto5.jpg' })]), expect.objectContaining({ subiendo: false })));
     expect(screen.getByText('5 de 5')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Elegir archivos' })).toHaveAttribute('aria-disabled', 'true');
     expect(screen.getByText(/Llegaste al máximo de 5 archivos/)).toBeInTheDocument();
@@ -101,10 +148,10 @@ describe('zona de adjuntos', () => {
     await waitFor(() => expect(subir).toHaveBeenCalled());
     act(() => avisar(0.5));
     expect(screen.getByRole('progressbar', { name: 'Subiendo logo.png' })).toHaveAttribute('value', '50');
-    expect(alCambiar).toHaveBeenLastCalledWith([], { subiendo: true });
+    expect(alCambiar).toHaveBeenLastCalledWith([], expect.objectContaining({ subiendo: true }));
     await act(async () => terminar());
     expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
-    expect(alCambiar).toHaveBeenLastCalledWith([expect.objectContaining({ nombre: 'logo.png', tipo: 'imagen' })], { subiendo: false });
+    expect(alCambiar).toHaveBeenLastCalledWith([expect.objectContaining({ nombre: 'logo.png', tipo: 'imagen' })], expect.objectContaining({ subiendo: false }));
   });
 
   it('un error del servidor afecta solo a ese archivo', async () => {
@@ -124,14 +171,14 @@ describe('zona de adjuntos', () => {
     const { elegir, quitar, alCambiar } = dibujar();
     elegir(archivo('logo.png', 'image/png'));
     const boton = await within(lista()).findByRole('button', { name: 'Quitar logo.png' });
-    await waitFor(() => expect(alCambiar).toHaveBeenLastCalledWith([expect.objectContaining({ nombre: 'logo.png' })], { subiendo: false }));
+    await waitFor(() => expect(alCambiar).toHaveBeenLastCalledWith([expect.objectContaining({ nombre: 'logo.png' })], expect.objectContaining({ subiendo: false })));
     const { idAdjunto } = alCambiar.mock.lastCall[0][0];
     fireEvent.click(boton);
     await waitFor(() => expect(quitar).toHaveBeenCalledWith(idAdjunto));
     await waitFor(() => expect(lista()).not.toBeInTheDocument());
     expect(screen.getByRole('button', { name: 'Elegir archivos' })).toHaveFocus();
     expect(screen.getByRole('status')).toHaveTextContent('Quitaste logo.png. 0 de 5.');
-    expect(alCambiar).toHaveBeenLastCalledWith([], { subiendo: false });
+    expect(alCambiar).toHaveBeenLastCalledWith([], expect.objectContaining({ subiendo: false }));
     expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:vista-local');
   });
 
@@ -198,9 +245,9 @@ describe('zona de adjuntos', () => {
     const { elegir, alCambiar } = dibujar({ quitar });
     elegir(archivo('logo.png', 'image/png'));
     fireEvent.click(await within(lista()).findByRole('button', { name: 'Quitar logo.png' }));
-    await waitFor(() => expect(alCambiar).toHaveBeenLastCalledWith([], { subiendo: true }));
+    await waitFor(() => expect(alCambiar).toHaveBeenLastCalledWith([], expect.objectContaining({ subiendo: true })));
     await act(async () => terminar());
-    await waitFor(() => expect(alCambiar).toHaveBeenLastCalledWith([], { subiendo: false }));
+    await waitFor(() => expect(alCambiar).toHaveBeenLastCalledWith([], expect.objectContaining({ subiendo: false })));
   });
 
   it('tras quitar, el foco va al «×» del archivo vecino', async () => {
@@ -215,15 +262,41 @@ describe('zona de adjuntos', () => {
 
   it('un anuncio igual al anterior se vuelve a anunciar', async () => {
     const { elegir } = dibujar();
-    elegir(archivo('logo.svg', 'image/svg+xml'));
+    elegir(archivo('logo.ai', 'application/postscript'));
     const primero = screen.getByRole('status').textContent;
-    elegir(archivo('logo.svg', 'image/svg+xml'));
+    elegir(archivo('logo.ai', 'application/postscript'));
     const segundo = screen.getByRole('status').textContent;
     expect(segundo).not.toBe(primero);
-    expect(segundo).toMatch(/logo\.svg no se adjuntó/);
+    expect(segundo).toMatch(/logo\.ai no se adjuntó/);
   });
 
   it('una subida que tarda demasiado se explica', () => {
     expect(mensajeSubida({ codigo: 'tiempo_agotado' })).toMatch(/tardó demasiado/);
+  });
+});
+
+// Fase 20 (revisión): TIFF, SVG, EPS, RAW y AVIF nunca se muestran como imagen (un SVG puede llevar código): solo se descargan.
+describe('originales', () => {
+  it('mientras sube, un SVG o un RAW muestra su nombre, sin vista previa', () => {
+    const { elegir } = dibujar({ subir: vi.fn(() => new Promise(() => {})) });
+    elegir(archivo('logo.svg', 'image/svg+xml'), archivo('foto.nef', ''));
+    expect(URL.createObjectURL).not.toHaveBeenCalled();
+    expect(within(lista()).queryByRole('img')).not.toBeInTheDocument();
+    expect(within(lista()).getByText('logo.svg')).toBeInTheDocument();
+    expect(within(lista()).getByText('foto.nef')).toBeInTheDocument();
+  });
+
+  it('en la lista, el original se descarga y no se abre en el visor', async () => {
+    const blob = new Blob(['<svg/>'], { type: 'application/octet-stream' });
+    const cargarArchivo = vi.fn(() => Promise.resolve(blob));
+    const cargarMiniatura = vi.fn();
+    render(
+      <ListaAdjuntos cargarMiniatura={cargarMiniatura} cargarArchivo={cargarArchivo}
+        adjuntos={[{ idAdjunto: 7, tipo: 'svg', nombre: 'logo.svg', bytes: 6, urlMiniatura: null }]} />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Descargar logo.svg' }));
+    await waitFor(() => expect(cargarArchivo).toHaveBeenCalledTimes(1));
+    expect(cargarMiniatura).not.toHaveBeenCalled();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 });

@@ -1,0 +1,163 @@
+/* Fase 20: «Trayectoria» en grilla bento (CSS Grid, sin librerías), con los tokens del proyecto. */
+.trayectoria {
+  display: grid;
+  gap: var(--espacio-5);
+}
+
+.subtitulo {
+  font-size: var(--tamano-xl);
+  font-weight: 700;
+  text-align: center;
+}
+
+/* Escritorio: Hitos a la izquierda en dos filas; Formación arriba y Experiencia abajo, a la derecha. */
+.grilla {
+  display: grid;
+  grid-template-columns: 2fr 1fr;
+  grid-template-rows: auto auto;
+  gap: var(--espacio-4);
+}
+
+.celda {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espacio-3);
+  min-width: 0;
+  padding: var(--espacio-6);
+  border: 1px solid var(--color-borde);
+  border-radius: var(--radio-xl);
+  background: var(--color-superficie);
+  box-shadow: var(--sombra-reposo);
+  transition: transform var(--duracion-estado) ease-out, box-shadow var(--duracion-estado) ease-out;
+}
+
+@media (hover: hover) {
+  .celda:hover {
+    box-shadow: var(--sombra-elevada);
+    transform: scale(1.02);
+  }
+}
+
+.hitos {
+  grid-row: span 2;
+}
+
+.tituloCelda {
+  color: var(--color-texto-secundario);
+  font-size: var(--tamano-sm);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.listaHitos {
+  display: grid;
+  gap: var(--espacio-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hito {
+  display: grid;
+  grid-template-columns: 4.5rem minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--espacio-3);
+  padding-top: var(--espacio-4);
+  border-top: 1px solid var(--color-borde);
+}
+
+.hito:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.anio {
+  color: var(--color-acento);
+  font-size: var(--tamano-lg);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.textoHito {
+  display: grid;
+  gap: var(--espacio-1);
+  min-width: 0;
+}
+
+.tituloHito {
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.frase,
+.parrafo {
+  color: var(--color-texto-secundario);
+  font-size: var(--tamano-sm);
+  line-height: var(--interlineado-texto);
+  overflow-wrap: anywhere;
+}
+
+.fotoHito {
+  width: 64px;
+  height: 64px;
+  border-radius: var(--radio-md);
+  object-fit: cover;
+}
+
+.cifra {
+  display: flex;
+  align-items: baseline;
+  gap: var(--espacio-2);
+  font-size: var(--tamano-lg);
+  font-weight: 700;
+}
+
+.numero {
+  color: var(--color-acento);
+  font-size: clamp(2.5rem, 2rem + 2vw, 3.5rem);
+  font-weight: 800;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Tableta: Hitos a lo ancho; Formación y Experiencia lado a lado. */
+@media (max-width: 56rem) {
+  .grilla {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .hitos {
+    grid-column: 1 / -1;
+    grid-row: auto;
+  }
+}
+
+/* Móvil: una columna. */
+@media (max-width: 36rem) {
+  .grilla {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .celda {
+    padding: var(--espacio-5);
+  }
+
+  .hito {
+    grid-template-columns: 3.75rem minmax(0, 1fr);
+  }
+
+  .fotoHito {
+    grid-column: 2;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .celda {
+    transition: none;
+  }
+
+  .celda:hover {
+    transform: none;
+  }
+}

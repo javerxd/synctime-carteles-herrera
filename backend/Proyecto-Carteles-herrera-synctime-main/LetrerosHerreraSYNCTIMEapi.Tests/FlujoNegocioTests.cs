@@ -191,7 +191,7 @@ public sealed class FlujoNegocioTests(ApiFixture api)
             new { idCliente, descripcionGeneral = Descripcion, detalles = new[] { new { idProducto = 999999, descripcion = "d", cantidad = 1 } } },
             new { idCliente, descripcionGeneral = Descripcion, detalles = new[] { new { idProducto = 1, descripcion = "d", cantidad = 1, anchoMm = 100 } } },
             new { idCliente, descripcionGeneral = Descripcion, detalles = new[] { new { idProducto = 1, descripcion = new string('d', 501), cantidad = 1 } } },
-            new { idCliente, descripcionGeneral = "corta", detalles = new[] { new { idProducto = 1, descripcion = "d", cantidad = 1 } } },
+            new { idCliente, descripcionGeneral = new string('x', 2001), detalles = new[] { new { idProducto = 1, descripcion = "d", cantidad = 1 } } },
             new { idCliente = 999999, descripcionGeneral = Descripcion, detalles = new[] { new { idProducto = 1, descripcion = "d", cantidad = 1 } } }
         ];
 
@@ -241,13 +241,13 @@ public sealed class FlujoNegocioTests(ApiFixture api)
 
     // Fase 7: la descripcion general es obligatoria (10 a 2000 caracteres), tambien al editar.
     [Fact]
-    public async Task Solicitud_Put_RequiresADescription()
+    public async Task Solicitud_Put_RechazaUnaDescripcionDemasiadoLarga()   // Fase 20, fase 7: opcional, pero con máximo
     {
         var cliente = api.Cliente(await api.TokenAdminAsync());
         var url = $"/api/v1/solicitudes/{await api.CrearSolicitudAsync()}";
         var abierta = await cliente.GetAsync(url).EsperarAsync(HttpStatusCode.OK);
 
-        var rechazo = await cliente.PutAsJsonAsync(url, new { descripcionGeneral = " ", rowVersion = abierta.GetProperty("rowVersion").GetString() }).EsperarAsync(HttpStatusCode.BadRequest);
+        var rechazo = await cliente.PutAsJsonAsync(url, new { descripcionGeneral = new string('x', 2001), rowVersion = abierta.GetProperty("rowVersion").GetString() }).EsperarAsync(HttpStatusCode.BadRequest);
         Assert.True(rechazo.GetProperty("errores").TryGetProperty("descripcionGeneral", out _));
     }
 

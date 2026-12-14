@@ -1,24 +1,29 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { CircleAlert, Download, FileText, ImagePlus, LoaderCircle, Upload, X } from 'lucide-react';
+import { CircleAlert, Download, FileImage, FileText, ImagePlus, LoaderCircle, Upload, X } from 'lucide-react';
 import { Boton } from './Boton';
 import { Dialogo } from './Dialogo';
 import { Esqueleto } from './Esqueleto';
 import { unirClases } from './clases';
 import {
-  ACEPTA_ADJUNTOS, crearUrl, esPdf, liberarUrl, mensajeSubida, movimientoReducido, REGLAS_ADJUNTOS, useArchivoPrivado, validarArchivo,
+  ACEPTA_ADJUNTOS, crearUrl, DESCRIPCION_ADJUNTOS, liberarUrl, mensajeSubida, movimientoReducido, REGLAS_ADJUNTOS, seDescarga, tipoLocal,
+  useArchivoPrivado, validarArchivo,
 } from './reglasAdjuntos';
 import estilos from './Adjuntos.module.css';
 
 const DURACION_SALIDA_MS = 160;
 
-/** Miniatura cuadrada de 96 px: la imagen (local mientras sube, o privada del servidor) o la tarjeta del PDF. */
+/**
+ * Miniatura cuadrada de 96 px: la imagen (local mientras sube, o privada del servidor) o la tarjeta del PDF o del original
+ * (fase 20: TIFF, SVG, EPS, RAW o AVIF; nunca se muestran, solo se descargan).
+ */
 function Miniatura({ adjunto, cargarMiniatura }) {
   const remota = adjunto.tipo === 'imagen' && !adjunto.vista && adjunto.idAdjunto;
   const { url, error } = useArchivoPrivado((senal) => cargarMiniatura(adjunto, { senal }), remota ? adjunto.idAdjunto : null);
-  if (adjunto.tipo === 'pdf') {
+  if (seDescarga(adjunto)) {
+    const Icono = adjunto.tipo === 'pdf' ? FileText : FileImage;
     return (
       <span className={estilos.pdf}>
-        <FileText size={28} strokeWidth={1.5} aria-hidden="true" />
+        <Icono size={28} strokeWidth={1.5} aria-hidden="true" />
         <span className={estilos.nombrePdf}>{adjunto.nombre}</span>
       </span>
     );
@@ -65,17 +70,17 @@ async function descargar(adjunto, cargarArchivo) {
   if (!url) return;
   const enlace = document.createElement('a');
   enlace.href = url;
-  enlace.download = adjunto.nombre || 'archivo.pdf';
+  enlace.download = adjunto.nombre || 'archivo';
   document.body.append(enlace);
   enlace.click();
   enlace.remove();
   setTimeout(() => liberarUrl(url), 1000);
 }
 
-/** Ver en grande (imagen) o descargar (PDF): el contenido de una miniatura que se puede abrir. */
+/** Ver en grande (imagen) o descargar (PDF u original): el contenido de una miniatura que se puede abrir. */
 function MiniaturaAbrible({ adjunto, cargarMiniatura, cargarArchivo, alVer, alError }) {
   const [descargando, setDescargando] = useState(false);
-  if (adjunto.tipo === 'pdf') {
+  if (seDescarga(adjunto)) {
     return (
       <button type="button" className={estilos.abrir} aria-busy={descargando ? 'true' : undefined} aria-label={`Descargar ${adjunto.nombre}`}
         onClick={async () => {
@@ -106,8 +111,8 @@ function MiniaturaAbrible({ adjunto, cargarMiniatura, cargarArchivo, alVer, alEr
 const sinError = { lista: [] };
 
 /**
- * Lista de adjuntos solo para mirar (comprobante): miniaturas de 96 px que se abren en grande; el PDF
- * se descarga.
+ * Lista de adjuntos solo para mirar (comprobante): miniaturas de 96 px que se abren en grande; el PDF y los originales
+ * se descargan.
  */
 export function ListaAdjuntos({ adjuntos = [], cargarMiniatura, cargarArchivo, etiqueta = 'Archivos adjuntos', className }) {
   const [viendo, setViendo] = useState(null);
@@ -156,7 +161,7 @@ const desdeServidor = (adjunto) => ({
 
 /**
  * Zona «Adjunta tu logo o diseño» (fase 7): arrastrar y soltar o elegir archivos (en el teléfono abre la
- * cámara o la galería), hasta 5 de 10 MB en JPG, PNG, WebP o PDF.
+ * cámara o la galería), hasta 5. Fase 20: JPG, PNG, GIF, BMP, TIFF, SVG, EPS, RAW, WebP, AVIF o PDF (reglasAdjuntos.js).
  *
  * - Cada archivo se sube al elegirlo (`subir(archivo, { alProgreso, senal })` → adjunto del servidor) y
  *   muestra su avance; «×» lo quita (`quitar(idAdjunto)`, o cancela la subida en curso).
@@ -166,7 +171,7 @@ const desdeServidor = (adjunto) => ({
  */
 export function Adjuntos({
   titulo = 'Adjunta tu logo o diseño',
-  descripcion = 'Opcional. JPG, PNG, WebP o PDF, de hasta 10 MB cada uno.',
+  descripcion = DESCRIPCION_ADJUNTOS,
   iniciales = [],
   subir,
   quitar,
@@ -223,12 +228,13 @@ export function Adjuntos({
   const listos = activos.filter((e) => e.estado === 'listo' && !e.quitando);
   // «Ocupado» mientras algo sube o se está quitando: el formulario no envía hasta que termine.
   const subiendo = activos.some((e) => e.estado === 'subiendo' || e.quitando);
-  const firma = `${listos.map((e) => e.idAdjunto).join(',')}|${subiendo}`;
+  const firma = `${listos.map((e) => e.idAdjunto).join(',')}|${subiendo}|${activos.length}`;
 
   useEffect(() => {
     refAlCambiar.current?.(
       listos.map(({ idAdjunto, nombre, tipo, bytes, urlMiniatura }) => ({ idAdjunto, nombre, tipo, bytes, urlMiniatura })),
-      { subiendo },
+      // `total` cuenta también lo que sigue subiendo (fase 20, fase 7: el tope compartido entre letreros).
+      { subiendo, total: activos.length },
     );
     // La firma resume los listos y si queda alguno subiendo: solo se informa cuando cambia.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -279,13 +285,13 @@ export function Adjuntos({
         continue;
       }
       libres -= 1;
-      const pdf = esPdf(archivo);
-      const vista = pdf ? null : crearUrl(archivo);
+      const tipo = tipoLocal(archivo);
+      const vista = tipo === 'imagen' ? crearUrl(archivo) : null;
       if (vista) refVistas.current.add(vista);
       const controlador = new AbortController();
       refControladores.current.add(controlador);
       nuevos.push({
-        clave: nuevaClave(), archivo, nombre: archivo.name, tipo: pdf ? 'pdf' : 'imagen', bytes: archivo.size,
+        clave: nuevaClave(), archivo, nombre: archivo.name, tipo, bytes: archivo.size,
         estado: 'subiendo', progreso: 0, vista, controlador,
       });
     }

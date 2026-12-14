@@ -47,6 +47,49 @@ public class ImagenesTests
         Assert.Equal(FormatoImagen.Webp, ReglasImagen.Detectar(Imagen(4, 4, SKEncodedImageFormat.Webp)));
     }
 
+    // Fase 20: un GIF de 1×1 y un BMP de 24 bits hechos a mano (Skia no los codifica).
+    private static readonly byte[] Gif1x1 = Convert.FromBase64String("R0lGODlhAQABAIAAAP///wAAACH5BAEAAAAALAAAAAABAAEAAAICRAEAOw==");
+
+    private static byte[] Bmp(int ancho, int alto)
+    {
+        var fila = (ancho * 3 + 3) & ~3;
+        var datos = new byte[54 + fila * alto];
+        datos[0] = (byte)'B';
+        datos[1] = (byte)'M';
+        BinaryPrimitives.WriteInt32LittleEndian(datos.AsSpan(2), datos.Length);
+        BinaryPrimitives.WriteInt32LittleEndian(datos.AsSpan(10), 54);
+        BinaryPrimitives.WriteInt32LittleEndian(datos.AsSpan(14), 40);
+        BinaryPrimitives.WriteInt32LittleEndian(datos.AsSpan(18), ancho);
+        BinaryPrimitives.WriteInt32LittleEndian(datos.AsSpan(22), alto);
+        BinaryPrimitives.WriteInt16LittleEndian(datos.AsSpan(26), 1);
+        BinaryPrimitives.WriteInt16LittleEndian(datos.AsSpan(28), 24);
+        Array.Fill(datos, (byte)0x80, 54, fila * alto);
+        return datos;
+    }
+
+    [Fact]
+    public void GifYBmp_SoloSeAceptanEnLosAdjuntos()
+    {
+        Assert.Equal(FormatoImagen.Gif, ReglasImagen.Detectar(Gif1x1, ampliado: true));
+        Assert.Equal(FormatoImagen.Bmp, ReglasImagen.Detectar(Bmp(3, 2), ampliado: true));
+        Assert.Equal(FormatoImagen.Desconocido, ReglasImagen.Detectar(Gif1x1));
+        Assert.Equal(FormatoImagen.Desconocido, ReglasImagen.Detectar(Bmp(3, 2)));
+        Assert.Throws<ImagenInvalidaException>(() => ProcesadorImagenes.Procesar(Bmp(3, 2)));
+    }
+
+    [Fact]
+    public void GifYBmp_QuedanEnWebp()
+    {
+        var gif = ProcesadorImagenes.Procesar(Gif1x1, ampliado: true);
+        Assert.Equal((1, 1), (gif.Ancho, gif.Alto));
+        Assert.True(EsWebp(gif.Grande));
+
+        var bmp = ProcesadorImagenes.Procesar(Bmp(30, 20), ampliado: true);
+        Assert.Equal((30, 20), (bmp.Ancho, bmp.Alto));
+        Assert.Equal((30, 20), Medidas(bmp.Grande));
+        Assert.True(EsWebp(bmp.Miniatura));
+    }
+
     [Theory]
     [InlineData("GIF89a\x01\x00\x01\x00")]
     [InlineData("<svg xmlns=\"http://www.w3.org/2000/svg\"><script>alert(1)</script></svg>")]

@@ -1,4 +1,4 @@
-using LetrerosHerreraSYNCTIMEapi.Negocio.Correo;
+﻿using LetrerosHerreraSYNCTIMEapi.Negocio.Correo;
 using LetrerosHerreraSYNCTIMEapi.Negocio.Cotizaciones;
 using LetrerosHerreraSYNCTIMEapi.Negocio.Pedidos;
 
@@ -29,7 +29,7 @@ public class CotizacionesYPedidosTests
     public void LosErrores_VanPorCampoConElIndiceDeLaLinea()
     {
         var errores = ValidacionCotizacion.Validar(Cotizacion(10.5m, -1, new string('x', 2001),
-            Linea(cantidad: 0), Linea(cantidad: 1.234m), Linea(costo: 99.5m), Linea(idMaterial: 0), Linea(medida: new string('m', 101)), Linea(cantidad: 100_001), Linea(costo: 100_000_001)));
+            Linea(cantidad: 0), Linea(cantidad: 1.23456m), Linea(costo: 99.5m), Linea(idMaterial: 0), Linea(medida: new string('m', 101)), Linea(cantidad: 100_001), Linea(costo: 100_000_001)));
 
         Assert.Equal(
             ["costoManoObra", "materiales[0].cantidad", "materiales[1].cantidad", "materiales[2].costoUnitario", "materiales[3].idMaterial",
@@ -159,6 +159,18 @@ public class CotizacionesYPedidosTests
         // Las observaciones las escribe el taller, pero igual se escapan: nunca llega HTML crudo.
         Assert.DoesNotContain("<b>gratis</b>", mensaje.Html, StringComparison.Ordinal);
         Assert.Contains("&lt;b&gt;gratis&lt;/b&gt;", mensaje.Html, StringComparison.Ordinal);
+    }
+
+    // Fase 20 (ajustes de la Fase 10): un descuento dado en porcentaje se muestra en «%», no en pesos.
+    [Fact]
+    public void ElDescuentoEnPorcentaje_SeMuestraEnPorcentaje()
+    {
+        var enPorcentaje = CotizacionLista.Componer(Ficha() with { Descuento = 12_375, DescuentoPorcentaje = 12.5m }, "ana@correo.cl", "contacto@taller.cl", null);
+        var enPesos = CotizacionLista.Componer(Ficha() with { Descuento = 10_000 }, "ana@correo.cl", "contacto@taller.cl", null);
+
+        Assert.Contains("−12,5 %", enPorcentaje.Texto);
+        Assert.DoesNotContain("$12.375", enPorcentaje.Texto);
+        Assert.Contains("−$10.000", enPesos.Texto);
     }
 
     [Theory]
@@ -388,4 +400,26 @@ public class CotizacionesYPedidosTests
     [InlineData(2_000_000_000, "$2.000.000.000")]
     public void LosPesos_SeEscribenComoEnChile(long monto, string esperado) =>
         Assert.Equal(esperado, FormatoChile.Pesos(monto));
+
+    // Fase 20 (revisión): las piezas de una línea por medidas son enteras; los montos, pesos enteros no negativos.
+    [Theory]
+    [InlineData(2, false)]
+    [InlineData(1.5, true)]
+    [InlineData(0, true)]
+    public void LasPiezas_SonEnteras(double piezas, bool conError)
+    {
+        var linea = new EntradaMaterial(1, null, null, 9900m, Ancho: 100m, Alto: 50m, UnidadMedidas: "cm", Piezas: (decimal)piezas, Tipo: "m2");
+        var errores = ValidacionCotizacion.Validar(new EntradaCotizacion([linea], 0m, 0m, null, null, null));
+        Assert.Equal(conError, errores.ContainsKey("materiales[0].piezas"));
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(10.5)]
+    public void LosMontos_SonPesosEnterosNoNegativos(double mano)
+    {
+        var linea = new EntradaMaterial(1, null, 1m, 9900m);
+        var errores = ValidacionCotizacion.Validar(new EntradaCotizacion([linea], (decimal)mano, 0m, null, null, null));
+        Assert.True(errores.ContainsKey("costoManoObra"));
+    }
 }

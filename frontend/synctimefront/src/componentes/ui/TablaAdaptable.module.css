@@ -1,5 +1,8 @@
 .adaptable {
   container-type: inline-size;
+  /* Dentro de una grilla, sin esto la tabla ancha estira la página en vez de desplazarse en su recuadro. */
+  min-width: 0;
+  max-width: 100%;
 }
 
 .contenedor {

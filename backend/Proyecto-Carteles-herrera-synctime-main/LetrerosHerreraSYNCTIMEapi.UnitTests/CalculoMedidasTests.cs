@@ -11,7 +11,8 @@ public class CalculoMedidasTests
     [InlineData(" M² ", "m2")]
     [InlineData("metro lineal", "ml")]
     [InlineData("ml", "ml")]
-    [InlineData("litro", "unidad")]
+    [InlineData("litro", "L")]
+    [InlineData("rollo", "unidad")]
     [InlineData(null, "unidad")]
     public void ElTipo_SaleDeLaUnidadDelMaterial(string? unidad, string tipo) => Assert.Equal(tipo, CalculoMedidas.TipoDe(unidad));
 
@@ -24,8 +25,8 @@ public class CalculoMedidasTests
         => Assert.Equal(3m, CalculoMedidas.Cantidad("m2", 1.5m, 2, "m", 1));
 
     [Fact]
-    public void Area_Pequena_SeRedondeaHaciaArribaAlCentesimo()
-        => Assert.Equal(0.01m, CalculoMedidas.Cantidad("m2", 5, 5, "cm", 1));
+    public void Area_Pequena_LlevaHasta4Decimales() // fase 20 (Fase 5): antes subía a 0,01 m²
+        => Assert.Equal(0.0025m, CalculoMedidas.Cantidad("m2", 5, 5, "cm", 1));
 
     [Fact]
     public void Lineal_UsaElLargo()

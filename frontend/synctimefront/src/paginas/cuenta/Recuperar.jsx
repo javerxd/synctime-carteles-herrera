@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
-import { Aviso, Boton, Campo, Enlace, Tarjeta } from '../../componentes/ui';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Aviso, Boton, Campo, CampoNumerico, Enlace, Tarjeta } from '../../componentes/ui';
 import authService from '../../api/authService';
 import { errorCorreo, LIMITES, validarCodigo, validarNuevaPassword } from './reglasCuenta';
 import { useFormulario } from './useFormulario';
@@ -8,6 +8,7 @@ import estilos from './Cuenta.module.css';
 import { RequisitosPassword } from './RequisitosPassword';
 
 const ORDEN_CODIGO = ['codigo', 'password', 'repetida'];
+const ESPERA_REENVIO = 60;
 
 function validarPasoCodigo({ codigo, password, repetida }) {
   const errores = validarNuevaPassword(password, repetida);
@@ -19,20 +20,21 @@ const mensajeDe = (error, porDefecto) => error?.message || porDefecto;
 
 /**
  * /cuenta/recuperar (RNFP13): en dos pasos en la misma página, pedir un código al correo y luego
- * escribirlo con la nueva contraseña. `?tipo=personal` lo usa el acceso del personal.
+ * escribirlo con la nueva contraseña. Fase 20 (Personal): la misma recuperación para todos, clientes y
+ * personal del taller: la API busca la cuenta por el correo (sin tipo). Un enlace antiguo con ?tipo= se ignora.
  */
 export default function Recuperar() {
-  const [parametros] = useSearchParams();
-  const tipo = parametros.get('tipo') === 'personal' ? 'personal' : 'cliente';
-  // Fase 18: el enlace a la otra recuperación cambia solo el ?tipo; con la clave, el formulario parte de cero.
-  return <RecuperarCuenta key={tipo} tipo={tipo} />;
-}
-
-function RecuperarCuenta({ tipo }) {
   const ingreso = '/ingresar';
   const navegar = useNavigate();
 
   const [paso, setPaso] = useState('correo');
+  // Segundos que faltan para poder reenviar el código.
+  const [espera, setEspera] = useState(0);
+  useEffect(() => {
+    if (espera <= 0) return undefined;
+    const reloj = setTimeout(() => setEspera((s) => s - 1), 1000);
+    return () => clearTimeout(reloj);
+  }, [espera]);
   // Desde Mi cuenta («Crear una contraseña», fase 14B) el correo de la cuenta ya viene escrito.
   const ubicacion = useLocation();
   const [correo, setCorreo] = useState(() => (typeof ubicacion.state?.correo === 'string' ? ubicacion.state.correo : ''));
@@ -75,13 +77,12 @@ function RecuperarCuenta({ tipo }) {
     }
     setEstado({ enviando: true, error: null });
     try {
-      const respuesta = await authService.recuperar(tipo, correo.trim());
-      const mensaje = respuesta?.mensaje ?? (tipo === 'personal'
-        ? 'Si ese correo pertenece a una cuenta del personal del taller, te enviamos un código.'
-        : 'Si ese correo pertenece a una cuenta de cliente, te enviamos un código.');
+      const respuesta = await authService.recuperar(correo.trim());
+      const mensaje = respuesta?.mensaje ?? 'Si ese correo pertenece a una cuenta, te enviamos un código.';
       setMensajeEnviado(paso === 'codigo' ? `${mensaje} Usa el código del correo más reciente; se puede pedir uno nuevo una vez por minuto.` : mensaje);
       setEstado({ enviando: false, error: null });
       setEnvios((n) => n + 1);
+      setEspera(ESPERA_REENVIO);
       setPaso('codigo');
     } catch (err) {
       setEstado({ enviando: false, error: mensajeDe(err, 'No pudimos enviar el código. Inténtalo de nuevo en unos minutos.') });
@@ -93,7 +94,7 @@ function RecuperarCuenta({ tipo }) {
     if (!formulario.comprobar()) return;
     setEstado({ enviando: true, error: null });
     try {
-      await authService.restablecer({ tipo, correo: correo.trim(), codigo: formulario.datos.codigo.trim(), password: formulario.datos.password });
+      await authService.restablecer({ correo: correo.trim(), codigo: formulario.datos.codigo.trim(), password: formulario.datos.password });
       navegar(ingreso, { replace: true, state: { aviso: 'Tu contraseña se cambió. Ingresa con la nueva.' } });
     } catch (err) {
       if (formulario.aplicarErroresApi(err)) {
@@ -120,7 +121,6 @@ function RecuperarCuenta({ tipo }) {
       <Tarjeta como="section" aria-labelledby="titulo-recuperar" className={estilos.tarjeta}>
         <h1 id="titulo-recuperar" className={estilos.titulo}>Recuperar tu contraseña</h1>
         <p className={estilos.bajada}>
-          {tipo === 'personal' ? 'Acceso del personal del taller. ' : ''}
           {paso === 'correo'
             ? 'Paso 1 de 2: te enviaremos un código de 6 dígitos a tu correo.'
             : 'Paso 2 de 2: escribe el código que te enviamos y elige una contraseña nueva.'}
@@ -130,11 +130,6 @@ function RecuperarCuenta({ tipo }) {
           {paso === 'codigo' && mensajeEnviado && (
             <div ref={refAvisoEnvio} tabIndex={-1} className={estilos.resultado} key={envios}>
               <Aviso tono="exito" titulo={envios > 1 ? 'Te enviamos otro código' : 'Revisa tu correo'}>{mensajeEnviado}</Aviso>
-              <p className={estilos.bajada}>
-                {tipo === 'personal'
-                  ? <Enlace como={Link} to="/cuenta/recuperar">¿Eres cliente? Recupera tu contraseña de cliente</Enlace>
-                  : <Enlace como={Link} to="/cuenta/recuperar?tipo=personal">¿Eres del taller? Recupera tu acceso del personal</Enlace>}
-              </p>
             </div>
           )}
         </div>
@@ -169,16 +164,19 @@ function RecuperarCuenta({ tipo }) {
               <span>Código enviado a <strong>{correo.trim()}</strong></span>
               <Boton variante="fantasma" tamano="compacto" onClick={cambiarCorreo} disabled={deshabilitado}>Cambiar correo</Boton>
             </div>
-            <Campo etiqueta="Código de 6 dígitos" requerido inputMode="numeric" autoComplete="one-time-code" maxLength={6}
+            <CampoNumerico etiqueta="Código de 6 dígitos" requerido autoComplete="one-time-code" maxLength={6}
               {...propiedades('codigo')} disabled={deshabilitado} />
-            <Campo etiqueta="Contraseña nueva" requerido type="password" autoComplete="new-password" maxLength={LIMITES.passwordMaxima}
+            <Campo etiqueta="Contraseña nueva" requerido type="password" verClave autoComplete="new-password" maxLength={LIMITES.passwordMaxima}
               ayuda="Debe cumplir lo de la lista." {...propiedades('password')} disabled={deshabilitado} />
             <RequisitosPassword password={formulario.datos.password} />
-            <Campo etiqueta="Repite la contraseña nueva" requerido type="password" autoComplete="new-password" maxLength={LIMITES.passwordMaxima}
+            <Campo etiqueta="Repite la contraseña nueva" requerido type="password" verClave autoComplete="new-password" maxLength={LIMITES.passwordMaxima}
               {...propiedades('repetida')} disabled={deshabilitado} />
             <div className={estilos.acciones}>
               <Boton type="submit" anchoCompleto cargando={estado.enviando} textoCargando="Cambiando…">Cambiar contraseña</Boton>
-              <Boton variante="secundario" anchoCompleto onClick={() => pedirCodigo()} disabled={deshabilitado}>Enviar otro código</Boton>
+              {/* Fase 20 (Fase 8): «Reenviar código», una vez por minuto (el mismo límite de la API). */}
+              <Boton variante="secundario" anchoCompleto onClick={() => pedirCodigo()} disabled={deshabilitado || espera > 0}>
+                {espera > 0 ? `Reenviar código (${espera} s)` : 'Reenviar código'}
+              </Boton>
             </div>
           </form>
         )}

@@ -32,22 +32,23 @@ const escribir = (control, valor) => fireEvent.change(control, { target: { value
 beforeEach(() => vi.clearAllMocks());
 
 describe('fase 19 D: clientes', () => {
-  it('lista solo los activos por omisión y cada fila tiene «Editar» y «Desactivar»', async () => {
+  // Fase 20: «Desactivar» y «Activar» pasan a llamarse «Deshabilitar» y «Habilitar».
+  it('lista solo los habilitados por omisión y cada fila tiene «Editar» y «Deshabilitar»', async () => {
     clientes.listar.mockResolvedValue(pagina([ROSA]));
     abrir('/panel/clientes');
     await waitFor(() => expect(clientes.listar).toHaveBeenCalledWith(expect.objectContaining({ activo: true })));
     expect(await screen.findByRole('link', { name: 'Editar a Rosa Pino' })).toHaveAttribute('href', '/panel/clientes/7');
-    expect(screen.getByRole('button', { name: 'Desactivar a Rosa Pino' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Deshabilitar a Rosa Pino' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Crear cliente/ })).toHaveAttribute('href', '/panel/clientes/nuevo');
     expect(screen.queryByRole('link', { name: /Solicitud presencial/ })).not.toBeInTheDocument();
   });
 
-  it('desactivar confirma con el aviso, guarda activo=false con la versión y recarga', async () => {
+  it('deshabilitar confirma con el aviso, guarda activo=false con la versión y recarga', async () => {
     clientes.listar.mockResolvedValue(pagina([ROSA]));
     clientes.obtener.mockResolvedValue(ROSA);
     clientes.actualizar.mockResolvedValue({ ...ROSA, activo: false });
     abrir('/panel/clientes');
-    fireEvent.click(await screen.findByRole('button', { name: 'Desactivar a Rosa Pino' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Deshabilitar a Rosa Pino' }));
     await waitFor(() => expect(clientes.actualizar).toHaveBeenCalledWith(7, expect.objectContaining({ activo: false, nombre: 'Rosa' }), 'r7'));
     expect(alertas.confirmarDesactivar).toHaveBeenCalledWith('Rosa Pino');
     await waitFor(() => expect(clientes.listar).toHaveBeenCalledTimes(2));
@@ -64,9 +65,10 @@ describe('fase 19 D: clientes', () => {
     expect(clientes.actualizar).not.toHaveBeenCalled();
   });
 
-  it('el texto de la confirmación dice que lo registrado no cambia', async () => {
+  it('el texto de la confirmación dice que no podrá ingresar, que recibe un correo y que lo registrado no cambia', async () => {
     const { textoDesactivarCliente } = await vi.importActual('../paginas/compartidos/alertas');
-    expect(textoDesactivarCliente).toMatch(/deja de aparecer en el sistema, pero lo ya registrado no cambia/);
+    expect(textoDesactivarCliente).toMatch(/No podrá ingresar y le enviaremos un correo/);
+    expect(textoDesactivarCliente).toMatch(/deja de aparecer en el sistema, pero lo ya registrado no cambia/i);
   });
 
   it('crear cliente: muestra antes los parecidos, crea, avisa «Cliente creado» y vuelve a Clientes', async () => {

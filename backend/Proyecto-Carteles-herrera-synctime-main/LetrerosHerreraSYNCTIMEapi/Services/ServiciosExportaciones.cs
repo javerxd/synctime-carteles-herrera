@@ -21,7 +21,6 @@ public abstract record ResultadoExportacion
 {
     public sealed record Aceptado(VistaTrabajo Trabajo) : ResultadoExportacion;
     public sealed record Invalido(IReadOnlyDictionary<string, string[]> Errores) : ResultadoExportacion;
-    public sealed record DemasiadoGrande(string Mensaje) : ResultadoExportacion;
     public sealed record Ocupado(string Mensaje) : ResultadoExportacion;
     public sealed record SinPermiso : ResultadoExportacion;
 }
@@ -35,7 +34,7 @@ public abstract record ResultadoDescarga
 }
 
 public sealed class ServicioExportaciones(
-    LetrerosHerreradbContext db, IAuditoria auditoria, ServicioReportes reportes, AlmacenExportaciones almacen, SenalExportaciones senal,
+    LetrerosHerreradbContext db, IAuditoria auditoria, AlmacenExportaciones almacen, SenalExportaciones senal,
     TimeProvider reloj, IOptions<OpcionesReportes> opciones)
 {
     public const string MensajeOcupado = "Ya tienes un archivo en preparación. Espera a que termine para pedir otro.";
@@ -62,12 +61,6 @@ public sealed class ServicioExportaciones(
             return new ResultadoExportacion.Invalido(errores);
 
         var ahora = EnSegundos(reloj.GetUtcNow());
-        var filas = await reportes.ContarAsync(filtro, TiempoChile.Hoy(reloj), ct);
-        if (ReglasReportes.ExcedeElTope(filas, opciones.Value.MaximoDeFilas))
-            return new ResultadoExportacion.DemasiadoGrande(ReglasReportes.MensajeDelTope(opciones.Value.MaximoDeFilas));
-
-        if (formato == FormatosReporte.Pdf && ReglasReportes.ExcedeElTope(filas, opciones.Value.MaximoDeFilasPdf))
-            return new ResultadoExportacion.DemasiadoGrande(ReglasReportes.MensajeDelTopePdf(opciones.Value.MaximoDeFilasPdf));
 
         // Un trabajo pendiente o en proceso por persona a la vez: primero la pregunta amable, y la base lo impone si dos llegan juntas.
         if (await db.TrabajosExportacion.AnyAsync(t => t.IdEmpleado == quien.IdEmpleado

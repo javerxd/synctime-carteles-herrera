@@ -1,5 +1,5 @@
 import { StrictMode } from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import authService from '../api/authService';
 import { cuenta } from '../api/cuenta';
@@ -64,6 +64,8 @@ function dibujar(entrada, elemento, ruta) {
         <Routes>
           <Route path={ruta} element={elemento} />
           <Route path="/cuenta" element={<Destino nombre="Mi cuenta" />} />
+          {/* Fase 20: tras ingresar, el cliente llega a «Mis solicitudes». */}
+          <Route path="/cuenta/solicitudes" element={<Destino nombre="Mis solicitudes" />} />
           <Route path="/ingresar" element={<Destino nombre="Ingreso" />} />
         </Routes>
       </MemoryRouter>
@@ -97,7 +99,7 @@ describe('reglas de la cuenta', () => {
 });
 
 describe('Ingreso del cliente', () => {
-  it('ingresa con correo y contraseña en el ingreso único y llega a Mi cuenta', async () => {
+  it('ingresa con correo y contraseña en el ingreso único y llega a «Mis solicitudes»', async () => {
     authService.ingresar.mockResolvedValue(sesionCliente());
     dibujar('/ingresar', <Ingreso />, '/ingresar');
 
@@ -108,7 +110,7 @@ describe('Ingreso del cliente', () => {
     escribir(/^contraseña/i, 'clave-de-prueba');
     fireEvent.click(screen.getByRole('button', { name: 'Iniciar sesión' }));
 
-    expect(await screen.findByText('Mi cuenta')).toBeInTheDocument();
+    expect(await screen.findByText('Mis solicitudes')).toBeInTheDocument();
     expect(authService.ingresar).toHaveBeenCalledWith('rosa@correo.test', 'clave-de-prueba', undefined);
   });
 
@@ -250,9 +252,9 @@ describe('Recuperar la contraseña', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Enviar código' }));
 
     expect(await screen.findByText('Si el correo tiene una cuenta, te enviamos un código.')).toBeInTheDocument();
-    expect(authService.recuperar).toHaveBeenCalledWith('cliente', 'rosa@correo.test');
-    // Fase 18 (observación 4): sin revelar si la cuenta existe, se indica dónde recuperar la cuenta del personal.
-    expect(screen.getByRole('link', { name: '¿Eres del taller? Recupera tu acceso del personal' })).toHaveAttribute('href', '/cuenta/recuperar?tipo=personal');
+    // Fase 20 (Personal): la misma recuperación para todos; no se pregunta si es cliente o del taller.
+    expect(authService.recuperar).toHaveBeenCalledWith('rosa@correo.test');
+    expect(screen.queryByRole('link', { name: /Recupera tu acceso del personal/ })).not.toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Escribe el código' })).toHaveFocus(), { timeout: 3000 });
 
     escribir(/código de 6 dígitos/i, '12345');
@@ -269,7 +271,7 @@ describe('Recuperar la contraseña', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Cambiar contraseña' }));
 
     expect(await screen.findByText(/Ingreso: Tu contraseña se cambió/)).toBeInTheDocument();
-    expect(authService.restablecer).toHaveBeenCalledWith({ tipo: 'cliente', correo: 'rosa@correo.test', codigo: '123456', password: 'nueva-clave-1' });
+    expect(authService.restablecer).toHaveBeenCalledWith({ correo: 'rosa@correo.test', codigo: '123456', password: 'nueva-clave-1' });
   });
 
   it('un código equivocado se muestra junto al campo del código', async () => {
@@ -293,14 +295,14 @@ describe('Recuperar la contraseña', () => {
     await waitFor(() => expect(codigo).toHaveFocus());
   });
 
-  it('con ?tipo=personal pide el código del personal y vuelve al ingreso único', async () => {
+  it('una dirección antigua con ?tipo=personal usa la misma recuperación y vuelve al ingreso único', async () => {
     authService.recuperar.mockResolvedValue({ mensaje: 'Revisa tu correo.' });
     authService.restablecer.mockResolvedValue(undefined);
     dibujar('/cuenta/recuperar?tipo=personal', <Recuperar />, '/cuenta/recuperar');
     escribir(/correo electrónico/i, 'dueno@letreria.test');
     fireEvent.click(screen.getByRole('button', { name: 'Enviar código' }));
     await screen.findByRole('heading', { name: 'Escribe el código' });
-    expect(authService.recuperar).toHaveBeenCalledWith('personal', 'dueno@letreria.test');
+    expect(authService.recuperar).toHaveBeenCalledWith('dueno@letreria.test');
 
     escribir(/código de 6 dígitos/i, '654321');
     escribir(/^contraseña nueva/i, 'nueva-clave-1');
@@ -431,7 +433,7 @@ describe('correcciones de la revisión', () => {
         <MemoryRouter initialEntries={[{ pathname: '/ingresar', state: { desde: { pathname: '//malicioso.test' } } }]}>
           <Routes>
             <Route path="/ingresar" element={<Ingreso />} />
-            <Route path="/cuenta" element={<p>Mi cuenta</p>} />
+            <Route path="/cuenta/solicitudes" element={<p>Mi cuenta</p>} />
             <Route path="*" element={<p>Otra ruta</p>} />
           </Routes>
         </MemoryRouter>
@@ -496,6 +498,7 @@ describe('correcciones de la revisión', () => {
   });
 
   it('recuperar: el paso 2 incluye el correo como usuario para el gestor de contraseñas, y el reenvío se anuncia y recibe el foco', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
     authService.recuperar.mockResolvedValue({ mensaje: 'Revisa tu correo.' });
     const { container } = dibujar('/cuenta/recuperar', <Recuperar />, '/cuenta/recuperar');
     escribir(/correo electrónico/i, 'rosa@correo.test');
@@ -504,10 +507,17 @@ describe('correcciones de la revisión', () => {
     const usuario = container.querySelector('input[autocomplete="username"]');
     expect(usuario).toHaveValue('rosa@correo.test');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Enviar otro código' }));
+    // Fase 20 (Fase 8): «Reenviar código» espera un minuto (el límite de la API) y lo cuenta.
+    expect(screen.getByRole('button', { name: /^Reenviar código \(\d+ s\)$/ })).toBeDisabled();
+    for (let segundo = 0; segundo < 61; segundo++) {
+      // eslint-disable-next-line no-await-in-loop
+      await act(async () => { vi.advanceTimersByTime(1000); });
+    }
+    fireEvent.click(await screen.findByRole('button', { name: 'Reenviar código' }));
     const aviso = await screen.findByText('Te enviamos otro código');
     expect(authService.recuperar).toHaveBeenCalledTimes(2);
     await waitFor(() => expect(aviso.closest('[tabindex="-1"]')).toHaveFocus());
+    vi.useRealTimers();
   });
 
   it('Mi cuenta: si cambiar la contraseña no trae token, no se muestra como fallo y la sesión sigue', async () => {

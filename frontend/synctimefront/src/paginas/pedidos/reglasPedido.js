@@ -1,7 +1,7 @@
 // Reglas del pedido, sus abonos y su listado (fase 8), las mismas que valida la API
 // (docs/plan/fase-08-especificacion.md). Las fechas se comparan con «hoy» en Chile.
 import { ESTADOS_PAGO, ESTADOS_PEDIDO } from '../../componentes/ui/estados';
-import { formatearPesos } from '../../utilidades/formato';
+import { formatearFecha, formatearPesos } from '../../utilidades/formato';
 import { diasEntre, esFecha, sumarAnios, sumarDias } from '../../utilidades/fechas';
 import { parametrosBase } from '../../utilidades/filtrosUrl';
 import { pesosDesdeTexto } from '../cotizaciones/reglasCotizacion';
@@ -183,6 +183,21 @@ export function datosDesdePedido(p) {
     numeroFactura: p?.numeroFactura ?? '',
     montoBaseTrabajo: p?.montoBaseTrabajo === null || p?.montoBaseTrabajo === undefined ? '' : String(Math.round(p.montoBaseTrabajo)),
   };
+}
+
+// ── Fase 20 (Fase 8): monto bloqueado y entrega con todo pagado (las mismas reglas de la API) ──
+
+/** El monto del trabajo de un pedido que nace de una cotización aceptada no se cambia. */
+export const montoBaseBloqueado = (pedido) => pedido?.origen === 'cotizacion';
+
+/** Un pedido terminado no se entrega mientras tenga saldo. */
+export const faltaPagoParaEntregar = (pedido) => pedido?.estadoPedido === 'terminado' && Number(pedido?.saldoPendiente ?? 0) > 0;
+
+/** La fila de un abono: «13-12-2026 · 10:30 · Efectivo» arriba y «Registrado por Ana Rojas» abajo. */
+export function lineaAbono(pago) {
+  const hora = /T(\d{2}:\d{2})/.exec(String(pago?.fechaRegistroChile ?? ''))?.[1];
+  const partes = [formatearFecha(pago?.fechaPago), hora, MEDIOS_PAGO[pago?.medioPago] ?? pago?.medioPago].filter(Boolean);
+  return { principal: partes.join(' · '), registradoPor: `Registrado por ${nombreDe(pago?.registradoPor)}` };
 }
 
 // ── Abonos (E25) ──

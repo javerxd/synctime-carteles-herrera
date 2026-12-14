@@ -61,7 +61,8 @@ public sealed class ServicioPrivacidad(
             .OrderBy(c => c.FechaAceptacion).ThenBy(c => c.IdConsentimiento)
             .Select(c => new { c.Tipo, Version = c.VersionDocumento, c.FechaAceptacion, c.FechaRevocacion })
             .ToListAsync(ct);
-        var solicitudes = await db.Solicitudes.AsNoTracking().Where(s => s.IdCliente == idCliente)
+        // Fase 20: sin lo que otra persona envió sin cuenta con el teléfono de este cliente (correo distinto).
+        var solicitudes = await db.Solicitudes.AsNoTracking().Where(s => s.IdCliente == idCliente && !s.CorreoDistinto)
             .OrderBy(s => s.IdSolicitud)
             .Select(s => new
             {
@@ -75,11 +76,13 @@ public sealed class ServicioPrivacidad(
                 Eliminada = s.EliminadoLogico,
                 Detalles = s.Detalles.OrderBy(d => d.IdSolicitudDetalle)
                     .Select(d => new { Producto = d.Producto!.Nombre, d.Descripcion, d.AnchoMm, d.AltoMm, d.Cantidad }).ToList(),
-                Adjuntos = s.Adjuntos.OrderBy(a => a.IdAdjunto).Select(a => new { Nombre = a.NombreOriginal, a.Tipo, Tamano = a.Bytes }).ToList()
+                // Fase 20: sin los archivos del formulario sin cuenta (los ve solo el personal).
+                Adjuntos = s.Adjuntos.Where(a => a.IdEmpleado != null || s.SolicitanteCorreo == null)
+                    .OrderBy(a => a.IdAdjunto).Select(a => new { Nombre = a.NombreOriginal, a.Tipo, Tamano = a.Bytes }).ToList()
             })
             .AsSplitQuery()
             .ToListAsync(ct);
-        var cotizaciones = await db.Cotizaciones.AsNoTracking().Where(c => c.Solicitud!.IdCliente == idCliente)
+        var cotizaciones = await db.Cotizaciones.AsNoTracking().Where(c => c.Solicitud!.IdCliente == idCliente && !c.Solicitud.CorreoDistinto)
             .OrderBy(c => c.IdCotizacion)
             .Select(c => new
             {
@@ -87,7 +90,7 @@ public sealed class ServicioPrivacidad(
                 Total = c.TotalCotizacion, c.Observaciones, c.FechaRespuesta, c.MotivoRechazo, Eliminada = c.EliminadoLogico
             })
             .ToListAsync(ct);
-        var pedidos = await db.Pedidos.AsNoTracking().Where(p => p.Solicitud!.IdCliente == idCliente)
+        var pedidos = await db.Pedidos.AsNoTracking().Where(p => p.Solicitud!.IdCliente == idCliente && !p.Solicitud.CorreoDistinto)
             .OrderBy(p => p.IdPedido)
             .Select(p => new
             {
@@ -140,7 +143,7 @@ public sealed class ServicioPrivacidad(
     }
 
     // POST /mi-cuenta/baja: inhabilita la cuenta en una transaccion. Se conservan solicitudes, cotizaciones, pedidos y
-    // abonos; se borran la contraseña, los codigos y las sesiones; se apagan los correos opcionales. El comprobante
+    // abonos; se borran la contraseña, los codigos y las sesiones; se apagan los correos opcionales; sus reseñas quedan anónimas. El comprobante
     // queda en pantalla y, si el correo estaba confirmado, en un correo esencial.
     public async Task<ResultadoPrivacidad<ComprobanteBaja>> DarDeBajaAsync(int idCliente, string? password, string? confirmacion, CancellationToken ct)
     {
@@ -180,7 +183,11 @@ public sealed class ServicioPrivacidad(
             await cola.EncolarAsync(CorreosDeEstado.ComprobanteBaja(avisar, cliente.Nombre, numero, fechaChile, opcionesCorreo.Value.ContactoTaller), ct);
         await db.SaveChangesAsync(ct);
         await auditoria.RegistrarAsync("cliente", idCliente.ToString(CultureInfo.InvariantCulture), AccionesAuditoria.BajaCuenta,
-            DetalleAuditoria.Libre(new Dictionary<string, object?> { ["comprobante"] = numero, ["comprobantePorCorreo"] = avisar is not null }), ct);
+            DetalleAuditoria.Libre(new Dictionary<string, object?>
+            {
+                ["comprobante"] = numero,
+                ["comprobantePorCorreo"] = avisar is not null,
+            }), ct);
         await transaccion.CommitAsync(CancellationToken.None);
         if (avisar is not null)
             cola.AvisarAlTrabajador();

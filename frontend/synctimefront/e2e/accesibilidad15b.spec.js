@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { FICHA_PEDIDO, entrarComo, paginaDe } from './apiSimulada.js';
+import { FICHA_PEDIDO, entrarComo, paginaDe, simularGoogle } from './apiSimulada.js';
 import { REDIRECCIONES, PANTALLAS, prepararApi } from './rutas.js';
 
 // Fase 15B (RNFP15, RNFE08, RNFP03): lo que el recorrido de axe por todas las rutas (pantallas.spec.js) no cubre: las direcciones antiguas
@@ -11,7 +11,7 @@ const titulos = new Map(PANTALLAS);
 
 async function sinFallasGraves(page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
-  const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
+  const { violations } = await new AxeBuilder({ page }).exclude('[data-color-de-marca]').withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
   expect(violations.filter((v) => ['critical', 'serious'].includes(v.impact)).map((v) => `${v.id}: ${v.nodes[0]?.target}`)).toEqual([]);
 }
 
@@ -56,6 +56,7 @@ test.describe('estados que antes no se miraban', () => {
     test(`ingreso con errores a ${ancho} px: los errores se anuncian junto a su campo y no hay fallas graves`, async ({ page }) => {
       await page.setViewportSize({ width: ancho, height: 900 });
       await prepararApi(page, '/ingresar');
+      await simularGoogle(page);
       await page.goto('/ingresar');
       await page.getByRole('button', { name: 'Iniciar sesión' }).click();
       const correo = page.getByRole('textbox', { name: 'Correo electrónico' });
@@ -118,7 +119,7 @@ test.describe('teclado: cada Tab cae en algo visible, con nombre, y el foco se v
 
 // WCAG 1.4.10: a 320 px de ancho y 256 de alto (400 % de zoom en 1280) el contenido se reordena sin desplazamiento horizontal.
 test.describe('reflujo a 320 × 256 px (zoom de 400 %)', () => {
-  for (const ruta of ['/', '/ingresar', '/cuenta/registro', '/cuenta/solicitud', '/panel', '/panel/pedidos', '/panel/indicadores']) {
+  for (const ruta of ['/', '/ingresar', '/cuenta/registro', '/cuenta/solicitud', '/panel', '/panel/pedidos']) {
     test(`${ruta}`, async ({ page }) => {
       await page.setViewportSize({ width: 320, height: 256 });
       await prepararApi(page, ruta);

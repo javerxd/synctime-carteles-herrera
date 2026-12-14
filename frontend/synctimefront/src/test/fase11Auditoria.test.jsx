@@ -76,14 +76,18 @@ describe('/panel/auditoria', () => {
     expect(within(fila).getByText('Marta Fuentes')).toBeInTheDocument();
     expect(within(fila).getByText('Modificó')).toBeInTheDocument();
     expect(within(fila).getByText('Pedido #7')).toBeInTheDocument();
-    const detalle = within(fila).getByText('Ver detalle').closest('details');
+    // Fase 20 (cierre): el detalle se abre en una ventana.
+    fireEvent.click(within(fila).getByRole('button', { name: /Ver detalle/ }));
+    const detalle = await screen.findByRole('dialog', { name: 'Detalle del registro de auditoría' });
     expect(within(detalle).getByText('Estado del pedido')).toBeInTheDocument();
     expect(within(detalle).getByText('aceptado')).toBeInTheDocument();
     expect(within(detalle).getByText('en_proceso')).toBeInTheDocument();
     expect(within(detalle).getByText('cambió')).toBeInTheDocument();
     const sistema = screen.getByRole('rowheader', { name: /15-11-2026 09:00/ }).closest('tr');
     expect(within(sistema).getByText('Sistema')).toBeInTheDocument();
-    expect(within(sistema).getByText('c•••o@gmail.com')).toBeInTheDocument();
+    fireEvent.click(within(detalle).getAllByRole('button', { name: 'Cerrar' })[0]);
+    fireEvent.click(within(sistema).getByRole('button', { name: /Ver detalle/ }));
+    expect(within(await screen.findByRole('dialog', { name: 'Detalle del registro de auditoría' })).getByText('c•••o@gmail.com')).toBeInTheDocument();
   });
 
   it('los filtros y la página viajan a la API', async () => {

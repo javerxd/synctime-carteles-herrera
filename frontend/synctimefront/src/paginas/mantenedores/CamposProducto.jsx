@@ -1,4 +1,4 @@
-import { Campo } from '../../componentes/ui';
+import { Campo, CampoNumerico } from '../../componentes/ui';
 import { todasLasPaginas } from '../../api/mantenedores';
 import { useConsulta } from '../../utilidades/useConsulta';
 import { LIMITES } from './reglasMantenedores';
@@ -26,7 +26,7 @@ export function CamposProducto({ campo, form, registro }) {
       {lista.error && <p role="alert" className={estilos.errorLista}>No pudimos cargar las categorías: {lista.error.message}</p>}
       <Campo etiqueta="Descripción" como="textarea" rows={3} maxLength={LIMITES.descripcionProducto} {...campo('descripcion')}
         ayuda="Opcional." />
-      <Campo etiqueta="Precio base de referencia" inputMode="numeric" className={estilos.campoCorto} {...campo('precioBaseRef')}
+      <CampoNumerico etiqueta="Precio base de referencia" className={estilos.campoCorto} {...campo('precioBaseRef')}
         ayuda={`Opcional, en pesos. ${form.precioBaseRef ? '' : 'Si lo dejas en blanco, no se muestra un precio.'}`.trim()} />
     </>
   );

@@ -340,7 +340,7 @@ public sealed partial class CuentasYSesionTests(ApiFixture api)
     [Fact]
     public async Task ElPersonal_TambienRecuperaSuContraseña()
     {
-        var (_, email, _) = await api.CrearEmpleadoAsync(Security.Roles.Disenador);
+        var (_, email, _) = await api.CrearEmpleadoAsync(Security.Roles.Operario);
         await api.Cliente().PostAsJsonAsync("/api/v1/auth/recuperar", new { tipo = "personal", correo = email }).EsperarAsync(HttpStatusCode.Accepted);
         var codigo = CodigoDeSeisDigitos().Match(await UltimoCorreoAsync(email, "recuperacion_cuenta")).Groups[1].Value;
 

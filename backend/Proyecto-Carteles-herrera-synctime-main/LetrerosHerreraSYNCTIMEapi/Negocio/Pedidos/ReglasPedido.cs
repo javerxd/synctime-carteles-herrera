@@ -133,6 +133,20 @@ public static class ReglasPedido
     public static bool FaltaAbonoParaFabricar(string desde, string hacia, int montoAbonado) =>
         desde == EstadosPedido.Aceptado && hacia == EstadosPedido.EnProceso && montoAbonado <= 0;
 
+    /// <summary>
+    /// Fase 20 (Fase 8): un pedido no se entrega sin el total pagado. Anular o retroceder no lo piden.
+    /// </summary>
+    public static bool FaltaPagoParaEntregar(string desde, string hacia, int saldoPendiente) =>
+        desde == EstadosPedido.Terminado && hacia == EstadosPedido.Entregado && saldoPendiente > 0;
+
+    public static string MensajeSaldoAntesDeEntregar(int saldo) =>
+        $"Falta pagar {FormatoChile.Pesos(saldo)}: registra el pago completo antes de entregar el pedido.";
+
+    public const string MensajeMontoBloqueado = "El monto del trabajo es el de la cotización aceptada y no se cambia.";
+
+    // Fase 20 (Fase 8): un pedido que nace de una cotizacion aceptada conserva su monto; uno directo del taller lo puede corregir gestion.
+    public static bool MontoBaseBloqueado(string origen) => origen == OrigenesPedido.Cotizacion;
+
     // Errores por campo de los datos del pedido. Al editar, la fecha estimada que ya tenia se acepta aunque
     // ya haya pasado (el pedido puede estar atrasado).
     public static Dictionary<string, string[]> ValidarDatos(EntradaDatosPedido datos, DateOnly hoy, DateOnly? fechaEstimadaActual = null)

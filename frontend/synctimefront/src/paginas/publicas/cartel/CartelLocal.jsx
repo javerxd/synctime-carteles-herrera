@@ -1,9 +1,7 @@
-import { DoorClosed, DoorOpen, Pause, Play } from 'lucide-react';
+import { Pause, Play } from 'lucide-react';
 import { Aviso, Boton } from '../../../componentes/ui';
-import { unirClases } from '../../../componentes/ui/clases';
 import { formatearFechaHora } from '../../../utilidades/formato';
 import { textoEstado } from '../horario';
-import { useEstadoLocal } from '../useEstadoLocal';
 import { estadoCartel } from './estadoCartel';
 import { useMovimientoCartel } from './useMovimientoCartel';
 import estilos from './CartelLocal.module.css';
@@ -76,22 +74,5 @@ export function CartelGrande({ estado }) {
         {mover ? 'Pausar el balanceo' : 'Balancear el cartel'}
       </button>
     </div>
-  );
-}
-
-/** Cartel pequeño de la esquina derecha de la barra: icono y «Abierto» o «Cerrado». */
-export function CartelMini({ className }) {
-  const { datos } = useEstadoLocal();
-  const cartel = estadoCartel(datos);
-  if (!cartel) return null;
-  const Icono = cartel.abierto ? DoorOpen : DoorClosed;
-  return (
-    <p
-      className={unirClases(estilos.mini, cartel.abierto ? estilos.miniAbierto : estilos.miniCerrado, className)}
-      data-estado={cartel.abierto ? 'abierto' : 'cerrado'}
-    >
-      <Icono size={16} strokeWidth={2} aria-hidden="true" />
-      <span>{cartel.etiqueta}</span>
-    </p>
   );
 }

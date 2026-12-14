@@ -51,7 +51,6 @@ public sealed class AutorizacionTests(ApiFixture api)
     // Antes de corregir la base, crear estos dos roles respondia 500 por las ñ corruptas del CHECK.
     [Theory]
     [InlineData(Roles.Dueno)]
-    [InlineData(Roles.Disenador)]
     [InlineData(Roles.Operario)]
     [InlineData(Roles.Administrador)]
     public async Task EveryEmployeeRole_CanBeCreatedAndLogIn(string rol)
@@ -68,7 +67,7 @@ public sealed class AutorizacionTests(ApiFixture api)
 
         await api.Cliente(await api.TokenEmpleadoAsync(Roles.Operario)).PostAsJsonAsync("/api/v1/productos/", producto).EsperarAsync(HttpStatusCode.Forbidden);
         await api.Cliente(await api.TokenEmpleadoAsync(Roles.Dueno)).PostAsJsonAsync("/api/v1/productos/", producto).EsperarAsync(HttpStatusCode.Created);
-        await api.Cliente(await api.TokenEmpleadoAsync(Roles.Disenador)).DeleteAsync("/api/v1/solicitudes/1").EsperarAsync(HttpStatusCode.Forbidden);
+        await api.Cliente(await api.TokenEmpleadoAsync(Roles.Operario)).DeleteAsync("/api/v1/solicitudes/1").EsperarAsync(HttpStatusCode.Forbidden);
     }
 
     [Fact]
@@ -115,7 +114,7 @@ public sealed class AutorizacionTests(ApiFixture api)
             {
                 descripcionGeneral = "La solicitud es mía",
                 idCliente = otro.Id,
-                detalles = new[] { new { idProducto = 1, cantidad = 1 } }
+                detalles = new[] { new { idProducto = 1, cantidad = 1, opciones = ApiFixture.OpcionesDiseno(1) } }
             })
             .EsperarAsync(HttpStatusCode.Created)).GetProperty("idSolicitud").GetInt32();
         var ajena = (await api.Cliente(otro.Token).PostAsJsonAsync("/api/v1/mis/solicitudes", ApiFixture.CuerpoSolicitud())
@@ -216,7 +215,8 @@ public sealed class AutorizacionTests(ApiFixture api)
     {
         var rol = await api.ConsultarAsync(db => db.Empleados.Where(e => e.Email == ApiFixture.AdminEmail).Select(e => e.Rol).SingleAsync());
 
-        Assert.Equal(Roles.Administrador, rol);
+        // Fase 20: el primer empleado es el dueño (uno solo).
+        Assert.Equal(Roles.Dueno, rol);
     }
 
     [Fact]

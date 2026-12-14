@@ -89,7 +89,7 @@ describe('reglas de los mantenedores', () => {
     });
     expect(validarProducto({ idCategoria: '1', nombre: 'Caja de luz', descripcion: '', precioBaseRef: '45.000' })).toEqual({});
     expect(validarMaterial({ nombre: 'Acrílico', unidadMedida: '', costoUnitarioAprox: '' })).toEqual({
-      unidadMedida: 'Escribe la unidad de medida, por ejemplo m2.', costoUnitarioAprox: 'Escribe el costo unitario aproximado.',
+      unidadMedida: 'Elige la unidad de medida.', costoUnitarioAprox: 'Escribe el costo unitario aproximado.',
     });
   });
 
@@ -107,13 +107,14 @@ describe('reglas de los mantenedores', () => {
     expect(logoVigente({ incluyeLogoCliente: true, imagen: { idImagen: 10 } }, registro)).toBe(false);
   });
 
-  it('personal: RUT válido, rol de los cuatro y, al dar el alta, contraseña inicial y la propia', () => {
+  it('personal: RUT válido, uno de los tres roles (fase 20, sin diseñador) y, al dar el alta, contraseña inicial y la propia', () => {
     const datos = { rut: '12.345.678-5', nombre: 'Hugo', apellido: 'Vera', telefono: '9 1234 5678', email: 'Hugo@Taller.cl', rol: 'operario', password: '', passwordActual: '' };
     expect(validarEmpleado(datos)).toEqual({});
     expect(validarEmpleado({ ...datos, rut: '12.345.678-9', rol: 'jefe' })).toMatchObject({ rut: expect.any(String), rol: 'Elige el rol.' });
     expect(Object.keys(validarEmpleado(datos, { nuevo: true }))).toEqual(['password', 'passwordActual']);
     expect(empleadoParaApi({ ...datos, password: 'secreta123', passwordActual: 'mia12345' }, { nuevo: true })).toEqual({
-      rut: '12.345.678-5', nombre: 'Hugo', apellido: 'Vera', telefono: '912345678', email: 'hugo@taller.cl', rol: 'operario', password: 'secreta123', passwordActual: 'mia12345',
+      // Fase 20: el RUN o RUT viaja sin puntos (el campo lo formatea mientras se escribe).
+      rut: '12345678-5', nombre: 'Hugo', apellido: 'Vera', telefono: '912345678', email: 'hugo@taller.cl', rol: 'operario', password: 'secreta123', passwordActual: 'mia12345',
     });
     expect(empleadoParaApi(datos)).not.toHaveProperty('password');
   });
@@ -124,8 +125,8 @@ describe('reglas de los mantenedores', () => {
     expect(requierePasswordEmpleado({ ...datos, nombre: 'Hugo Andrés' }, registro)).toBe(false);
     expect(requierePasswordEmpleado({ ...datos, email: ' HUGO@taller.cl ' }, registro)).toBe(false);
     expect(requierePasswordEmpleado({ ...datos, email: 'otro@taller.cl' }, registro)).toBe(true);
-    expect(requierePasswordEmpleado({ ...datos, rol: 'diseñador' }, registro)).toBe(true);
-    expect(validarEmpleado({ ...datos, rol: 'diseñador' }, { requierePassword: true })).toEqual({
+    expect(requierePasswordEmpleado({ ...datos, rol: 'administrador' }, registro)).toBe(true);
+    expect(validarEmpleado({ ...datos, rol: 'administrador' }, { requierePassword: true })).toEqual({
       passwordActual: 'Escribe tu contraseña para confirmar el cambio de correo o de rol.',
     });
     expect(empleadoParaApi({ ...datos, passwordActual: 'mia' }, { requierePassword: true })).toHaveProperty('passwordActual', 'mia');
@@ -192,7 +193,7 @@ describe('fase 18: editar y eliminar desde cada fila', () => {
   });
 
   it('si la fila no trae la versión, la lee antes de borrar', async () => {
-    materialesTaller.listar.mockResolvedValue(pagina([{ idMaterial: 2, nombre: 'Acrílico', unidadMedida: 'm2', costoUnitarioAprox: 1000, activo: true }]));
+    materialesTaller.listar.mockResolvedValue(pagina([{ idMaterial: 2, nombre: 'Acrílico', unidadMedida: 'm²', costoUnitarioAprox: 1000, activo: true }]));
     materialesTaller.obtener.mockResolvedValue({ idMaterial: 2, nombre: 'Acrílico', rowVersion: 'm2' });
     materialesTaller.eliminar.mockResolvedValue();
     abrir('/panel/mantenedores/materiales');
@@ -202,7 +203,7 @@ describe('fase 18: editar y eliminar desde cada fila', () => {
   });
 
   it('algo en uso (409 en_uso) se explica con mostrarError y la fila se queda', async () => {
-    materialesTaller.listar.mockResolvedValue(pagina([{ idMaterial: 2, nombre: 'Acrílico', unidadMedida: 'm2', costoUnitarioAprox: 1000, activo: true, rowVersion: 'm2' }]));
+    materialesTaller.listar.mockResolvedValue(pagina([{ idMaterial: 2, nombre: 'Acrílico', unidadMedida: 'm²', costoUnitarioAprox: 1000, activo: true, rowVersion: 'm2' }]));
     materialesTaller.eliminar.mockRejectedValue(new ErrorApi({ estado: 409, codigo: 'en_uso', mensaje: 'Este material está en cotizaciones: desactívalo en lugar de borrarlo.' }));
     abrir('/panel/mantenedores/materiales');
     fireEvent.click(await screen.findByRole('button', { name: 'Eliminar «Acrílico»' }));
@@ -270,9 +271,9 @@ describe('ficha de un mantenedor', () => {
     expect(await screen.findByText('Otra persona modificó esta categoría mientras lo editabas')).toBeInTheDocument();
     expect(await screen.findByText('Versión actual: Luminosos LED.')).toBeInTheDocument();
     expect(screen.getByRole('textbox', { name: /Nombre/ })).toHaveValue('Cajas de luz');
-    expect(categorias.editar).toHaveBeenCalledWith('1', { nombre: 'Cajas de luz', descripcion: null }, 'v1');
+    expect(categorias.editar).toHaveBeenCalledWith('1', { nombre: 'Cajas de luz', descripcion: null, idImagen: null }, 'v1');
     fireEvent.click(screen.getByRole('button', { name: 'Guardar sobre la versión actual' }));
-    await waitFor(() => expect(categorias.editar).toHaveBeenLastCalledWith('1', { nombre: 'Cajas de luz', descripcion: null }, 'v2'));
+    await waitFor(() => expect(categorias.editar).toHaveBeenLastCalledWith('1', { nombre: 'Cajas de luz', descripcion: null, idImagen: null }, 'v2'));
   });
 
   it('con cambios sin guardar, los botones de estado esperan y dicen por qué; sin cambios, la ficha se actualiza', async () => {
@@ -298,7 +299,7 @@ describe('ficha de un mantenedor', () => {
     // Guardar después usa la versión nueva, sin desmontar el formulario.
     escribir(screen.getByRole('textbox', { name: /Nombre/ }), 'Cajas de luz');
     fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }));
-    await waitFor(() => expect(categorias.editar).toHaveBeenCalledWith('1', { nombre: 'Cajas de luz', descripcion: null }, 'v2'));
+    await waitFor(() => expect(categorias.editar).toHaveBeenCalledWith('1', { nombre: 'Cajas de luz', descripcion: null, idImagen: null }, 'v2'));
   });
 
   it('mientras sube la imagen no se guarda, y se anuncia «Imagen subida» al terminar', async () => {
@@ -409,7 +410,7 @@ describe('ficha de un mantenedor', () => {
     await waitFor(() => expect(confirmarGuardar).toHaveBeenCalledTimes(1));
     expect(categorias.editar).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }));
-    await waitFor(() => expect(categorias.editar).toHaveBeenCalledWith('1', { nombre: 'Cajas de luz', descripcion: null }, 'v1'));
+    await waitFor(() => expect(categorias.editar).toHaveBeenCalledWith('1', { nombre: 'Cajas de luz', descripcion: null, idImagen: null }, 'v1'));
   });
 
   it('crear una categoría vuelve a la lista', async () => {
@@ -440,7 +441,7 @@ describe('ficha de un mantenedor', () => {
   });
 
   it('eliminar algo en uso (409 en_uso) lo explica con mostrarError y no sale de la ficha', async () => {
-    materialesTaller.obtener.mockResolvedValue({ idMaterial: 2, nombre: 'Acrílico', unidadMedida: 'm2', costoUnitarioAprox: 1000, activo: true, rowVersion: 'm2' });
+    materialesTaller.obtener.mockResolvedValue({ idMaterial: 2, nombre: 'Acrílico', unidadMedida: 'm²', costoUnitarioAprox: 1000, activo: true, rowVersion: 'm2' });
     materialesTaller.eliminar.mockRejectedValue(new ErrorApi({ estado: 409, codigo: 'en_uso', mensaje: 'Este material está en cotizaciones: desactívalo en lugar de borrarlo.' }));
     abrir('/panel/mantenedores/materiales/2');
     fireEvent.click(await screen.findByRole('button', { name: 'Eliminar material' }));
@@ -521,7 +522,7 @@ describe('ficha de un mantenedor', () => {
     abrir('/panel/empleados/nuevo');
     escribir(await screen.findByRole('textbox', { name: /^Nombre/ }), 'Hugo');
     escribir(screen.getByRole('textbox', { name: /^Apellido/ }), 'Vera');
-    escribir(screen.getByRole('textbox', { name: /^RUT/ }), '12.345.678-5');
+    escribir(screen.getByRole('textbox', { name: /^RU[NT]/ }), '12.345.678-5');
     escribir(screen.getByRole('textbox', { name: /^Teléfono/ }), '912345678');
     escribir(screen.getByRole('textbox', { name: /^Correo/ }), 'hugo@taller.cl');
     escribir(screen.getByRole('combobox', { name: /^Rol/ }), 'operario');

@@ -108,6 +108,33 @@
   --_sombra: var(--sombra-reposo);
 }
 
+/* Fase 20 (Personal): crear algo nuevo en verde con texto blanco. */
+.crear {
+  --_fondo: var(--boton-crear-fondo);
+  --_fondo-hover: var(--boton-crear-fondo-hover);
+  --_fondo-presionado: var(--boton-crear-fondo-hover);
+  --_texto: var(--boton-crear-texto);
+  --_sombra: var(--sombra-reposo);
+}
+
+/* Fase 20 (cierre): ver información, en azul con letras blancas. */
+.info {
+  --_fondo: var(--boton-info-fondo);
+  --_fondo-hover: var(--boton-info-fondo-hover);
+  --_fondo-presionado: var(--boton-info-fondo-hover);
+  --_texto: var(--boton-info-texto);
+  --_sombra: var(--sombra-reposo);
+}
+
+/* WhatsApp: el verde de la marca, con texto blanco y su logo a color. */
+.whatsapp {
+  --_fondo: var(--boton-whatsapp-fondo);
+  --_fondo-hover: var(--boton-whatsapp-fondo-hover);
+  --_fondo-presionado: var(--boton-whatsapp-fondo-hover);
+  --_texto: var(--boton-crear-texto);
+  --_sombra: var(--sombra-reposo);
+}
+
 /* Compacto solo con puntero fino: en pantallas táctiles conserva los 44 px */
 .compacto {
   font-size: var(--tamano-sm);

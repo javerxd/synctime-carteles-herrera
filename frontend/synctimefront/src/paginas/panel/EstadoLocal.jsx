@@ -2,7 +2,7 @@ import { TALLER } from '../../configuracion/taller';
 import { useRef, useState } from 'react';
 import { AvisoConflicto } from '../compartidos/AvisoConflicto';
 import { useConflictoDeVersion } from '../compartidos/useConflictoDeVersion';
-import { Download, Printer, RefreshCw } from 'lucide-react';
+import { Download, Printer, RefreshCw, Save } from 'lucide-react';
 import { Aviso, Boton, Campo, Esqueleto, EstadoCartel, Tarjeta } from '../../componentes/ui';
 import { panel } from '../../api/panel';
 import { useAvisos } from '../../avisos/Avisos';
@@ -16,6 +16,8 @@ import { MiDisponibilidad } from '../local/MiDisponibilidad';
 import { LIMITES_CARTEL } from '../local/reglasLocal';
 import { diaDeHoy } from '../publicas/horario';
 import { CodigoQr, descargarPng, descargarSvg } from './CodigoQr';
+import { urlDelQr } from './reglasQr';
+import { confirmarGuardar } from '../compartidos/alertas';
 import estilos from './Panel.module.css';
 
 const ID_QR = 'qr-portal';
@@ -31,7 +33,9 @@ export default function EstadoLocal() {
   const cartel = useConsulta('cartel-version', (senal) => panel.cartel({ senal }));
   const horarios = useConsulta('horario-version', (senal) => panel.horario({ senal }));
   const dias = horarios.datos?.dias;
+  const qr = useConsulta('qr-puerta', (senal) => panel.qr({ senal }));
   const urlPortal = TALLER.urlPortal;
+  const urlQr = qr.datos?.codigo ? urlDelQr(urlPortal, qr.datos.codigo) : null;
   const hoy = diaDeHoy();
 
   return (
@@ -54,22 +58,31 @@ export default function EstadoLocal() {
               <p>{cartel.datos.mensajeEstado}</p>
               {cartel.datos.tiempoEstimadoRegreso && <p className={estilos.bajada}>Regreso estimado: {cartel.datos.tiempoEstimadoRegreso}</p>}
               <p className={estilos.indicadorFormula}>Actualizado el {formatearFechaHora(cartel.datos.fechaUltimaModificacion)}</p>
-              <DarVuelta actual={cartel.datos} releer={panel.cartel} alGuardar={cartel.recargar} />
+              <DarVuelta key={`${cartel.datos.abiertoEnLocal}-${cartel.datos.fechaUltimaModificacion}`} actual={cartel.datos} releer={panel.cartel}
+                alGuardar={cartel.recargar} />
             </>
           )}
         </Tarjeta>
 
         <Tarjeta como="section" aria-labelledby="titulo-qr" className={`${estilos.qr} zona-impresion`}>
           <h2 id="titulo-qr" className={estilos.subtitulo}>Código QR del portal</h2>
-          <div className={estilos.qrImagen}>
-            <CodigoQr texto={urlPortal} titulo={`Código QR que abre ${urlPortal}`} idSvg={ID_QR} />
-          </div>
-          <p className={estilos.bajada}>Escanéalo para ver si estamos abiertos, el horario y nuestros trabajos. Lleva a <span className="cifras">{urlPortal}</span>.</p>
-          <div className={`${estilos.acciones} ${estilos.noImprimir}`}>
-            <Boton variante="secundario" tamano="compacto" iconoInicio={Download} onClick={() => descargarPng(ID_QR, 'qr-letreria-los-herrera')}>Descargar PNG</Boton>
-            <Boton variante="secundario" tamano="compacto" iconoInicio={Download} onClick={() => descargarSvg(ID_QR, 'qr-letreria-los-herrera')}>Descargar SVG</Boton>
-            <Boton variante="secundario" tamano="compacto" iconoInicio={Printer} onClick={() => window.print()}>Imprimir</Boton>
-          </div>
+          {qr.cargando && <Esqueleto forma="bloque" alto="12rem" />}
+          {qr.error && <Aviso tono="peligro" titulo="No pudimos cargar el código QR">{qr.error.message}</Aviso>}
+          {urlQr && (
+            <>
+              <div className={estilos.qrImagen}>
+                <CodigoQr texto={urlQr} titulo={`Código QR que abre ${urlPortal}`} idSvg={ID_QR} />
+              </div>
+              <p className={estilos.bajada}>Escanéalo para ver si estamos abiertos, el horario y nuestros trabajos. Lleva a <span className="cifras">{urlPortal}</span>.</p>
+              <p className={estilos.indicadorFormula}>Generado el {formatearFechaHora(qr.datos.fechaGeneracion)}</p>
+              <div className={`${estilos.acciones} ${estilos.noImprimir}`}>
+                <Boton variante="secundario" tamano="compacto" iconoInicio={Download} onClick={() => descargarPng(ID_QR, 'qr-letreria-los-herrera')}>Descargar PNG</Boton>
+                <Boton variante="secundario" tamano="compacto" iconoInicio={Download} onClick={() => descargarSvg(ID_QR, 'qr-letreria-los-herrera')}>Descargar SVG</Boton>
+                <Boton variante="secundario" tamano="compacto" iconoInicio={Printer} onClick={() => window.print()}>Imprimir</Boton>
+                {esGestion && <RegenerarQr codigoActual={qr.datos.codigo} alRegenerar={qr.recargar} />}
+              </div>
+            </>
+          )}
         </Tarjeta>
       </div>
 
@@ -112,57 +125,74 @@ export default function EstadoLocal() {
 /**
  * Dar vuelta el cartel (todo el personal). Fase 11: con la versión vista (If-Match); si otra persona lo cambió,
  * lo escrito se queda y se ofrece guardar sobre la versión actual o descartar.
+ *
+ * Fase 20 (Personal): sin el select «Estado»: solo «Dar vuelta el cartel» lo cambia. El mensaje y el regreso
+ * estimado siempre se ven, pero mientras el local está abierto no se escriben; con el local cerrado se editan y se
+ * guardan con «Guardar mensaje».
  */
+const MENSAJE_ABIERTO = 'Local abierto y atendiendo';
+const MENSAJE_CERRADO = 'Salimos a una instalación en terreno';
+
 function DarVuelta({ actual, releer, alGuardar }) {
   const { anunciar } = useAvisos();
   const version = useConflictoDeVersion({ releer, versionInicial: actual.rowVersion });
-  const [abierto, setAbierto] = useState(actual.abiertoEnLocal ? 'abierto' : 'cerrado');
+  const abierto = actual.abiertoEnLocal;
   const [mensaje, setMensaje] = useState(actual.mensajeEstado ?? '');
   const [regreso, setRegreso] = useState(actual.tiempoEstimadoRegreso ?? '');
-  const [guardando, setGuardando] = useState(false);
+  const [guardando, setGuardando] = useState(null);
   const [errorMensaje, setErrorMensaje] = useState(null);
   const [errorGuardado, setErrorGuardado] = useState(null);
   const refMensaje = useRef(null);
+  const pendiente = useRef(null);
 
-  function alCambiarEstado(evento) {
-    const valor = evento.target.value;
-    setAbierto(valor);
-    setMensaje(valor === 'abierto' ? 'Local abierto y atendiendo' : 'Salimos a una instalación en terreno');
-  }
-
-  async function alEnviar(evento, sobreActual = false) {
-    evento?.preventDefault();
+  async function guardar(cambio, sobreActual = false) {
     if (guardando) return;
-    if (!mensaje.trim()) {
-      setErrorMensaje('Escribe el mensaje que verán los clientes.');
-      refMensaje.current?.focus();
-      return;
-    }
-    setGuardando(true);
+    pendiente.current = cambio;
+    setGuardando(cambio.tipo);
     setErrorMensaje(null);
     setErrorGuardado(null);
     try {
-      await panel.actualizarCartel({
-        abiertoEnLocal: abierto === 'abierto',
-        mensajeEstado: mensaje.trim(),
-        tiempoEstimadoRegreso: abierto === 'cerrado' && regreso.trim() ? regreso.trim() : null,
-      }, sobreActual ? version.version : actual.rowVersion);
+      await panel.actualizarCartel(cambio.cuerpo, sobreActual ? version.version : actual.rowVersion);
       version.olvidar();
-      anunciar({ tono: 'exito', titulo: abierto === 'abierto' ? 'El cartel dice Abierto' : 'El cartel dice Cerrado' });
+      anunciar({
+        tono: 'exito',
+        titulo: cambio.tipo === 'mensaje' ? 'Mensaje guardado' : cambio.cuerpo.abiertoEnLocal ? 'El cartel dice Abierto' : 'El cartel dice Cerrado',
+      });
       alGuardar();
     } catch (e) {
       if (e?.codigo === 'version_obsoleta') version.detectar();
       else setErrorGuardado(e?.message || 'No pudimos guardar el cartel.');
     } finally {
-      setGuardando(false);
+      setGuardando(null);
     }
+  }
+
+  function darVuelta() {
+    const abrir = !abierto;
+    guardar({
+      tipo: 'vuelta',
+      cuerpo: { abiertoEnLocal: abrir, mensajeEstado: abrir ? MENSAJE_ABIERTO : MENSAJE_CERRADO, tiempoEstimadoRegreso: null },
+    });
+  }
+
+  function guardarMensaje(evento) {
+    evento?.preventDefault();
+    if (!mensaje.trim()) {
+      setErrorMensaje('Escribe el mensaje que verán los clientes.');
+      refMensaje.current?.focus();
+      return;
+    }
+    guardar({
+      tipo: 'mensaje',
+      // Abierto, el mensaje se cambia igual; el regreso estimado solo tiene sentido con el local cerrado.
+      cuerpo: { abiertoEnLocal: abierto, mensajeEstado: mensaje.trim(), tiempoEstimadoRegreso: abierto ? null : regreso.trim() || null },
+    });
   }
 
   function descartar() {
     const vigente = version.conflicto?.actual;
     version.olvidar();
     if (vigente) {
-      setAbierto(vigente.abiertoEnLocal ? 'abierto' : 'cerrado');
       setMensaje(vigente.mensajeEstado ?? '');
       setRegreso(vigente.tiempoEstimadoRegreso ?? '');
     }
@@ -172,21 +202,67 @@ function DarVuelta({ actual, releer, alGuardar }) {
   const vigente = version.conflicto?.actual;
 
   return (
-    <form className={estilos.formulario} onSubmit={alEnviar} noValidate>
-      <Campo etiqueta="Estado" como="select" value={abierto} onChange={alCambiarEstado}>
-        <option value="abierto">Abierto / Disponible</option>
-        <option value="cerrado">Cerrado / Ausente</option>
-      </Campo>
-      <Campo ref={refMensaje} name="mensaje" etiqueta="Mensaje para los clientes" maxLength={LIMITES_CARTEL.mensaje} value={mensaje} onChange={(e) => setMensaje(e.target.value)} error={errorMensaje} />
-      {abierto === 'cerrado' && (
-        <Campo etiqueta="Regreso estimado" ayuda="Por ejemplo: 16:30, o mañana a las 9:00" maxLength={LIMITES_CARTEL.regreso}
-          value={regreso} onChange={(e) => setRegreso(e.target.value)} />
-      )}
-      <AvisoConflicto conflicto={version.conflicto} entidad="el cartel" guardando={guardando} refAccion={version.refAccion}
+    <form className={estilos.formulario} onSubmit={guardarMensaje} noValidate>
+      <Campo ref={refMensaje} name="mensaje" etiqueta="Mensaje para los clientes" maxLength={LIMITES_CARTEL.mensaje} value={mensaje}
+        onChange={(e) => setMensaje(e.target.value)} error={errorMensaje} disabled={Boolean(guardando)} />
+      <Campo name="regreso" etiqueta="Regreso estimado" maxLength={LIMITES_CARTEL.regreso} value={regreso} onChange={(e) => setRegreso(e.target.value)}
+        disabled={abierto || Boolean(guardando)} ayuda={abierto ? 'Se escribe cuando el local está cerrado.' : 'Por ejemplo: 16:30, o mañana a las 9:00'} />
+      <AvisoConflicto conflicto={version.conflicto} entidad="el cartel" guardando={Boolean(guardando)} refAccion={version.refAccion}
         resumen={vigente ? `dice «${vigente.abiertoEnLocal ? 'Abierto' : 'Cerrado'}»: ${vigente.mensajeEstado ?? ''}` : null}
-        alGuardarSobre={() => alEnviar(null, true)} alReintentar={version.detectar} alDescartar={descartar} />
-      {errorGuardado && <Aviso tono="peligro" titulo="No pudimos dar vuelta el cartel">{errorGuardado}</Aviso>}
-      <Boton type="submit" iconoInicio={RefreshCw} cargando={guardando} textoCargando="Guardando…">Dar vuelta el cartel</Boton>
+        alGuardarSobre={() => pendiente.current && guardar(pendiente.current, true)} alReintentar={version.detectar} alDescartar={descartar} />
+      {errorGuardado && <Aviso tono="peligro" titulo="No pudimos guardar el cartel">{errorGuardado}</Aviso>}
+      <div className={estilos.acciones}>
+        <Boton iconoInicio={RefreshCw} cargando={guardando === 'vuelta'} textoCargando="Guardando…" onClick={darVuelta}
+          aria-disabled={guardando === 'mensaje' ? 'true' : undefined}>
+          Dar vuelta el cartel
+        </Boton>
+        <Boton type="submit" variante="secundario" iconoInicio={Save} cargando={guardando === 'mensaje'} textoCargando="Guardando…"
+          aria-disabled={guardando === 'vuelta' ? 'true' : undefined}>
+          Guardar mensaje
+        </Boton>
+      </div>
     </form>
+  );
+}
+
+/**
+ * Fase 20 (Personal): regenerar el QR pide confirmación; el código anterior deja de servir (quien lo escanee ve que
+ * ya no está vigente y un enlace a la portada). Solo gestión.
+ */
+function RegenerarQr({ codigoActual, alRegenerar }) {
+  const { anunciar } = useAvisos();
+  const [enviando, setEnviando] = useState(false);
+  const [error, setError] = useState(null);
+
+  async function regenerar() {
+    if (enviando) return;
+    const confirmado = await confirmarGuardar({
+      titulo: '¿Regenerar el código QR?',
+      texto: 'El QR impreso que está en la puerta dejará de servir. Tendrás que imprimir y pegar el nuevo.',
+      boton: 'Sí, regenerar',
+    });
+    if (!confirmado) return;
+    setEnviando(true);
+    setError(null);
+    try {
+      await panel.regenerarQr(codigoActual);
+      anunciar({ tono: 'exito', titulo: 'Código QR nuevo', texto: 'El anterior ya no sirve. Descarga o imprime el nuevo.' });
+      alRegenerar();
+    } catch (e) {
+      setError(e?.message || 'No pudimos regenerar el código QR.');
+      // 409 qr_cambiado: otra persona lo regeneró; se muestra el vigente.
+      if (e?.codigo === 'qr_cambiado') alRegenerar();
+    } finally {
+      setEnviando(false);
+    }
+  }
+
+  return (
+    <>
+      <Boton variante="peligro" tamano="compacto" iconoInicio={RefreshCw} cargando={enviando} textoCargando="Regenerando…" onClick={regenerar}>
+        Regenerar QR
+      </Boton>
+      {error && <Aviso tono="peligro" titulo={error} />}
+    </>
   );
 }

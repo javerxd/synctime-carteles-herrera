@@ -81,12 +81,10 @@ public sealed class GoogleFase14cTests(ApiFixture api)
         return 0;
     });
 
-    // ── Vincular desde Mi perfil: los cuatro roles ──
+    // ── Vincular desde Mi perfil: los roles que se crean (el dueño es el de las pruebas) ──
 
     [Theory]
-    [InlineData("dueño")]
     [InlineData("administrador")]
-    [InlineData("diseñador")]
     [InlineData("operario")]
     public async Task ElEmpleado_VinculaSuGoogle_YDespuesEntraPorGoogle_ConSuMismoRol(string rol)
     {
@@ -153,7 +151,7 @@ public sealed class GoogleFase14cTests(ApiFixture api)
     [Fact]
     public async Task ElEstadoDeMiPerfil_DiceSiHayGoogleVinculado_YConQueCorreo()
     {
-        var empleado = await NuevoEmpleadoAsync("diseñador");
+        var empleado = await NuevoEmpleadoAsync("operario");
         var antes = await Con(empleado.Token).GetAsync(RutaPerfil).EsperarAsync(HttpStatusCode.OK);
         Assert.False(antes.GetProperty("vinculado").GetBoolean());
 
@@ -616,7 +614,7 @@ public sealed class GoogleFase14cTests(ApiFixture api)
     [Fact]
     public async Task ElIngresoLaVinculacionYLaDesvinculacion_QuedanEnLaBitacora_ConElEmpleadoComoActor_SinElSub()
     {
-        var empleado = await NuevoEmpleadoAsync("dueño");
+        var empleado = await NuevoEmpleadoAsync("administrador");
         var sub = NuevoSub();
         var (v1, n1) = await TokenAsync(sub, empleado.Correo);
         await Vincular(Con(empleado.Token), v1, n1, ApiFixture.AdminPassword).EsperarAsync(HttpStatusCode.OK);
@@ -633,7 +631,7 @@ public sealed class GoogleFase14cTests(ApiFixture api)
         Assert.All(filas, f =>
         {
             Assert.Null(f.IdCliente);
-            Assert.Equal("dueño", f.Rol);
+            Assert.Equal("administrador", f.Rol);
             Assert.Equal("empleado", f.Entidad);
             Assert.Equal(empleado.Id.ToString(), f.IdEntidad);
             Assert.True(f.Fecha > DateTimeOffset.UtcNow.AddMinutes(-5));

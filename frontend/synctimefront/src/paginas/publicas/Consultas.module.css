@@ -1,4 +1,4 @@
-/* /consultas: el formulario «Escríbenos», angosto para leerse bien, con los canales directos debajo. */
+/* /consultas: a la izquierda el formulario «Escríbenos» con los canales directos debajo; a la derecha los 3 pasos. */
 .pagina {
   padding: var(--espacio-12) var(--margen-pagina) 0;
 }
@@ -6,8 +6,26 @@
 .contenedor {
   display: grid;
   gap: var(--espacio-6);
-  max-width: 44rem;
+  max-width: var(--ancho-contenido);
   margin: 0 auto;
+}
+
+.columnas {
+  display: grid;
+  gap: var(--espacio-6);
+  align-items: stretch;
+}
+
+@media (min-width: 64rem) {
+  .columnas {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+
+.izquierda {
+  display: grid;
+  gap: var(--espacio-5);
+  align-content: start;
 }
 
 .encabezado {
@@ -61,4 +79,13 @@
   display: flex;
   align-items: center;
   gap: var(--espacio-2);
+}
+
+.enlaceFacebook {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--espacio-2);
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
 }

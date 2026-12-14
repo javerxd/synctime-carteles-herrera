@@ -39,6 +39,9 @@ public static class TiposCorreo
     public const string EstadoSolicitud = "estado_solicitud";
     public const string EstadoPedido = "estado_pedido";
     public const string BajaCuenta = "baja_cuenta";
+
+    // Fase 20: el personal deshabilitó la cuenta (esencial: el cliente debe saber por qué ya no puede ingresar).
+    public const string CuentaDeshabilitada = "cuenta_deshabilitada";
 }
 
 // Fase 11: que se puede dar de baja y que no.
@@ -72,7 +75,8 @@ public static class CategoriasCorreo
         [TiposCorreo.AvisoAccesoReasignado] = "Aviso de acceso reasignado",
         [TiposCorreo.EstadoSolicitud] = "Estado de la solicitud",
         [TiposCorreo.EstadoPedido] = "Estado del pedido",
-        [TiposCorreo.BajaCuenta] = "Comprobante de baja de la cuenta"
+        [TiposCorreo.BajaCuenta] = "Comprobante de baja de la cuenta",
+        [TiposCorreo.CuentaDeshabilitada] = "Aviso de cuenta deshabilitada"
     };
 
     public static bool EsAvisoDelTaller(string? tipo) => tipo is not null && DelTaller.Contains(tipo);

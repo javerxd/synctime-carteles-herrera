@@ -8,6 +8,9 @@ public class AdjuntoSolicitud
 {
     public const string TipoImagen = "imagen";
     public const string TipoPdf = "pdf";
+    // Fase 20: los originales (TIFF, SVG, EPS, RAW y AVIF) llevan su formato como tipo; se guardan tal cual y solo se
+    // descargan (ReglasAdjunto.Originales).
+    public static bool EsOriginal(string tipo) => tipo is "tiff" or "svg" or "eps" or "raw" or "avif";
 
     public int IdAdjunto { get; set; }
     public int? IdSolicitud { get; set; }
@@ -26,6 +29,10 @@ public class AdjuntoSolicitud
     public int? Alto { get; set; }
     public DateTimeOffset FechaSubida { get; set; }
     public DateTimeOffset? FechaVinculo { get; set; }
+
+    // Fase 20, fase 7: el letrero de la solicitud al que acompaña (1 = el primero). null: de la solicitud completa (los del
+    // personal, los antiguos, o el de un letrero que se quitó al editar).
+    public int? NumeroLetrero { get; set; }
 
     public virtual Solicitud? Solicitud { get; set; }
     public virtual Cliente? Cliente { get; set; }

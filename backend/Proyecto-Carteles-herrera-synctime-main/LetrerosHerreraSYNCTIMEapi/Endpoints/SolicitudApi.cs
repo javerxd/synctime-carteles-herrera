@@ -122,10 +122,12 @@ public static class RespuestasSolicitud
                 return correcta(null!);
             case ResultadoSolicitud.Invalida { Errores: var errores }:
                 return ErrorApi.Invalido(ValidacionSolicitud.Resumen(errores), errores);
-            case ResultadoSolicitud.CorreoSinConfirmar:
-                return ErrorApi.Crear(StatusCodes.Status403Forbidden, "correo_sin_confirmar", ServicioSolicitudes.MensajeCorreoSinConfirmar);
+            case ResultadoSolicitud.CuentaDeshabilitada:
+                return ErrorApi.Crear(StatusCodes.Status403Forbidden, Negocio.Cuentas.CuentaDeshabilitada.Codigo, Negocio.Cuentas.CuentaDeshabilitada.Mensaje);
             case ResultadoSolicitud.ContactoDirecto:
                 return ErrorApi.Crear(StatusCodes.Status409Conflict, ReglaContraSolicitudesFalsas.Codigo, ReglaContraSolicitudesFalsas.Mensaje);
+            case ResultadoSolicitud.TopeDiario { Maximo: var maximo }:
+                return ErrorApi.Crear(StatusCodes.Status409Conflict, ReglaContraSolicitudesFalsas.CodigoTopeDiario, ReglaContraSolicitudesFalsas.MensajeTopeDiario(maximo));
             case ResultadoSolicitud.Conflicto { Mensaje: var mensaje }:
                 return ErrorApi.Crear(StatusCodes.Status409Conflict, "transicion_invalida", mensaje);
             case ResultadoSolicitud.SinVersion:
@@ -140,10 +142,12 @@ public static class RespuestasSolicitud
     public static IReadOnlyList<EntradaDetalle> Detalles(List<CrearSolicitudDetalleRequest>? detalles) => DetallesONull(detalles) ?? [];
 
     public static IReadOnlyList<EntradaDetalle>? DetallesONull(List<CrearSolicitudDetalleRequest>? detalles) =>
-        detalles?.Select(d => new EntradaDetalle(d.IdProducto, d.Descripcion, d.AnchoMm, d.AltoMm, d.Cantidad, d.Opciones)).ToList();
+        detalles?.Select(d => new EntradaDetalle(d.IdProducto, d.Descripcion, d.AnchoMm, d.AltoMm, d.Cantidad, d.Opciones, d.Adjuntos)).ToList();
 }
 
 public record CrearSolicitudRequest(int IdCliente, string? DescripcionGeneral, List<CrearSolicitudDetalleRequest>? Detalles);
-public record CrearSolicitudDetalleRequest(int IdProducto, string? Descripcion, int? AnchoMm, int? AltoMm, int Cantidad = 1, Dictionary<string, string>? Opciones = null);
+// Fase 20, fase 7: Adjuntos son los borradores de la cuenta que acompañan a este letrero.
+public record CrearSolicitudDetalleRequest(int IdProducto, string? Descripcion, int? AnchoMm, int? AltoMm, int Cantidad = 1, Dictionary<string, string>? Opciones = null,
+    List<int>? Adjuntos = null);
 public record ActualizarSolicitudRequest(string? DescripcionGeneral, List<CrearSolicitudDetalleRequest>? Detalles, byte[]? RowVersion);
 public record CambiarEstadoRequest(string? Estado, string? Motivo, byte[]? RowVersion);

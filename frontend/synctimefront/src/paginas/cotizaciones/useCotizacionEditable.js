@@ -1,9 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
+import { limpiarNumero } from '../../componentes/ui/reglasNumero';
 import {
-  campoLinea, erroresCotizacionDesdeApi, lineaVacia, ordenCamposCotizacion, validarCotizacion, tipoDeMaterial } from './reglasCotizacion';
+  campoLinea, decimalesDeTipo, erroresCotizacionDesdeApi, esPorMedidas, lineaVacia, ordenCamposCotizacion, validarCotizacion, tipoDeMaterial,
+} from './reglasCotizacion';
 
 const CAMPO_LINEA = /^materiales\.(\d+)\.(\w+)$/;
-const VACIO = { lineas: [], costoManoObra: '', otrosCostos: '', costoInstalacion: '', costoTraslado: '', descuento: '', observaciones: '' };
+const VACIO = {
+  lineas: [], costoManoObra: '', otrosCostos: '', costoInstalacion: '', costoTraslado: '', descuento: '', observaciones: '',
+  tipoDescuento: 'monto', requiereInstalacion: false,
+};
 
 /**
  * Estado del editor de cotización (materiales, mano de obra, otros costos y observaciones), con el patrón
@@ -17,6 +22,9 @@ export function useCotizacionEditable({ inicial = VACIO, materiales = [] } = {})
     costoManoObra: inicial.costoManoObra ?? '', otrosCostos: inicial.otrosCostos ?? '',
     costoInstalacion: inicial.costoInstalacion ?? '', costoTraslado: inicial.costoTraslado ?? '', descuento: inicial.descuento ?? '',
     observaciones: inicial.observaciones ?? '',
+    // Fase 20 (Fase 8): el descuento en pesos o en porcentaje, y si requiere instalación (sin indicarlo, si ya trae su costo).
+    tipoDescuento: inicial.tipoDescuento ?? 'monto',
+    requiereInstalacion: inicial.requiereInstalacion ?? Number(inicial.costoInstalacion || 0) > 0,
   }));
   const [tocados, setTocados] = useState({});
   const [intento, setIntento] = useState(false);
@@ -68,7 +76,14 @@ export function useCotizacionEditable({ inicial = VACIO, materiales = [] } = {})
       if (i !== indice) return linea;
       const escritoAMano = linea.costoUnitario !== '' && linea.costoUnitario !== linea.sugerido;
       // Fase 19 (E): el material decide si la línea se calcula por m², por metro lineal o por unidad.
-      return { ...linea, idMaterial, sugerido, tipo: tipoDeMaterial(material?.unidadMedida), costoUnitario: escritoAMano || sugerido === null ? linea.costoUnitario : sugerido };
+      // Fase 20 (Fase 5): al elegir otro material la línea deja de ser antigua y se calcula según su unidad.
+      // La cantidad escrita pierde los decimales que la nueva unidad no admite (2,55 L → 2 piezas).
+      const tipo = tipoDeMaterial(material?.unidadMedida);
+      return {
+        ...linea, idMaterial, sugerido, tipo, legado: false,
+        cantidad: limpiarNumero(linea.cantidad, { decimales: decimalesDeTipo(tipo) }),
+        costoUnitario: escritoAMano || sugerido === null ? linea.costoUnitario : sugerido,
+      };
     }));
     limpiarErrorApi(campoLinea(indice, 'idMaterial'));
   }
@@ -103,6 +118,14 @@ export function useCotizacionEditable({ inicial = VACIO, materiales = [] } = {})
   /** Errores por campo de la API junto a su campo. true si alguno era de este formulario. */
   function aplicarErroresApi(error) {
     const porCampo = erroresCotizacionDesdeApi(error?.errores);
+    // Una línea por medidas no tiene casilla de cantidad: el error de la API sobre la cantidad va al ancho o al largo.
+    lineas.forEach((linea, i) => {
+      const cantidad = campoLinea(i, 'cantidad');
+      if (porCampo[cantidad] && esPorMedidas(linea)) {
+        porCampo[campoLinea(i, 'ancho')] ??= porCampo[cantidad];
+        delete porCampo[cantidad];
+      }
+    });
     const primero = ordenCamposCotizacion(lineas).find((c) => porCampo[c]);
     if (!primero) return false;
     setErroresApi(porCampo);

@@ -121,7 +121,7 @@ function EditorDisponibilidad({ inicial, horario }) {
               )}
               {dia.abierto ? (
                 <div>
-                  <Boton variante="secundario" tamano="compacto" iconoInicio={Plus} onClick={() => agregar(dia)} disabled={estado.guardando}
+                  <Boton variante="crear" tamano="compacto" iconoInicio={Plus} onClick={() => agregar(dia)} disabled={estado.guardando}
                     data-agregar={dia.diaSemana} aria-label={`Agregar franja el ${dia.nombreDia.toLowerCase()}`}>
                     Agregar franja
                   </Boton>

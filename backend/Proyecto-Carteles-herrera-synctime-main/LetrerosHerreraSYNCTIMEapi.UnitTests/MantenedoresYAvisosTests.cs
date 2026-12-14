@@ -170,9 +170,6 @@ public class MantenedoresYAvisosTests
     {
         Assert.Equal(["El nombre es obligatorio."], ValidacionMantenedores.Categoria(new EntradaCategoria(nombre, null))["nombre"]);
         Assert.Equal(ValidacionMantenedores.MensajeMotivoVacio, ValidacionMantenedores.ProblemaMotivo(nombre));
-        var errores = new Dictionary<string, string[]>();
-        Negocio.Solicitudes.ValidacionSolicitud.ValidarDescripcion(nombre, errores);
-        Assert.True(errores.ContainsKey("descripcionGeneral"));
     }
 
     [Fact]

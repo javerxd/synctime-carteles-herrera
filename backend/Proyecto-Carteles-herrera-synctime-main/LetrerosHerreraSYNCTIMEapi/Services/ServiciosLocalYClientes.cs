@@ -12,6 +12,8 @@ namespace LetrerosHerreraSYNCTIMEapi.Services;
 public sealed record VistaCartel(bool AbiertoEnLocal, string MensajeEstado, string? TiempoEstimadoRegreso, DateTime FechaUltimaModificacion,
     int? IdEmpleadoModifica, string? ModificadoPor, byte[] RowVersion) : IConVersion;
 
+public sealed record VistaQr(string Codigo, DateTime FechaGeneracion);
+
 // Lo que ve la portada del cartel: sin el empleado que lo cambio.
 public sealed record CartelPublico(bool AbiertoEnLocal, string MensajeEstado, string? TiempoEstimadoRegreso, DateTime FechaUltimaModificacion, byte[] RowVersion)
     : IConVersion;
@@ -63,6 +65,58 @@ public sealed class ServicioLocal(LetrerosHerreradbContext db, IConfiguration co
         return new ResultadoGestion<VistaCartel>.Correcto(new VistaCartel(cartel.AbiertoEnLocal, cartel.MensajeEstado, cartel.TiempoEstimadoRegreso,
             cartel.FechaUltimaModificacion, idEmpleado, nombre, cartel.RowVersion));
     }
+
+    // ── Fase 20: el QR de la puerta con su codigo vigente ──
+
+    public async Task<VistaQr> QrAsync(CancellationToken ct)
+    {
+        var qr = await db.CodigosQrLocal.AsNoTracking().FirstOrDefaultAsync(q => q.IdQr == 1, ct);
+        if (qr is not null) return new VistaQr(qr.Codigo, qr.FechaGeneracion);
+        // La migracion siembra la fila; si falta y dos personas abren la pagina a la vez, una la crea y la otra la relee.
+        try { return (await RegenerarQrAsync(null, null, ct))!; }
+        catch (DbUpdateException)
+        {
+            db.ChangeTracker.Clear();
+            var otra = await db.CodigosQrLocal.AsNoTracking().FirstAsync(q => q.IdQr == 1, ct);
+            return new VistaQr(otra.Codigo, otra.FechaGeneracion);
+        }
+    }
+
+    // El codigo anterior deja de servir en el mismo paso. Con codigoActual, el cambio es atomico: solo se hace si el QR
+    // sigue siendo el que la persona tenia a la vista; si otra lo regenero entretanto, devuelve null (409).
+    public async Task<VistaQr?> RegenerarQrAsync(int? idEmpleado, string? codigoActual, CancellationToken ct)
+    {
+        var ahora = HoraChile.Convertir(reloj.GetUtcNow());
+        var qr = await db.CodigosQrLocal.FirstOrDefaultAsync(q => q.IdQr == 1, ct);
+        if (qr is null)
+            db.CodigosQrLocal.Add(qr = new CodigoQrLocal { IdQr = 1 });
+        else if (!string.IsNullOrWhiteSpace(codigoActual))
+        {
+            if (!string.Equals(qr.Codigo, codigoActual, StringComparison.Ordinal))
+                return null;
+            // El codigo es token de concurrencia: si otra persona lo cambio entre la lectura y el guardado, el UPDATE no
+            // encuentra la fila y se responde 409. Con seguimiento (no ExecuteUpdate), para que la bitacora lo registre.
+            db.Entry(qr).Property(q => q.Codigo).OriginalValue = codigoActual;
+        }
+        qr.Codigo = ReglasQr.NuevoCodigo();
+        qr.FechaGeneracion = ahora;
+        qr.IdEmpleadoGenera = idEmpleado;
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            db.ChangeTracker.Clear();
+            return null;
+        }
+        return new VistaQr(qr.Codigo, qr.FechaGeneracion);
+    }
+
+    // Distingue mayusculas: la intercalacion de la base no lo hace.
+    public async Task<bool> QrVigenteAsync(string? codigo, CancellationToken ct) =>
+        ReglasQr.FormatoValido(codigo)
+        && await db.CodigosQrLocal.AsNoTracking().AnyAsync(q => EF.Functions.Collate(q.Codigo, ReglasQr.Intercalacion) == codigo, ct);
 
     // GET /cartel-digital (publico): sin quien lo cambio, con su version.
     public Task<CartelPublico?> CartelAsync(CancellationToken ct) =>
@@ -293,8 +347,16 @@ public sealed class ServicioFichaClientes(LetrerosHerreradbContext db, ServicioS
             }
             if (seDesactiva || (cambioCorreo && tieneAccesoWeb))
                 await sesiones.RevocarTodasAsync(TitularSesion.DeCliente(id), ct);
+            // Fase 20: al deshabilitarlo se le avisa por correo con el texto exacto (outbox, en el mismo COMMIT).
+            if (seDesactiva && Reglas.EsCorreo(correo))
+            {
+                await cola.EncolarAsync(Negocio.Correo.CorreosDeCuenta.CuentaDeshabilitada(correo!, existente.Nombre, opcionesCorreo.Value.ContactoTaller), ct);
+                await db.SaveChangesAsync(ct);
+            }
             await transaccion.CommitAsync(CancellationToken.None);
         }
+        if (seDesactiva && Reglas.EsCorreo(correo))
+            cola.AvisarAlTrabajador();
         if (cambioCorreo && tieneAccesoWeb && existente.Activo)
         {
             await codigos.AnularPendientesAsync(TitularSesion.DeCliente(id), ct);
@@ -323,8 +385,10 @@ public sealed class ServicioFichaClientes(LetrerosHerreradbContext db, ServicioS
             return new ResultadoGestion<bool>.Invalido(errores, "El cliente necesita un correo válido para tener cuenta web.");
         if (await db.Clientes.AnyAsync(c => c.Email == correo && c.IdCliente != id, ct))
             return new ResultadoGestion<bool>.Conflicto("conflicto", "Ese correo ya está en uso en otra cuenta.");
-
         var cambioCorreo = !string.Equals(cliente.Email, correo, StringComparison.OrdinalIgnoreCase);
+        // Fase 20: solo si el correo cambia (un dato antiguo ya compartido no bloquea dar acceso con el mismo correo).
+        if (cambioCorreo && await db.Empleados.AnyAsync(e => e.Email == correo, ct))
+            return new ResultadoGestion<bool>.Conflicto("conflicto", "Ese correo es de una persona del taller. El cliente necesita otro correo.");
         // Revision de seguridad: si la cuenta ya tenia contraseña, su correo anterior se entera del cambio.
         // Fase 14A: tambien si la cuenta es de Google (sin contraseña): su titular se entera de que el acceso se reasigno.
         var tieneAccesoWeb = cliente.PasswordHash is not null || await db.IdentidadesExternas.AnyAsync(i => i.IdCliente == id, ct);

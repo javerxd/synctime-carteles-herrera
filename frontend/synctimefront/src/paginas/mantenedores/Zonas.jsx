@@ -6,7 +6,7 @@ import { vitrina } from '../../api/mantenedores';
 import { useAvisos } from '../../avisos/Avisos';
 import { useSesion } from '../../sesion/sesion';
 import { avisoExito, confirmarEliminar, confirmarGuardar, mostrarError, pedirMotivo } from '../compartidos/alertas';
-import { MENSAJE_LOGO, puedeSerVisible } from './reglasMantenedores';
+import { MENSAJE_LOGO, MENSAJE_SOLO_DUENO, puedeGestionarPersona, puedeSerVisible } from './reglasMantenedores';
 import { conTexto } from './conTexto';
 import { baseDe } from './tipos';
 import estilosPanel from '../panel/Panel.module.css';
@@ -49,6 +49,9 @@ export function ZonaActivo({ tipo, registro, id, alCambiar, hayCambios = false }
   const esPersonal = tipo.clave === 'personal';
   // La sesión expone el id del empleado como usuario.id (sesion.js, usuarioDesde).
   const esUnoMismo = esPersonal && Number(registro.idEmpleado) === Number(usuario?.id);
+  // Fase 20: el administrador solo activa o desactiva operarios; al dueño y a los administradores, solo el dueño.
+  const sinPermiso = esPersonal && !esUnoMismo && !puedeGestionarPersona(usuario?.rol, registro.rol);
+  const bloqueado = esUnoMismo || sinPermiso;
   const nombre = tipo.nombreDe(registro);
 
   async function cambiar(nuevoActivo, motivo) {
@@ -102,23 +105,26 @@ export function ZonaActivo({ tipo, registro, id, alCambiar, hayCambios = false }
         <AvisoCambios hayCambios={hayCambios} id={idCambios} />
         {activo ? (
           <div className={estilos.accionZona}>
-            <Boton variante={esPersonal ? 'peligro' : 'secundario'} iconoInicio={PowerOff} cargando={estado.enviando} textoCargando="Desactivando…"
-              {...inactivo({ hayCambios, idCambios, propio: esUnoMismo ? idMotivo : null, accion: () => directo(false) })}
+            <Boton variante="peligro" iconoInicio={PowerOff} cargando={estado.enviando} textoCargando="Desactivando…"
+              {...inactivo({ hayCambios, idCambios, propio: bloqueado ? idMotivo : null, accion: () => directo(false) })}
               aria-describedby={hayCambios ? `${idCambios} ${idMotivo}` : idMotivo}>
               {esPersonal ? 'Desactivar a esta persona' : `Desactivar ${tipo.singular}`}
             </Boton>
             <p id={idMotivo} className={estilos.motivo}>
               {esUnoMismo
                 ? 'No puedes desactivarte a ti mismo. Pídeselo a otra persona de gestión.'
+                : sinPermiso ? MENSAJE_SOLO_DUENO
                 : esPersonal ? 'Se borrará su acceso con rostro y se cerrarán sus sesiones.' : tipo.ayudaDesactivar}
             </p>
           </div>
         ) : (
           <div>
             <Boton variante="secundario" iconoInicio={Power} cargando={estado.enviando} textoCargando="Activando…"
-              {...inactivo({ hayCambios, idCambios, accion: () => directo(true) })}>
+              {...inactivo({ hayCambios, idCambios, propio: sinPermiso ? idMotivo : null, accion: () => directo(true) })}
+              aria-describedby={sinPermiso ? idMotivo : undefined}>
               {esPersonal ? 'Activar a esta persona' : `Activar ${tipo.singular}`}
             </Boton>
+            {sinPermiso && <p id={idMotivo} className={estilos.motivo}>{MENSAJE_SOLO_DUENO}</p>}
           </div>
         )}
       </div>

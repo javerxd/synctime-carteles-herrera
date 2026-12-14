@@ -1,9 +1,8 @@
-/* Fase 19: logo institucional y equipo de desarrollo, en la misma línea que los derechos (se apilan en angosto). */
+/* Fase 20 (Fase 10): logo institucional, «Desarrollado por:» y el equipo en píldoras, uno bajo el otro (como en Protea). */
 .desarrollo {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--espacio-2) var(--espacio-3);
+  display: grid;
+  justify-items: start;
+  gap: var(--espacio-2);
 }
 
 .logo {
@@ -30,7 +29,10 @@
   display: inline-flex;
   align-items: center;
   gap: var(--espacio-1-5);
-  min-height: 1.5rem; /* objetivo táctil de 24 px (WCAG 2.5.8) */
+  min-height: 1.75rem; /* objetivo táctil de 24 px o más (WCAG 2.5.8) */
+  padding: 0 var(--espacio-3);
+  border: 1px solid var(--color-borde-fuerte);
+  border-radius: var(--radio-pildora);
   color: var(--color-texto-secundario);
   font-size: var(--tamano-xs);
   font-weight: var(--peso-medio);

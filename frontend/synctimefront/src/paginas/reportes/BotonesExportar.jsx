@@ -1,18 +1,19 @@
 import { useEffect, useId, useRef } from 'react';
-import { LoaderCircle, Printer } from 'lucide-react';
+import { LoaderCircle } from 'lucide-react';
 import { Aviso, Boton } from '../../componentes/ui';
 import { unirClases } from '../../componentes/ui/clases';
 import { IconoArchivo } from './IconosExportar';
-import { anuncioExportacion, estaOcupada, FORMATOS, nombreDelReporte, textoDelCsv } from './reglasReportes';
-import estilos from './Reportes.module.css';
+import { anuncioExportacion, estaOcupada, FORMATOS, nombreDelReporte } from './reglasReportes';
+import estilos from './Exportar.module.css';
 
 /**
- * Los tres botones de exportación (RFU26): Excel en verde, CSV en azul y PDF en rojo, con su texto completo («Exportar a
- * Excel»), y «Imprimir». Mientras se prepara un archivo, el pulsado dice «Preparando…» y los TRES quedan inactivos
- * (un trabajo por persona), pero siguen enfocables (aria-disabled): el foco no se pierde. No bloquean la pantalla: los
- * filtros y las pestañas siguen funcionando. Un fallo es una alerta con su motivo (y «Reintentar» si reintentar sirve).
+ * Los botones de exportación del dashboard (RFU26; fase 20, Fase 11: sin CSV ni «Imprimir»): Excel en verde y PDF en rojo,
+ * con su texto completo («Exportar a Excel»). Bajan lo mismo que muestra el dashboard, del período elegido. Mientras se prepara un
+ * archivo, el pulsado dice «Preparando…» y los dos quedan inactivos (un trabajo por persona), pero siguen enfocables
+ * (aria-disabled): el foco no se pierde. No bloquean la pantalla: el período y el resto del dashboard siguen funcionando. Un
+ * fallo es una alerta con su motivo (y «Reintentar» si reintentar sirve).
  */
-export function BotonesExportar({ reporte, estado, alPedir, alReintentar, alDescargar, alCerrar }) {
+export function BotonesExportar({ estado, alPedir, alReintentar, alDescargar, alCerrar }) {
   const id = useId();
   const ocupada = estaOcupada(estado);
   const anuncio = anuncioExportacion(estado);
@@ -31,7 +32,7 @@ export function BotonesExportar({ reporte, estado, alPedir, alReintentar, alDesc
   }, [estado.fase, estado.formato]);
 
   return (
-    <section aria-labelledby={`${id}-titulo`} className={estilos.exportar} data-no-imprimir>
+    <section aria-labelledby={`${id}-titulo`} className={estilos.exportar}>
       <div className={estilos.filaExportar}>
         <h2 id={`${id}-titulo`} className={estilos.rotuloExportar}>Exportar</h2>
         <div className={estilos.botonesExportar}>
@@ -46,7 +47,6 @@ export function BotonesExportar({ reporte, estado, alPedir, alReintentar, alDesc
               </button>
             );
           })}
-          <Boton variante="secundario" iconoInicio={Printer} onClick={() => window.print()}>Imprimir</Boton>
         </div>
       </div>
 
@@ -72,7 +72,7 @@ export function BotonesExportar({ reporte, estado, alPedir, alReintentar, alDesc
         </Aviso>
       )}
 
-      <p className={estilos.leyenda}>El archivo lleva los filtros de pantalla. {textoDelCsv(reporte)}</p>
+      <p className={estilos.leyenda}>El archivo lleva lo mismo que muestra el dashboard, del período elegido.</p>
     </section>
   );
 }

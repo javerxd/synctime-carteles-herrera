@@ -3,11 +3,12 @@ import { adjuntos as apiAdjuntos } from '../../api/solicitudes';
 import { formatearFechaHora } from '../../utilidades/formato';
 import { OrigenSolicitud } from './OrigenSolicitud';
 import {
-  formatearArea, medidasCm, nombreCompleto, numeroSolicitud, telefonoVisible,
+  formatearArea, gruposDeAdjuntos, medidasCm, nombreCompleto, numeroSolicitud, telefonoVisible,
 } from './reglasSolicitud';
 import estilos from './Solicitudes.module.css';
 
 const nombreProducto = (detalle) => detalle.producto?.nombre ?? detalle.producto ?? 'Letrero';
+
 
 function Dato({ termino, children }) {
   return (
@@ -23,8 +24,11 @@ function Dato({ termino, children }) {
  * ficha del personal (número, fecha y hora de Chile, cliente, letreros con medidas, área y cantidad,
  * archivos adjuntos y estado). `nivel` es el nivel de sus subtítulos, para respetar el orden de la página.
  * `sinAdjuntos`: la ficha del personal los muestra aparte, con su zona para agregar o quitar.
+ *
+ * Fase 20, fase 7 (revisión de usuarios): `paraCliente` muestra sus datos como «Tus datos de contacto» (sin la palabra
+ * «Cliente»). La descripción general solo aparece si la hay, y los archivos se agrupan por letrero.
  */
-export function Comprobante({ solicitud, nivel = 2, conContacto = false, sinAdjuntos = false, encabezado = true }) {
+export function Comprobante({ solicitud, nivel = 2, conContacto = false, sinAdjuntos = false, encabezado = true, paraCliente = false }) {
   const Subtitulo = `h${nivel}`;
   const cliente = solicitud.cliente ?? {};
   const detalles = (solicitud.detalles ?? []).map((d, indice) => ({ ...d, indice }));
@@ -61,14 +65,30 @@ export function Comprobante({ solicitud, nivel = 2, conContacto = false, sinAdju
         <p className={estilos.motivoRechazo}><strong>Motivo del rechazo:</strong> {solicitud.motivoRechazo}</p>
       )}
 
-      <dl className={estilos.datos}>
-        <Dato termino="Fecha y hora (Chile)"><span className="cifras">{formatearFechaHora(solicitud.fechaChile)}</span></Dato>
-        <Dato termino="Cliente">{nombreCompleto(cliente)}</Dato>
-        <Dato termino="Teléfono">
-          {conContacto && telefono ? <a href={`tel:${telefono.replace(/[^+\d]/g, '')}`}>{telefonoVisible(telefono)}</a> : telefonoVisible(telefono)}
-        </Dato>
-        <Dato termino="Correo">{cliente.correo || cliente.email || 'Sin correo'}</Dato>
-      </dl>
+      {paraCliente ? (
+        <>
+          <dl className={estilos.datos}>
+            <Dato termino="Fecha y hora (Chile)"><span className="cifras">{formatearFechaHora(solicitud.fechaChile)}</span></Dato>
+          </dl>
+          <section aria-labelledby={`contacto-${solicitud.idSolicitud}`} className={estilos.bloque}>
+            <Subtitulo id={`contacto-${solicitud.idSolicitud}`} className={estilos.subtituloBloque}>Tus datos de contacto</Subtitulo>
+            <dl className={estilos.datos}>
+              <Dato termino="Nombre">{nombreCompleto(cliente)}</Dato>
+              <Dato termino="Teléfono">{telefonoVisible(telefono)}</Dato>
+              <Dato termino="Correo">{cliente.correo || cliente.email || 'Sin correo'}</Dato>
+            </dl>
+          </section>
+        </>
+      ) : (
+        <dl className={estilos.datos}>
+          <Dato termino="Fecha y hora (Chile)"><span className="cifras">{formatearFechaHora(solicitud.fechaChile)}</span></Dato>
+          <Dato termino="Cliente">{nombreCompleto(cliente)}</Dato>
+          <Dato termino="Teléfono">
+            {conContacto && telefono ? <a href={`tel:${telefono.replace(/[^+\d]/g, '')}`}>{telefonoVisible(telefono)}</a> : telefonoVisible(telefono)}
+          </Dato>
+          <Dato termino="Correo">{cliente.correo || cliente.email || 'Sin correo'}</Dato>
+        </dl>
+      )}
 
       <section aria-labelledby={`letreros-${solicitud.idSolicitud}`} className={estilos.bloque}>
         <Subtitulo id={`letreros-${solicitud.idSolicitud}`} className={estilos.subtituloBloque}>
@@ -79,17 +99,24 @@ export function Comprobante({ solicitud, nivel = 2, conContacto = false, sinAdju
         <p className={estilos.total}>Área total: <strong className="cifras">{formatearArea(solicitud.areaTotalM2)}</strong></p>
       </section>
 
-      <section aria-labelledby={`descripcion-${solicitud.idSolicitud}`} className={estilos.bloque}>
-        <Subtitulo id={`descripcion-${solicitud.idSolicitud}`} className={estilos.subtituloBloque}>Descripción</Subtitulo>
-        <p className={estilos.descripcionGeneral}>{solicitud.descripcionGeneral}</p>
-      </section>
+      {solicitud.descripcionGeneral && (
+        <section aria-labelledby={`descripcion-${solicitud.idSolicitud}`} className={estilos.bloque}>
+          <Subtitulo id={`descripcion-${solicitud.idSolicitud}`} className={estilos.subtituloBloque}>Descripción</Subtitulo>
+          <p className={estilos.descripcionGeneral}>{solicitud.descripcionGeneral}</p>
+        </section>
+      )}
 
       {!sinAdjuntos && (
         <section aria-labelledby={`adjuntos-${solicitud.idSolicitud}`} className={estilos.bloque}>
           <Subtitulo id={`adjuntos-${solicitud.idSolicitud}`} className={estilos.subtituloBloque}>
             Archivos adjuntos{solicitud.adjuntos?.length ? ` (${solicitud.adjuntos.length})` : ''}
           </Subtitulo>
-          <ListaAdjuntos adjuntos={solicitud.adjuntos ?? []} cargarMiniatura={apiAdjuntos.miniatura} cargarArchivo={apiAdjuntos.archivo} />
+          {gruposDeAdjuntos(solicitud.adjuntos ?? [], detalles).map((grupo) => (
+            <div key={grupo.clave} className={estilos.grupoAdjuntos}>
+              {grupo.titulo && <p className={estilos.tituloGrupoAdjuntos}>{grupo.titulo}</p>}
+              <ListaAdjuntos adjuntos={grupo.adjuntos} etiqueta={grupo.titulo ?? 'Archivos adjuntos'} cargarMiniatura={apiAdjuntos.miniatura} cargarArchivo={apiAdjuntos.archivo} />
+            </div>
+          ))}
         </section>
       )}
     </div>

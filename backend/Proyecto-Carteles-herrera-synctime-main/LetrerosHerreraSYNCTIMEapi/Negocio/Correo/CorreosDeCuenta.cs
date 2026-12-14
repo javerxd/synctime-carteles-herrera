@@ -47,6 +47,17 @@ public static class CorreosDeCuenta
             "El acceso a tu cuenta cambió", "Si no fuiste tú, avísanos", cuerpo, correoContacto);
     }
 
+    // Fase 20: el texto exacto que pidió el dueño, el mismo que ve el cliente si intenta ingresar.
+    public static MensajeCorreo CuentaDeshabilitada(string para, string nombre, string correoContacto)
+    {
+        var cuerpo = new CuerpoCorreo()
+            .Parrafo($"Hola, {AvisoSolicitudNueva.Linea(nombre)}.")
+            .Parrafo(Cuentas.CuentaDeshabilitada.Mensaje)
+            .Nota($"Si crees que es un error, escríbenos a {correoContacto} o pasa por el local.");
+        return CorreoParaCliente.Componer(TiposCorreo.CuentaDeshabilitada, para, "Tu cuenta en Letreros Herrera fue deshabilitada",
+            "Tu cuenta fue deshabilitada", "Ingresa con una nueva cuenta", cuerpo, correoContacto);
+    }
+
     public static MensajeCorreo Recuperacion(string para, string nombre, string codigo, int minutos, string correoContacto)
     {
         var cuerpo = new CuerpoCorreo()

@@ -63,7 +63,7 @@ public sealed class CorreosClienteFase11Tests(ApiFixture api)
     {
         var admin = api.Cliente(await api.TokenAdminAsync());
         var (idSolicitud, _, correo, _) = await api.SolicitudEnLineaAsync();
-        var pedido = await api.CrearPedidoAsync(idSolicitud: idSolicitud, abonoInicial: new { monto = 1_000, medioPago = "efectivo" });
+        var pedido = await api.CrearPedidoAsync(idSolicitud: idSolicitud, abonoInicial: new { monto = 100_000, medioPago = "efectivo" }); // pagado: se entrega
         var id = pedido.GetProperty("idPedido").GetInt32();
         var version = pedido.GetProperty("rowVersion").GetString()!;
 

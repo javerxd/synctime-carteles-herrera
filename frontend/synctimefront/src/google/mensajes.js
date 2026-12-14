@@ -19,11 +19,14 @@ export function avisoDeErrorGoogle(error) {
       return {
         tono: 'aviso',
         titulo: 'Este Google no está vinculado a una cuenta del personal.',
-        texto: 'Ingresa con tu contraseña y vincula Google desde Mi perfil. Si eres cliente, ingresa desde la página de clientes.',
+        texto: 'Ingresa con tu contraseña y vincula Google desde Mi perfil.',
       };
     case 'sin_acceso_web':
-      // El mensaje de la API explica que pida en el local que activen su acceso.
+      // El mensaje de la API explica cómo activar su acceso (en el local, o con el código si cotizó sin cuenta).
       return { tono: 'aviso', titulo: error.message };
+    case 'cuenta_deshabilitada':
+      // Fase 20: el texto exacto de la API, el mismo del correo que recibió.
+      return { tono: 'peligro', titulo: error.message };
     case 'google_script':
       return { tono: 'aviso', titulo: 'No pudimos cargar Google', texto: `${error.message} ${ALTERNATIVA}` };
     case 'google_token_invalido':

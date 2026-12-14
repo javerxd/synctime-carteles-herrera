@@ -1,16 +1,19 @@
 // Sistema de diseño de SyncTime: componentes base. Ver frontend/synctimefront/DESIGN.md.
 export { Adjuntos, ListaAdjuntos } from './Adjuntos';
-export { REGLAS_ADJUNTOS, validarArchivo } from './reglasAdjuntos';
+export { DESCRIPCION_ADJUNTOS, REGLAS_ADJUNTOS, validarArchivo } from './reglasAdjuntos';
 export { Aviso } from './Aviso';
 export { BarraFiltros } from './BarraFiltros';
 export { Boton } from './Boton';
 export { Campo } from './Campo';
+export { CampoNumerico } from './CampoNumerico';
+export { limpiarNumero } from './reglasNumero';
 export { Casilla } from './Casilla';
 export { Chip } from './Chip';
 export { Dialogo } from './Dialogo';
 export { Enlace } from './Enlace';
 export { Esqueleto } from './Esqueleto';
-export { IconoWhatsapp } from './IconoWhatsapp';
+export { IconoWhatsapp, IconoWhatsappBoton } from './IconoWhatsapp';
+export { EnlaceFacebook } from './EnlaceFacebook';
 export { Opciones } from './Opciones';
 export { EstadoVacio } from './EstadoVacio';
 export {

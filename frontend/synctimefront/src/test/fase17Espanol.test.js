@@ -6,6 +6,10 @@ import { join } from 'node:path';
 // interfaz en inglés. Una pantalla nueva con «Loading…» o un botón «Cancel» hace fallar esta prueba.
 const INGLES = /\b(Loading|Submit|Cancel|Save|Delete|Edit|Close|Search|Next|Previous|Back|Error|Success|Required|Invalid|Please|Login|Logout|Sign in|Sign up|Password|Email address|Username|Not found|Something went wrong|Try again|Confirm|Settings|Profile|Home|Dashboard|Welcome|Click here|Read more|Show more|Yes|No results|Upload|Download|Retry|Continue|Menu|Open|Send|Name|Phone|Address|Date|Status|Pending|Approved|Rejected)\b/;
 
+// Fase 20: «Dashboard» es el nombre que la revisión de la profesora Morelia da a la primera vista de la gestión (Fase 4 del
+// prompt maestro); se acepta solo como título exacto de esa vista. En cualquier otro texto sigue siendo inglés.
+const PERMITIDOS = new Set(['Dashboard']);
+
 function archivosDePantallas(carpeta) {
   const archivos = [];
   for (const nombre of readdirSync(carpeta)) {
@@ -37,7 +41,7 @@ describe('RNFO07: la interfaz está en español', () => {
     expect(archivos.length).toBeGreaterThan(100);
     const hallazgos = archivos.flatMap((archivo) =>
       textosVisibles(readFileSync(archivo, 'utf8'))
-        .filter((texto) => INGLES.test(texto))
+        .filter((texto) => INGLES.test(texto) && !PERMITIDOS.has(texto))
         .map((texto) => `${archivo}: ${texto}`));
     expect(hallazgos).toEqual([]);
   });

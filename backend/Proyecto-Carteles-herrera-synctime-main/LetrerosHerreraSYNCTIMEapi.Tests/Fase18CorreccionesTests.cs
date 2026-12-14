@@ -81,7 +81,7 @@ public sealed class Fase18CorreccionesTests(ApiFixture api)
         await admin.SendAsync(ApiFixture.ConVersion(HttpMethod.Delete, $"/api/v1/productos/{tipo.GetProperty("idProducto").GetInt32()}", Version(tipo)))
             .EsperarAsync(HttpStatusCode.NoContent);
 
-        var material = await admin.PostAsJsonAsync("/api/v1/materiales", new { nombre = $"Material {api.Siguiente()}", unidadMedida = "m2", costoUnitarioAprox = 1000 })
+        var material = await admin.PostAsJsonAsync("/api/v1/materiales", new { nombre = $"Material {api.Siguiente()}", unidadMedida = "m²", costoUnitarioAprox = 1000 })
             .EsperarAsync(HttpStatusCode.Created);
         await admin.SendAsync(ApiFixture.ConVersion(HttpMethod.Delete, $"/api/v1/materiales/{material.GetProperty("idMaterial").GetInt32()}", Version(material)))
             .EsperarAsync(HttpStatusCode.NoContent);
@@ -140,9 +140,9 @@ public sealed class Fase18CorreccionesTests(ApiFixture api)
         Assert.Equal("ya_existe", repetida.GetProperty("codigo").GetString());
         Assert.Contains("sin importar mayúsculas ni tildes", repetida.GetProperty("error").GetString());
 
-        var material = await admin.PostAsJsonAsync("/api/v1/materiales", new { nombre = $"Vinílico {n}", unidadMedida = "m2", costoUnitarioAprox = 1000 })
+        var material = await admin.PostAsJsonAsync("/api/v1/materiales", new { nombre = $"Vinílico {n}", unidadMedida = "m²", costoUnitarioAprox = 1000 })
             .EsperarAsync(HttpStatusCode.Created);
-        await admin.PostAsJsonAsync("/api/v1/materiales", new { nombre = $"vinilico {n}", unidadMedida = "m2", costoUnitarioAprox = 1000 })
+        await admin.PostAsJsonAsync("/api/v1/materiales", new { nombre = $"vinilico {n}", unidadMedida = "m²", costoUnitarioAprox = 1000 })
             .EsperarAsync(HttpStatusCode.Conflict);
         Assert.True(material.GetProperty("idMaterial").GetInt32() > 0);
     }
@@ -212,7 +212,7 @@ public sealed class Fase18CorreccionesTests(ApiFixture api)
     [Fact]
     public async Task IngresoUnico_ElMismoCorreoEnLasDosCuentas_PreguntaConCualEntrar_YRespetaLaEleccion()
     {
-        var (_, correo, _) = await api.CrearEmpleadoAsync(Roles.Disenador);
+        var (_, correo, _) = await api.CrearEmpleadoAsync(Roles.Operario);
         await api.CrearClienteConfirmadoAsync(correo);
 
         var pregunta = await api.Cliente().PostAsJsonAsync(RutaIngreso, new { correo, password = ApiFixture.AdminPassword }).EsperarAsync(HttpStatusCode.Conflict);
