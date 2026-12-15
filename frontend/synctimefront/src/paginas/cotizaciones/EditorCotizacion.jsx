@@ -16,7 +16,7 @@ import { fallaDeClave, useClaveIdempotencia } from '../compartidos/useClaveIdemp
 import { formatearArea, medidasCm, nombreCompleto, numeroSolicitud } from '../solicitudes/reglasSolicitud';
 import { CostosCotizacion, EditorMateriales, TotalEnVivo } from './EditorMateriales';
 import {
-  borradorParaVista, cotizacionParaApi, formularioDesdeCotizacion, numeroCotizacion,
+  borradorParaVista, cotizacionParaApi, formularioDesdeCotizacion, formularioDesdeSolicitud, numeroCotizacion,
 } from './reglasCotizacion';
 import { useCotizacionEditable } from './useCotizacionEditable';
 import { VistaCotizacion } from './VistaCotizacion';
@@ -284,7 +284,7 @@ export default function EditorCotizacion({ modo = 'cotizar' }) {
       ) : (
         <FormularioCotizacion
           key={version}
-          inicial={editar ? formularioDesdeCotizacion(datos) : undefined}
+          inicial={editar ? formularioDesdeCotizacion(datos) : formularioDesdeSolicitud(datos, catalogo.datos ?? [])}
           catalogo={catalogo}
           base={base}
           modo={modo}

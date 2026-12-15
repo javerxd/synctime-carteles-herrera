@@ -37,7 +37,7 @@ export function CamposMaterial({ campo }) {
           <option value="">Elige una</option>
           {OPCIONES_UNIDAD.map((o) => <option key={o.valor} value={o.valor}>{o.texto}</option>)}
         </Campo>
-        <CampoNumerico etiqueta="Costo unitario aproximado" requerido ayuda="En pesos. El editor de cotizaciones lo sugiere."
+        <CampoNumerico etiqueta="Costo unitario aproximado" enteros={9} maxLength={9} requerido ayuda="En pesos. El editor de cotizaciones lo sugiere."
           {...campo('costoUnitarioAprox')} />
       </div>
     </>

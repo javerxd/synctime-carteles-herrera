@@ -17,7 +17,7 @@ let siguiente = 1;
  * sin valores predeterminados; la cantidad también empieza vacía.
  */
 export function itemVacio(idProducto = '') {
-  return { clave: `i${siguiente++}`, idProducto: idProducto ? String(idProducto) : '', ancho: '', alto: '', cantidad: '', descripcion: '', opciones: {} };
+  return { clave: `i${siguiente++}`, idProducto: idProducto ? String(idProducto) : '', ancho: '', alto: '', unidadMedida: 'cm', cantidad: '', descripcion: '', opciones: {} };
 }
 
 /** «120,5» → 120.5; vacío → null; texto que no es número → NaN. */
@@ -29,10 +29,16 @@ export function numero(texto) {
 
 export const cmAMm = (cm) => Math.round(cm * 10);
 
-/** Área de un letrero en m² (ancho × alto en cm × cantidad), o null si faltan medidas válidas. */
+export const enCm = (texto, unidadMedida) => {
+  const v = numero(texto);
+  if (v === null || !Number.isFinite(v)) return v;
+  return unidadMedida === 'm' ? v * 100 : v;
+};
+
+/** Área de un letrero en m² (ancho × alto en cm/m × cantidad), o null si faltan medidas válidas. */
 export function areaItem(item) {
-  const ancho = numero(item.ancho);
-  const alto = numero(item.alto);
+  const ancho = enCm(item.ancho, item.unidadMedida);
+  const alto = enCm(item.alto, item.unidadMedida);
   const cantidad = numero(item.cantidad);
   if (!(ancho > 0) || !(alto > 0) || !Number.isInteger(cantidad) || cantidad < 1) return null;
   // La API redondea a 2 decimales sobre los milímetros: aquí, lo mismo.
@@ -104,8 +110,9 @@ export function validarSolicitud({ items, descripcionGeneral }, { productos = nu
     if (!item.idProducto) errores[nombre('idProducto')] = 'Elige el tipo de letrero.';
     const producto = productoDe(productos, item);
     const modo = modoMedidas(producto);
-    const ancho = numero(item.ancho);
-    const alto = numero(item.alto);
+    const unidad = modo === 'variable' && item.unidadMedida === 'm' ? 'm' : 'cm';
+    const ancho = modo === 'fija' ? numero(item.ancho) : enCm(item.ancho, unidad);
+    const alto = modo === 'fija' ? numero(item.alto) : enCm(item.alto, unidad);
     if (modo === 'fija') {
       // Fase 20: las medidas fijas se eligen de la lista (una sola se completa sola).
       const elegida = producto.medidasFijas.some((m) => ancho !== null && alto !== null && cmAMm(ancho) === m.anchoMm && cmAMm(alto) === m.altoMm);
@@ -152,10 +159,12 @@ export function ordenCampos(items) {
 /** Los letreros del formulario como los pide la API (medidas en mm). */
 export function detallesParaApi(items, productos = null) {
   return items.map((item) => {
-    const ancho = numero(item.ancho);
-    const alto = numero(item.alto);
+    const modo = modoMedidas(productoDe(productos, item));
+    const unidad = modo === 'variable' && item.unidadMedida === 'm' ? 'm' : 'cm';
+    const ancho = modo === 'fija' ? numero(item.ancho) : enCm(item.ancho, unidad);
+    const alto = modo === 'fija' ? numero(item.alto) : enCm(item.alto, unidad);
     // Fase 20: un tipo sin medidas (Señalizaciones, Estampados) no las envía aunque quedaran de otro tipo.
-    const sinMedidas = modoMedidas(productoDe(productos, item)) === 'ninguna';
+    const sinMedidas = modo === 'ninguna';
     const conMedidas = !sinMedidas && ancho !== null && alto !== null;
     return {
       idProducto: Number(item.idProducto),

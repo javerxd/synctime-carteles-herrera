@@ -179,6 +179,6 @@ describe('el total de reseñas de Google', () => {
     const { validarResumenGoogle } = await import('../paginas/mantenedores/reglasNosotros');
     expect(validarResumenGoogle({ notaPromedio: '4,9', totalResenas: '99999' })).toEqual({});
     expect(validarResumenGoogle({ notaPromedio: '4,9', totalResenas: '100000' })).toEqual({ totalResenas: 'Escribe un total de 1 a 99.999 reseñas.' });
-    expect(leer('paginas/mantenedores/PortadaNosotros.jsx')).toMatch(/etiqueta="Total de reseñas"[^>]*max=\{99999\}/);
+    expect(leer('paginas/mantenedores/PortadaNosotros.jsx')).toMatch(/etiqueta="Total de reseñas"[^>]*enteros=\{5\}/);
   });
 });

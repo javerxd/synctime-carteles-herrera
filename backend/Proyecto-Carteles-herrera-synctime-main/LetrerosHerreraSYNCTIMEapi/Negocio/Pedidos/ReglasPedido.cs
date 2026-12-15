@@ -144,8 +144,8 @@ public static class ReglasPedido
 
     public const string MensajeMontoBloqueado = "El monto del trabajo es el de la cotización aceptada y no se cambia.";
 
-    // Fase 20 (Fase 8): un pedido que nace de una cotizacion aceptada conserva su monto; uno directo del taller lo puede corregir gestion.
-    public static bool MontoBaseBloqueado(string origen) => origen == OrigenesPedido.Cotizacion;
+    // Fase 21: el monto del trabajo de un pedido ya creado no se cambia (ni en Aceptado ni en En proceso).
+    public static bool MontoBaseBloqueado(string _) => true;
 
     // Errores por campo de los datos del pedido. Al editar, la fecha estimada que ya tenia se acepta aunque
     // ya haya pasado (el pedido puede estar atrasado).

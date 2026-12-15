@@ -115,7 +115,7 @@ public sealed class ServicioVitrina(LetrerosHerreradbContext db, TimeProvider re
     public Task<TrabajoVitrina?> ObtenerAsync(int id, bool incluirOcultos, CancellationToken ct) =>
         Proyectar(Base(incluirOcultos).Where(c => c.IdCatalogo == id)).FirstOrDefaultAsync(ct);
 
-    public const int LargoTitulo = 120;
+    public const int LargoTitulo = 60;
     public const int LargoDescripcion = 500;
     public const int LargoImagenUrl = 500;
 

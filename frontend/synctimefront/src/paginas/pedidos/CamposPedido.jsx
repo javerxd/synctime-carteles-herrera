@@ -69,7 +69,7 @@ export function CamposPedido({
       )}
       <div className={estilosPanel.dosColumnas}>
         {datos.requiereInstalacion && (
-          <CampoNumerico etiqueta="Costo de instalación ($)" placeholder="0"
+          <CampoNumerico etiqueta="Costo de instalación ($)" enteros={9} maxLength={9} placeholder="0"
             ayuda={ayudaMonto(instalacionCotizada > 0
               ? `La cotización ya cobra ${formatearPesos(instalacionCotizada)} de instalación. Escribe aquí solo lo que se agregue ($0 si nada).`
               : 'Se suma al monto del trabajo.')} {...monto('costoInstalacionAdicional')} />
@@ -98,7 +98,7 @@ export function CamposAbono({ form, hoy, deshabilitado = false, conFactura = fal
   return (
     <div className={estilosPanel.formulario}>
       <div className={estilosPanel.tresColumnas}>
-        <CampoNumerico ref={refMonto} id={`${prefijo}monto`} etiqueta="Monto ($)" requerido={!opcional} {...campo('monto')} />
+        <CampoNumerico ref={refMonto} id={`${prefijo}monto`} etiqueta="Monto ($)" enteros={9} maxLength={9} requerido={!opcional} {...campo('monto')} />
         <Campo id={`${prefijo}fecha`} etiqueta="Fecha de pago" type="date" max={hoy} min={sumarDias(hoy, -365) ?? undefined}
           ayuda="En blanco, hoy." {...campo('fechaPago')} />
         <Campo id={`${prefijo}medio`} etiqueta="Medio de pago" como="select" requerido={!opcional} {...campo('medioPago')}>

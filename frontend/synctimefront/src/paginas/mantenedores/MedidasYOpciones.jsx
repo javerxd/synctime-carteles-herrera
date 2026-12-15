@@ -124,7 +124,7 @@ export function MedidasYOpciones({ registro, alGuardar }) {
         {form.modo === MODOS.rangos && (
           <div className={estilos.rangos}>
             {CAMPOS_RANGO.map(([campo, clave, etiqueta]) => (
-              <CampoNumerico decimales={1} key={campo} etiqueta={etiqueta} requerido disabled={deshabilitado}
+              <CampoNumerico decimales={1} enteros={4} maxLength={4} key={campo} etiqueta={etiqueta} requerido disabled={deshabilitado}
                 value={form[campo]} error={errores[clave]} onChange={(e) => cambiar({ ...form, [campo]: e.target.value }, clave)} />
             ))}
           </div>
@@ -135,11 +135,11 @@ export function MedidasYOpciones({ registro, alGuardar }) {
             <legend className={estilos.leyenda}>Medidas fijas</legend>
             {form.fijas.map((medida, i) => (
               <div key={i} className={estilos.fila} role="group" aria-label={`Medida ${i + 1}`}>
-                <CampoNumerico decimales={1} etiqueta={`Ancho de la medida ${i + 1} (cm)`} requerido disabled={deshabilitado}
+                <CampoNumerico decimales={1} enteros={4} maxLength={4} etiqueta={`Ancho de la medida ${i + 1} (cm)`} requerido disabled={deshabilitado}
                   value={medida.ancho} aria-invalid={errores.medidasFijas ? 'true' : undefined}
                   aria-describedby={errores.medidasFijas ? idErrorFijas : undefined}
                   onChange={(e) => cambiar(cambiarMedidaFija(form, i, 'ancho', e.target.value), 'medidasFijas')} />
-                <CampoNumerico decimales={1} etiqueta={`Alto de la medida ${i + 1} (cm)`} requerido disabled={deshabilitado}
+                <CampoNumerico decimales={1} enteros={4} maxLength={4} etiqueta={`Alto de la medida ${i + 1} (cm)`} requerido disabled={deshabilitado}
                   value={medida.alto} aria-invalid={errores.medidasFijas ? 'true' : undefined}
                   aria-describedby={errores.medidasFijas ? idErrorFijas : undefined}
                   onChange={(e) => cambiar(cambiarMedidaFija(form, i, 'alto', e.target.value), 'medidasFijas')} />

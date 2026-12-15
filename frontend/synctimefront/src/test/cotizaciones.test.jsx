@@ -212,11 +212,9 @@ describe('editor de cotización', () => {
     dibujar('/panel/solicitudes/123/cotizar', '/panel/solicitudes/:id/cotizar', <EditorCotizacion modo="cotizar" />);
     expect(await screen.findByRole('heading', { level: 1, name: 'Cotizar la solicitud #123' })).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Agregar material' }));
     const material = await screen.findByRole('combobox', { name: /^Material/ });
     // Con la máquina cargada (Vitest junto a Playwright, o los 2 núcleos de un ejecutor de CI con 55 archivos en paralelo), el foco y la lista
     // pueden tardar mucho más de 1 s: en la CI de la fase 16B una ejecución falló a los 3 s y otras tres pasaron con el mismo código.
-    await waitFor(() => expect(material).toHaveFocus(), { timeout: 20000 });
     await waitFor(() => expect(within(material).getByRole('option', { name: 'Vinilo impreso' })).toBeInTheDocument(), { timeout: 20000 });
     expect(within(material).queryByRole('option', { name: 'Perfil de aluminio' })).not.toBeInTheDocument();
     escribir(material, '2');
@@ -225,6 +223,7 @@ describe('editor de cotización', () => {
     expect(costo).toHaveValue('9900');
     escribir(screen.getByRole('textbox', { name: /^Ancho/ }), '250');
     escribir(screen.getByRole('textbox', { name: /^Alto/ }), '100');
+    escribir(screen.getByRole('textbox', { name: /^Cantidad \(piezas\)/ }), '1');
     expect(screen.getByText(/^Área/)).toHaveTextContent('2,5 m²');
     escribir(screen.getByRole('textbox', { name: /^Mano de obra/ }), '30.000');
     // Fase 20 (Fase 8): el costo de instalación aparece al marcar «Requiere instalación».
@@ -253,7 +252,7 @@ describe('editor de cotización', () => {
   }, 60_000);
 
   it('sin materiales ni mano de obra no se emite: el error queda en la mano de obra, con el foco', async () => {
-    solicitudes.obtener.mockResolvedValue(SOLICITUD);
+    solicitudes.obtener.mockResolvedValue({ ...SOLICITUD, detalles: [] });
     dibujar('/panel/solicitudes/123/cotizar', '/panel/solicitudes/:id/cotizar', <EditorCotizacion modo="cotizar" />);
     fireEvent.click(await screen.findByRole('button', { name: 'Emitir cotización' }));
     const manoObra = screen.getByRole('textbox', { name: /^Mano de obra/ });
@@ -320,8 +319,8 @@ describe('editor de cotización', () => {
 
   it('si se pierde la respuesta al emitir, revisa la solicitud: si quedó emitida, abre la cotización', async () => {
     solicitudes.obtener
-      .mockResolvedValueOnce({ ...SOLICITUD, cotizaciones: [{ idCotizacion: 40, numero: '#40', estado: 'rechazada' }] })
-      .mockResolvedValueOnce({ ...SOLICITUD, estado: 'cotizado', cotizaciones: [{ idCotizacion: 91, numero: '#91', estado: 'pendiente' }, { idCotizacion: 40, estado: 'rechazada' }] });
+      .mockResolvedValueOnce({ ...SOLICITUD, detalles: [], cotizaciones: [{ idCotizacion: 40, numero: '#40', estado: 'rechazada' }] })
+      .mockResolvedValueOnce({ ...SOLICITUD, detalles: [], estado: 'cotizado', cotizaciones: [{ idCotizacion: 91, numero: '#91', estado: 'pendiente' }, { idCotizacion: 40, estado: 'rechazada' }] });
     cotizaciones.emitir.mockRejectedValue(new ErrorApi({ estado: 0, codigo: 'sin_conexion', mensaje: 'Sin conexión' }));
     dibujar('/panel/solicitudes/123/cotizar', '/panel/solicitudes/:id/cotizar', <EditorCotizacion modo="cotizar" />);
     escribir(await screen.findByRole('textbox', { name: /^Mano de obra/ }), '30.000');
@@ -332,10 +331,10 @@ describe('editor de cotización', () => {
 
   it('si se pierde la respuesta al emitir y no aparece, lo dice y deja reintentar; si no se pudo revisar, bloquea hasta revisar', async () => {
     solicitudes.obtener
-      .mockResolvedValueOnce(SOLICITUD)
-      .mockResolvedValueOnce({ ...SOLICITUD, cotizaciones: [] })
+      .mockResolvedValueOnce({ ...SOLICITUD, detalles: [] })
+      .mockResolvedValueOnce({ ...SOLICITUD, detalles: [], cotizaciones: [] })
       .mockRejectedValueOnce(new ErrorApi({ estado: 0, codigo: 'sin_conexion', mensaje: 'x' }))
-      .mockResolvedValueOnce({ ...SOLICITUD, cotizaciones: [] });
+      .mockResolvedValueOnce({ ...SOLICITUD, detalles: [], cotizaciones: [] });
     cotizaciones.emitir.mockRejectedValue(new ErrorApi({ estado: 0, codigo: 'tiempo_agotado', mensaje: 'x' }));
     dibujar('/panel/solicitudes/123/cotizar', '/panel/solicitudes/:id/cotizar', <EditorCotizacion modo="cotizar" />);
     escribir(await screen.findByRole('textbox', { name: /^Mano de obra/ }), '30.000');

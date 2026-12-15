@@ -851,20 +851,17 @@ public sealed class CotizacionesYPedidosFase8Tests(ApiFixture api)
         var editado = await ConVersion(operario, HttpMethod.Put, url, Version(pedido), Cuerpo(100_000, Hoy.AddDays(9))).EsperarAsync(HttpStatusCode.OK);
         Assert.Single(editado.GetProperty("historial").EnumerateArray());
 
-        var conMontos = await ConVersion(admin, HttpMethod.Put, url, Version(editado), Cuerpo(90_000, Hoy.AddDays(9))).EsperarAsync(HttpStatusCode.OK);
-        Assert.Equal(90_000, conMontos.GetProperty("montoTotalFinal").GetInt32());
-        var cambio = conMontos.GetProperty("historial").EnumerateArray().Last();
-        Assert.Equal("aceptado", cambio.GetProperty("estadoAnterior").GetString());
-        Assert.Equal("aceptado", cambio.GetProperty("estadoNuevo").GetString());
-        Assert.Equal("Monto final: $100.000 → $90.000 (monto base $100.000 → $90.000).", cambio.GetProperty("nota").GetString());
-        Assert.Equal("Admin Pruebas", cambio.GetProperty("empleado").GetString());
+        // Fase 21: el monto del trabajo queda bloqueado en todo pedido existente (incluso directo).
+        var bloqueoMonto = await ConVersion(admin, HttpMethod.Put, url, Version(editado), Cuerpo(90_000, Hoy.AddDays(9)))
+            .EsperarAsync(HttpStatusCode.Conflict);
+        Assert.Equal("monto_bloqueado", Codigo(bloqueoMonto));
 
         // La fecha estimada que ya tenia se acepta aunque haya pasado (el pedido esta atrasado).
         await api.ConsultarAsync(db => db.Pedidos.Where(p => p.IdPedido == pedido.GetProperty("idPedido").GetInt32())
             .ExecuteUpdateAsync(s => s.SetProperty(p => p.FechaEntregaEstimada, Hoy.AddDays(-3).ToDateTime(TimeOnly.MinValue))));
         var atrasado = await operario.GetAsync(url).EsperarAsync(HttpStatusCode.OK);
         var mismaFecha = await ConVersion(operario, HttpMethod.Put, url, Version(atrasado),
-            Cuerpo(90_000, atrasado.GetProperty("fechaEntregaEstimada").GetString()!)).EsperarAsync(HttpStatusCode.OK);
+            Cuerpo(100_000, atrasado.GetProperty("fechaEntregaEstimada").GetString()!)).EsperarAsync(HttpStatusCode.OK);
         Assert.Equal(atrasado.GetProperty("fechaEntregaEstimada").GetString(), mismaFecha.GetProperty("fechaEntregaEstimada").GetString());
 
         // Entregado: solo cuenta el numero de factura; el resto (aun invalido) se ignora.
@@ -872,7 +869,7 @@ public sealed class CotizacionesYPedidosFase8Tests(ApiFixture api)
         var conFactura = await ConVersion(operario, HttpMethod.Put, url, Version(entregado), Cuerpo(1, Hoy.AddDays(-30), "inventada", "F-77"))
             .EsperarAsync(HttpStatusCode.OK);
         Assert.Equal("F-77", conFactura.GetProperty("numeroFactura").GetString());
-        Assert.Equal(90_000, conFactura.GetProperty("montoBaseTrabajo").GetInt32());
+        Assert.Equal(100_000, conFactura.GetProperty("montoBaseTrabajo").GetInt32());
         Assert.Equal("retiro_local", conFactura.GetProperty("modalidadEntrega").GetString());
     }
 

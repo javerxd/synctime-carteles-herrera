@@ -64,10 +64,11 @@ public static class RostroApi
             .RequireAuthorization(Politicas.Gestion)
             .RequireRateLimiting("ApiGeneral");
 
-        rostros.MapPut("/{idEmpleado:int}", async (int idEmpleado, RegistrarRostroTitularRequest req, ClaimsPrincipal user, ServicioRostros servicio,
-                CancellationToken ct) =>
-                Responder(await servicio.RegistrarParaOtroAsync(user.IdUsuario(), idEmpleado,
-                    new RegistroRostro(req.PasswordTitular, req.Consentimiento, req.VersionConsentimiento, req.Muestras), ct), Results.Ok))
+        // Fase 21: cada usuario de gestion solo puede registrar su propio rostro desde Mi perfil.
+        rostros.MapPut("/{idEmpleado:int}", (int idEmpleado, ClaimsPrincipal user) =>
+                idEmpleado == user.IdUsuario()
+                    ? Results.BadRequest(new { error = "Para registrar tu propio rostro usa la sección de rostro de tu perfil." })
+                    : Results.Json(new { error = "Solo cada usuario puede registrar su propio rostro desde Mi perfil." }, statusCode: 403))
             .RequireAuthorization(Politicas.Gestion)
             .RequireRateLimiting("Reautenticacion")
             .WithMetadata(new RequestSizeLimitAttribute(TamanoRegistro));

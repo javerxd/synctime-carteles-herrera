@@ -99,17 +99,18 @@ export function EditorMateriales({
                     </Campo>
                     {porMedidas ? (
                       <>
-                        <CampoNumerico decimales={2} etiqueta={linea.tipo === 'm2' ? 'Ancho' : 'Largo'} required placeholder="0"
-                          {...propiedades('ancho')} />
+                        <CampoNumerico decimales={2} enteros={linea.unidadMedidas === 'm' ? 2 : 4} maxLength={4}
+                          etiqueta={linea.tipo === 'm2' ? 'Ancho' : 'Largo'} required placeholder="0" {...propiedades('ancho')} />
                         {linea.tipo === 'm2' && (
-                          <CampoNumerico decimales={2} etiqueta="Alto" required placeholder="0" {...propiedades('alto')} />
+                          <CampoNumerico decimales={2} enteros={linea.unidadMedidas === 'm' ? 2 : 4} maxLength={4}
+                            etiqueta="Alto" required placeholder="0" {...propiedades('alto')} />
                         )}
                         <Campo etiqueta="Unidad" como="select" {...propiedades('unidadMedidas')}>
                           <option value="cm">cm</option>
                           <option value="m">m</option>
                         </Campo>
-                        <CampoNumerico etiqueta="Cantidad (piezas)" required {...propiedades('piezas')} />
-                        <CampoNumerico etiqueta={`Precio ${TEXTOS_TIPO[linea.tipo]} ($)`} required
+                        <CampoNumerico etiqueta="Cantidad (piezas)" enteros={3} maxLength={3} required {...propiedades('piezas')} />
+                        <CampoNumerico etiqueta={`Precio ${TEXTOS_TIPO[linea.tipo]} ($)`} enteros={9} maxLength={9} required
                           {...propiedades('costoUnitario')} />
                       </>
                     ) : (
@@ -119,7 +120,7 @@ export function EditorMateriales({
                           etiqueta={material ? `Cantidad (${UNIDAD_CANTIDAD[linea.tipo] ?? unidad})` : 'Cantidad'}
                           aria-describedby={linea.legado && linea.medidaAplicada ? `${linea.clave}-legado` : undefined}
                           {...propiedades('cantidad')} />
-                        <CampoNumerico etiqueta="Costo unitario ($)" required {...propiedades('costoUnitario')} />
+                        <CampoNumerico etiqueta="Costo unitario ($)" enteros={9} maxLength={9} required {...propiedades('costoUnitario')} />
                       </>
                     )}
                   </div>
@@ -180,23 +181,24 @@ export function CostosCotizacion({ editor, deshabilitado = false, nivel = 3, tit
     <section aria-labelledby="titulo-costos" className={estilos.bloqueEditor}>
       <Titulo id="titulo-costos" className={estilos.subtituloEditor}>{titulo}</Titulo>
       <div className={conInstalacionYTraslado ? estilos.cuatroMontos : estilos.dosMontos}>
-        <CampoNumerico etiqueta="Mano de obra ($)" placeholder="0" ayuda="Diseño, fabricación y armado del trabajo en el taller."
+        <CampoNumerico etiqueta="Mano de obra ($)" enteros={9} maxLength={9} placeholder="0" ayuda="Diseño, fabricación y armado del trabajo en el taller."
           disabled={deshabilitado} {...propiedadesMonto('costoManoObra')} />
-        <CampoNumerico etiqueta="Otros costos ($)" placeholder="0"
+        <CampoNumerico etiqueta="Otros costos ($)" enteros={9} maxLength={9} placeholder="0"
           ayuda={conInstalacionYTraslado ? 'Diseño, permisos…' : 'Traslados, diseño, permisos…'}
           disabled={deshabilitado} {...propiedadesMonto('otrosCostos')} />
         {conInstalacionYTraslado && (
           <>
             {datos.requiereInstalacion && (
-              <CampoNumerico etiqueta="Instalación ($)" placeholder="0" ayuda="En blanco, el cliente ve «Sin costo»."
+              <CampoNumerico etiqueta="Instalación ($)" enteros={9} maxLength={9} placeholder="0" ayuda="En blanco, el cliente ve «Sin costo»."
                 disabled={deshabilitado} {...propiedadesMonto('costoInstalacion')} />
             )}
-            <CampoNumerico etiqueta="Traslado ($)" placeholder="0" ayuda="En blanco, el cliente ve «Sin costo»."
+            <CampoNumerico etiqueta="Traslado ($)" enteros={9} maxLength={9} placeholder="0" ayuda="En blanco, el cliente ve «Sin costo»."
               disabled={deshabilitado} {...propiedadesMonto('costoTraslado')} />
             <div className={estilos.descuento}>
               <Opciones leyenda="Descuento en" nombre="tipoDescuento" opciones={OPCIONES_DESCUENTO} valor={datos.tipoDescuento ?? 'monto'} enLinea
                 alCambiar={elegirTipoDescuento} deshabilitado={deshabilitado} />
               <CampoNumerico etiqueta={enPorcentaje ? 'Descuento (%)' : 'Descuento ($)'} placeholder="0" decimales={enPorcentaje ? 2 : 0}
+                enteros={enPorcentaje ? 3 : 9} maxLength={enPorcentaje ? 3 : 9}
                 ayuda={enPorcentaje ? 'Opcional. Porcentaje de la suma, por ejemplo 10 o 12,5.' : 'Opcional. Se resta del total.'}
                 disabled={deshabilitado} {...propiedadesMonto('descuento')} />
             </div>

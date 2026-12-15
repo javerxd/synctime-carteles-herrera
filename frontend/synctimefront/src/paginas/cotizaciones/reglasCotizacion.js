@@ -343,6 +343,65 @@ export function formularioDesdeCotizacion(cotizacion) {
   };
 }
 
+const sinTildes = (t) => String(t ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+
+/** Busca un material activo cuyo nombre coincida con las opciones o el producto del ítem solicitado. */
+export function buscarMaterialParaDetalle(detalle, materiales = []) {
+  const activos = (materiales ?? []).filter((m) => m.activo !== false);
+  if (!activos.length || !detalle) return null;
+  const candidatos = [
+    ...Object.values(detalle.opciones ?? {}),
+    detalle.material,
+    detalle.producto?.nombre ?? (typeof detalle.producto === 'string' ? detalle.producto : ''),
+  ].map(sinTildes).filter(Boolean);
+  for (const texto of candidatos) {
+    const exacto = activos.find((m) => sinTildes(m.nombre) === texto);
+    if (exacto) return exacto;
+  }
+  for (const texto of candidatos) {
+    const parcial = activos.find((m) => {
+      const n = sinTildes(m.nombre);
+      return n.length >= 4 && (texto.includes(n) || n.includes(texto));
+    });
+    if (parcial) return parcial;
+  }
+  return null;
+}
+
+/**
+ * Fase 21: al abrir «Cotizar» desde una solicitud, hereda las medidas (ancho, alto en cm y piezas) y el
+ * material si coincide con uno del catálogo, para evitar reingresar todo manualmente.
+ */
+export function formularioDesdeSolicitud(solicitud, materiales = []) {
+  const detalles = solicitud?.detalles ?? [];
+  const lineas = detalles.map((d) => {
+    const mat = buscarMaterialParaDetalle(d, materiales);
+    const tipoMat = mat ? tipoDeMaterial(mat.unidadMedida) : null;
+    const tieneMedidas = (d.anchoMm ?? 0) > 0 || (d.altoMm ?? 0) > 0;
+    const tipo = tipoMat ?? (tieneMedidas ? 'm2' : 'unidad');
+    const sugerido = mat ? String(Math.round(Number(mat.costoUnitarioAprox ?? 0))) : null;
+    const piezas = String(Math.max(1, Math.round(Number(d.cantidad ?? 1))));
+    return {
+      ...lineaVacia(),
+      idMaterial: mat ? String(mat.idMaterial) : '',
+      sugerido,
+      costoUnitario: sugerido ?? '',
+      tipo,
+      ancho: d.anchoMm ? aTexto(d.anchoMm / 10) : '',
+      alto: d.altoMm ? aTexto(d.altoMm / 10) : '',
+      unidadMedidas: 'cm',
+      piezas,
+      cantidad: piezas,
+      _detalleOrigen: mat ? null : d,
+    };
+  });
+  return {
+    lineas,
+    costoManoObra: '', otrosCostos: '', costoInstalacion: '', costoTraslado: '', descuento: '', observaciones: '',
+    tipoDescuento: 'monto', requiereInstalacion: false,
+  };
+}
+
 /**
  * Errores por campo de la API ({ 'materiales[0].Cantidad': ['…'], CostoManoObra: ['…'] }) con los nombres
  * del formulario ({ 'materiales.0.cantidad': '…', costoManoObra: '…' }). Un error del total va a la mano de obra.

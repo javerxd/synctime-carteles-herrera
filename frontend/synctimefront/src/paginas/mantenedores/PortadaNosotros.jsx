@@ -1,6 +1,6 @@
 import { useId, useRef, useState } from 'react';
 import { Pencil, Plus, Trash2 } from 'lucide-react';
-import { Aviso, Boton, Campo, Casilla, Dialogo, Enlace, Esqueleto, EstadoVacio, Insignia, Tarjeta } from '../../componentes/ui';
+import { Aviso, Boton, Campo, CampoNumerico, Casilla, Dialogo, Enlace, Esqueleto, EstadoVacio, Insignia, Tarjeta } from '../../componentes/ui';
 import { nosotros, testimonios } from '../../api/mantenedores';
 import { useAvisos } from '../../avisos/Avisos';
 import { useConsulta } from '../../utilidades/useConsulta';
@@ -455,7 +455,7 @@ function ResumenGoogle() {
         {({ campo }) => (
           <div className={estilos.dosColumnas}>
             <Campo etiqueta="Nota en Google" inputMode="decimal" maxLength={3} autoComplete="off" ayuda="De 1,0 a 5,0; por ejemplo, 4,8." {...campo('notaPromedio')} />
-            <Campo etiqueta="Total de reseñas" type="number" min={1} max={99999} step={1} inputMode="numeric" autoComplete="off" ayuda="El número que aparece junto a la nota." {...campo('totalResenas')} />
+            <CampoNumerico etiqueta="Total de reseñas" enteros={5} maxLength={5} ayuda="El número que aparece junto a la nota." {...campo('totalResenas')} />
           </div>
         )}
       </FormularioPortada>

@@ -68,9 +68,9 @@
 
 .foto {
   display: grid;
-  flex: 0 0 300px;
+  flex: 0 0 245px;
   place-items: center;
-  margin: 28px 28px 0;
+  margin: 22px 24px 0;
   overflow: hidden;
   border-radius: 10px;
   background: var(--color-acento-suave);
@@ -93,12 +93,14 @@
 .textos {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
   min-height: 0;
-  padding: 20px 28px 44px;
+  overflow: hidden;
+  padding: 16px 24px 36px;
 }
 
 .rubro {
+  flex-shrink: 0;
   color: #9a3412;
   font-size: 12px;
   font-weight: 700;
@@ -108,10 +110,11 @@
 
 .tituloPagina {
   display: -webkit-box;
+  flex-shrink: 0;
   overflow: hidden;
-  font-size: 24px;
+  font-size: 20px;
   font-weight: 800;
-  line-height: 1.15;
+  line-height: 1.2;
   letter-spacing: -0.02em;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
@@ -121,13 +124,14 @@
   display: -webkit-box;
   overflow: hidden;
   color: #334155;
-  font-size: 15px;
-  line-height: 1.45;
+  font-size: 14px;
+  line-height: 1.4;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 4;
 }
 
 .medidas {
+  flex-shrink: 0;
   color: #334155;
   font-size: 14px;
   font-weight: 600;

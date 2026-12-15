@@ -187,8 +187,8 @@ export function datosDesdePedido(p) {
 
 // ── Fase 20 (Fase 8): monto bloqueado y entrega con todo pagado (las mismas reglas de la API) ──
 
-/** El monto del trabajo de un pedido que nace de una cotización aceptada no se cambia. */
-export const montoBaseBloqueado = (pedido) => pedido?.origen === 'cotizacion';
+/** Fase 21: el monto del trabajo de un pedido ya creado no se cambia en ningún estado. */
+export const montoBaseBloqueado = (pedido) => Boolean(pedido);
 
 /** Un pedido terminado no se entrega mientras tenga saldo. */
 export const faltaPagoParaEntregar = (pedido) => pedido?.estadoPedido === 'terminado' && Number(pedido?.saldoPendiente ?? 0) > 0;
