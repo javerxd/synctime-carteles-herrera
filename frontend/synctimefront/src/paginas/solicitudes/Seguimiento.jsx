@@ -169,7 +169,7 @@ export function CotizacionCliente({ resumen, versionSolicitud, alCambiar }) {
             <Aviso tono="info" titulo="Revisa la cotización y respóndenos">Puedes aprobarla para que comencemos o rechazarla si no te acomoda.</Aviso>
           )}
           <Suspense fallback={<Esqueleto lineas={6} />}>
-            <VistaCotizacion cotizacion={cotizacion} nivel={3} paraCliente />
+            <VistaCotizacion cotizacion={cotizacion} nivel={3} paraCliente sinEncabezado />
           </Suspense>
           {cotizacion.idPedido && cotizacion.pedidoEliminado && (
             <Aviso tono="info" titulo="Tu pedido fue eliminado">Si tienes dudas, escríbenos o llámanos.</Aviso>
