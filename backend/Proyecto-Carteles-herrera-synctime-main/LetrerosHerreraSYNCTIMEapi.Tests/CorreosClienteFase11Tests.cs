@@ -45,7 +45,9 @@ public sealed class CorreosClienteFase11Tests(ApiFixture api)
         Assert.Equal(TiposCorreo.EstadoSolicitud, aceptadaCorreo.Tipo);
         Assert.Equal(correo, aceptadaCorreo.Destinatarios);
         Assert.Contains("Aceptada", aceptadaCorreo.CuerpoTexto);
-        Assert.Contains($"#{aceptada}", aceptadaCorreo.CuerpoTexto);
+        Assert.Contains("N.º 1", aceptadaCorreo.CuerpoTexto);
+        Assert.DoesNotContain($"#{aceptada}", aceptadaCorreo.Asunto);
+        Assert.DoesNotContain($"#{aceptada}", aceptadaCorreo.CuerpoTexto);
         TieneEnlaceDeBaja(aceptadaCorreo);
 
         // Rechazada, con su motivo.
@@ -80,6 +82,9 @@ public sealed class CorreosClienteFase11Tests(ApiFixture api)
             TieneEnlaceDeBaja(c);
         });
         Assert.Contains("En proceso", correos[0].CuerpoTexto);
+        Assert.Contains("N.º 1", correos[0].Asunto);
+        Assert.DoesNotContain($"#{id}", correos[0].Asunto);
+        Assert.DoesNotContain($"#{id}", correos[0].CuerpoTexto);
         Assert.Contains("Terminado", correos[1].CuerpoTexto);
         Assert.Contains("Entregado", correos[2].CuerpoTexto);
 

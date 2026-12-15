@@ -137,7 +137,10 @@ public sealed class ServicioCotizaciones(
         var avisa = destino is not null;
         if (destino is not null)
         {
-            await cola.EncolarAsync(CotizacionLista.Componer(ficha, destino.Correo, opcionesCorreo.Value.ContactoTaller,
+            var numeroCotizacion = await NumeracionCliente.CotizacionAsync(db, cotizacion.IdCotizacion, ct);
+            var numeroSolicitud = await NumeracionCliente.SolicitudAsync(db, idSolicitud, ct);
+            var paraCliente = ficha with { Numero = numeroCotizacion, NumeroSolicitud = numeroSolicitud };
+            await cola.EncolarAsync(CotizacionLista.Componer(paraCliente, destino.Correo, opcionesCorreo.Value.ContactoTaller,
                 configuracion["Sitio:UrlPublica"], destino.TokenBaja), ct);
             await db.SaveChangesAsync(ct);
         }

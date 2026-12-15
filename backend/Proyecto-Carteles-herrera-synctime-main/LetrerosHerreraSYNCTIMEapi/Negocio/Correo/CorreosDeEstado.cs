@@ -136,9 +136,9 @@ public static class CorreosDeEstado
     };
 
     public static MensajeCorreo Solicitud(string para, string nombre, int idSolicitud, string estado, string? motivo, DateTime fechaChile,
-        string correoContacto, string? urlPublica, string tokenBaja)
+        string correoContacto, string? urlPublica, string tokenBaja, string? numeroPropio = null)
     {
-        var numero = $"#{idSolicitud}";
+        var numero = numeroPropio ?? $"#{idSolicitud}";
         var texto = TextoEstadoSolicitud(estado);
         var cuerpo = Cuerpo(nombre, $"Tu solicitud {numero} ahora está: {texto}.", MensajeSolicitud(estado), "Solicitud", numero, texto, motivo, fechaChile);
         if (Url(urlPublica, $"/cuenta/solicitudes/{idSolicitud}") is { } url)
@@ -148,9 +148,9 @@ public static class CorreosDeEstado
     }
 
     public static MensajeCorreo Pedido(string para, string nombre, int idPedido, string estado, string? motivo, DateTime fechaChile,
-        string correoContacto, string? urlPublica, string tokenBaja)
+        string correoContacto, string? urlPublica, string tokenBaja, string? numeroPropio = null)
     {
-        var numero = $"#{idPedido}";
+        var numero = numeroPropio ?? $"#{idPedido}";
         var texto = TextoEstadoPedido(estado);
         var cuerpo = Cuerpo(nombre, $"Tu pedido {numero} ahora está: {texto}.", MensajePedido(estado), "Pedido", numero, texto, motivo, fechaChile);
         // Fase 20 (Fase 8): al entregar, la invitación a dejar una reseña en Google.

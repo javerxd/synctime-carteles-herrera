@@ -681,7 +681,10 @@ public sealed class CotizacionesYPedidosFase8Tests(ApiFixture api)
         var correo = await api.ConsultarAsync(db => db.CorreosSalientes.AsNoTracking().SingleAsync(c => c.Referencia == $"cotizacion:{idCotizacion}"));
         Assert.Equal("cotizacion_lista", correo.Tipo);
         Assert.Equal(cliente.Correo, correo.Destinatarios);
-        Assert.Equal($"Tu cotización #{idCotizacion} está lista", correo.Asunto);
+        Assert.Equal("Tu cotización N.º 1 está lista", correo.Asunto);
+        Assert.DoesNotContain($"#{idCotizacion}", correo.CuerpoTexto, StringComparison.Ordinal);
+        Assert.DoesNotContain($"#{idSolicitud}", correo.CuerpoTexto, StringComparison.Ordinal);
+        Assert.Contains("N.º 1", correo.CuerpoTexto, StringComparison.Ordinal);
         Assert.Contains($"https://synctime.test/cuenta/solicitudes/{idSolicitud}", correo.CuerpoHtml, StringComparison.Ordinal);
         Assert.Contains("Ver cotización", correo.CuerpoTexto, StringComparison.Ordinal);
         Assert.Contains("$2.000", correo.CuerpoTexto, StringComparison.Ordinal);
