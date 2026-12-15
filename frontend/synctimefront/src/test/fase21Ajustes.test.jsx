@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { formularioDesdeSolicitud } from '../paginas/cotizaciones/reglasCotizacion';
@@ -90,5 +92,12 @@ describe('Fase 21: unidad cm/m en solicitud, límites y herencia en cotización'
       tituloHito: 40,
       autor: 40,
     });
+  });
+
+  it('Mis solicitudes corta palabras largas sin expandir la tarjeta ni generar desborde horizontal', () => {
+    const css = readFileSync(resolve(__dirname, '../paginas/solicitudes/Solicitudes.module.css'), 'utf8');
+    expect(css).toMatch(/\.listaTarjetas[\s\S]*?grid-template-columns:\s*minmax\(0,\s*1fr\)/);
+    expect(css).toMatch(/\.tarjetaSolicitud\s*\{[\s\S]*?grid-template-columns:\s*minmax\(0,\s*1fr\)[\s\S]*?min-width:\s*0/);
+    expect(css).toMatch(/\.textoTarjeta\s*\{[\s\S]*?min-width:\s*0[\s\S]*?overflow-wrap:\s*anywhere/);
   });
 });
