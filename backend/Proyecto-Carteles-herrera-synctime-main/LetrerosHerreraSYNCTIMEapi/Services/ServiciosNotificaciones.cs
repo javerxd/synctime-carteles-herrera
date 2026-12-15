@@ -5,6 +5,7 @@ using LetrerosHerreraSYNCTIMEapi.Negocio;
 using LetrerosHerreraSYNCTIMEapi.Negocio.Consentimientos;
 using LetrerosHerreraSYNCTIMEapi.Negocio.Correo;
 using LetrerosHerreraSYNCTIMEapi.Negocio.Local;
+using LetrerosHerreraSYNCTIMEapi.Negocio.Solicitudes;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
@@ -64,8 +65,9 @@ public sealed class AvisosAlCliente(
             return false;
         if (await DestinoAsync(idCliente, ct) is not { } destino)
             return false;
+        var numero = await NumeracionCliente.SolicitudAsync(db, idSolicitud, ct);
         await cola.EncolarAsync(CorreosDeEstado.Solicitud(destino.Correo, destino.Nombre, idSolicitud, estado, motivo, HoraChile.Convertir(reloj.GetUtcNow()),
-            opcionesCorreo.Value.ContactoTaller, configuracion["Sitio:UrlPublica"], destino.TokenBaja), ct);
+            opcionesCorreo.Value.ContactoTaller, configuracion["Sitio:UrlPublica"], destino.TokenBaja, numero), ct);
         return true;
     }
 
@@ -75,9 +77,50 @@ public sealed class AvisosAlCliente(
             .Select(p => (int?)p.Solicitud!.IdCliente).FirstOrDefaultAsync(ct);
         if (idCliente is not int id || await DestinoAsync(id, ct) is not { } destino)
             return false;
+        var numero = await NumeracionCliente.PedidoAsync(db, idPedido, ct);
         await cola.EncolarAsync(CorreosDeEstado.Pedido(destino.Correo, destino.Nombre, idPedido, estado, motivo, HoraChile.Convertir(reloj.GetUtcNow()),
-            opcionesCorreo.Value.ContactoTaller, configuracion["Sitio:UrlPublica"], destino.TokenBaja), ct);
+            opcionesCorreo.Value.ContactoTaller, configuracion["Sitio:UrlPublica"], destino.TokenBaja, numero), ct);
         return true;
+    }
+}
+
+/// <summary>
+/// Numeración correlativa propia de cada cliente («N.º 1», «N.º 2»...) para correos al cliente sin exponer IDs internos.
+/// </summary>
+internal static class NumeracionCliente
+{
+    public static async Task<string> SolicitudAsync(LetrerosHerreradbContext db, int idSolicitud, CancellationToken ct)
+    {
+        var esta = await db.Solicitudes.AsNoTracking().Where(s => s.IdSolicitud == idSolicitud)
+            .Select(s => new { s.IdCliente, s.FechaSolicitud, s.CorreoDistinto, s.SolicitanteCorreoClave }).SingleAsync(ct);
+        var mismas = esta.CorreoDistinto
+            ? db.Solicitudes.Where(o => o.SolicitanteCorreoClave == esta.SolicitanteCorreoClave)
+            : db.Solicitudes.Where(o => o.IdCliente == esta.IdCliente && !o.CorreoDistinto);
+        var n = await mismas.CountAsync(o => o.FechaSolicitud < esta.FechaSolicitud
+            || (o.FechaSolicitud == esta.FechaSolicitud && o.IdSolicitud <= idSolicitud), ct);
+        return MedidasSolicitud.NumeroPropio(n);
+    }
+
+    public static async Task<string> CotizacionAsync(LetrerosHerreradbContext db, int idCotizacion, CancellationToken ct)
+    {
+        var esta = await db.Cotizaciones.AsNoTracking().Where(c => c.IdCotizacion == idCotizacion)
+            .Select(c => new { c.Solicitud!.IdCliente, c.FechaCotizacion }).SingleAsync(ct);
+        var n = await db.Cotizaciones.AsNoTracking()
+            .Where(c => c.Solicitud!.IdCliente == esta.IdCliente && !c.Solicitud.CorreoDistinto)
+            .CountAsync(c => c.FechaCotizacion < esta.FechaCotizacion
+                || (c.FechaCotizacion == esta.FechaCotizacion && c.IdCotizacion <= idCotizacion), ct);
+        return MedidasSolicitud.NumeroPropio(n);
+    }
+
+    public static async Task<string> PedidoAsync(LetrerosHerreradbContext db, int idPedido, CancellationToken ct)
+    {
+        var este = await db.Pedidos.AsNoTracking().Where(p => p.IdPedido == idPedido)
+            .Select(p => new { p.Solicitud!.IdCliente, p.FechaPedido }).SingleAsync(ct);
+        var n = await db.Pedidos.AsNoTracking()
+            .Where(p => p.Solicitud!.IdCliente == este.IdCliente && !p.Solicitud.CorreoDistinto)
+            .CountAsync(p => p.FechaPedido < este.FechaPedido
+                || (p.FechaPedido == este.FechaPedido && p.IdPedido <= idPedido), ct);
+        return MedidasSolicitud.NumeroPropio(n);
     }
 }
 
