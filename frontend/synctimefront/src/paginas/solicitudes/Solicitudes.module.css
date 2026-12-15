@@ -360,15 +360,24 @@
 .listaTarjetas,
 .listaPendientes {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--espacio-3);
+  min-width: 0;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
+.listaTarjetas > li,
+.listaPendientes > li {
+  min-width: 0;
+}
+
 .tarjetaSolicitud {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--espacio-1);
+  min-width: 0;
   padding: var(--espacio-4) var(--espacio-5);
 }
 
@@ -405,12 +414,16 @@
 }
 
 .metaTarjeta {
+  min-width: 0;
   color: var(--color-texto-secundario);
   font-size: var(--tamano-sm);
+  overflow-wrap: anywhere;
 }
 
 .textoTarjeta {
+  min-width: 0;
   font-size: var(--tamano-sm);
+  overflow-wrap: anywhere;
 }
 
 .clip {
