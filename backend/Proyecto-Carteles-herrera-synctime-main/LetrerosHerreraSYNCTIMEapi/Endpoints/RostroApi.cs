@@ -65,7 +65,7 @@ public static class RostroApi
             .RequireRateLimiting("ApiGeneral");
 
         // Fase 21: cada usuario de gestion solo puede registrar su propio rostro desde Mi perfil.
-        rostros.MapPut("/{idEmpleado:int}", (int idEmpleado, ClaimsPrincipal user) =>
+        rostros.MapPut("/{idEmpleado:int}", (int idEmpleado, RegistrarRostroTitularRequest _, ClaimsPrincipal user) =>
                 idEmpleado == user.IdUsuario()
                     ? Results.BadRequest(new { error = "Para registrar tu propio rostro usa la sección de rostro de tu perfil." })
                     : Results.Json(new { error = "Solo cada usuario puede registrar su propio rostro desde Mi perfil." }, statusCode: 403))

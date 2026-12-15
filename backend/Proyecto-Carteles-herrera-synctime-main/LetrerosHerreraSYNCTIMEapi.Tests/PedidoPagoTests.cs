@@ -179,13 +179,15 @@ public sealed class PedidoPagoTests(ApiFixture api)
     {
         var (cliente, url) = await PedidoEnApiAsync();
         var id = IdDe(url);
-        await AbonarAsync(id, 30_000);
+        var inicial = await cliente.GetAsync(url).EsperarAsync(HttpStatusCode.OK);
+        var conInstalacion = await cliente.PutAsJsonAsync(url, Cuerpo(inicial, costoInstalacion: 50_000)).EsperarAsync(HttpStatusCode.OK);
+        await AbonarAsync(id, 120_000);
         var actual = await cliente.GetAsync(url).EsperarAsync(HttpStatusCode.OK);
 
-        var error = await cliente.PutAsJsonAsync(url, Cuerpo(actual, montoBase: 20_000)).EsperarAsync(HttpStatusCode.Conflict);
+        var error = await cliente.PutAsJsonAsync(url, Cuerpo(actual, costoInstalacion: 0)).EsperarAsync(HttpStatusCode.Conflict);
 
-        AssertErrorDeApi(error, "monto_bajo_abonado", "abonado ($30.000)");
-        Assert.Equal(("abonado", 70_000), await PagoAsync(id));
+        AssertErrorDeApi(error, "monto_bajo_abonado", "abonado ($120.000)");
+        Assert.Equal(("abonado", 30_000), await PagoAsync(id));
     }
 
     [Fact]
@@ -332,13 +334,13 @@ public sealed class PedidoPagoTests(ApiFixture api)
     }
 
     // Los datos editables del pedido (PUT), con el monto base indicado y la version de la ficha.
-    private static object Cuerpo(System.Text.Json.JsonElement pedido, decimal montoBase = MontoBase) => new
+    private static object Cuerpo(System.Text.Json.JsonElement pedido, decimal montoBase = MontoBase, decimal costoInstalacion = 0) => new
     {
         idEmpleadoResponsable = pedido.GetProperty("responsable").GetProperty("idEmpleado").GetInt32(),
         fechaEntregaEstimada = ApiFixture.HoyChile().AddDays(5),
         modalidadEntrega = "retiro_local",
-        requiereInstalacion = false,
-        costoInstalacionAdicional = 0,
+        requiereInstalacion = costoInstalacion > 0,
+        costoInstalacionAdicional = costoInstalacion,
         montoBaseTrabajo = montoBase,
         rowVersion = pedido.GetProperty("rowVersion").GetString()
     };
