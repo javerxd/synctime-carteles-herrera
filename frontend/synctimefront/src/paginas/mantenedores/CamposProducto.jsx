@@ -26,7 +26,7 @@ export function CamposProducto({ campo, form, registro }) {
       {lista.error && <p role="alert" className={estilos.errorLista}>No pudimos cargar las categorías: {lista.error.message}</p>}
       <Campo etiqueta="Descripción" como="textarea" rows={3} maxLength={LIMITES.descripcionProducto} {...campo('descripcion')}
         ayuda="Opcional." />
-      <CampoNumerico etiqueta="Precio base de referencia" className={estilos.campoCorto} {...campo('precioBaseRef')}
+      <CampoNumerico etiqueta="Precio base de referencia" enteros={9} maxLength={9} className={estilos.campoCorto} {...campo('precioBaseRef')}
         ayuda={`Opcional, en pesos. ${form.precioBaseRef ? '' : 'Si lo dejas en blanco, no se muestra un precio.'}`.trim()} />
     </>
   );

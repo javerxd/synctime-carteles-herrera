@@ -67,8 +67,8 @@ const limpiar = (errores) => Object.fromEntries(Object.entries(errores).filter((
 // ── Categorías ──
 
 export const LIMITES = {
-  nombreCategoria: 80, descripcionCategoria: 300, nombreProducto: 100, descripcionProducto: 500,
-  nombreMaterial: 100, unidad: 20, titulo: 100, descripcionPublicacion: 1000, nombrePersona: MAXIMO_CARACTERES, correo: 254, medidaCm: 5000,
+  nombreCategoria: 40, descripcionCategoria: 300, nombreProducto: 40, descripcionProducto: 500,
+  nombreMaterial: 50, unidad: 20, titulo: 60, descripcionPublicacion: 1000, nombrePersona: MAXIMO_CARACTERES, correo: 50, medidaCm: 5000,
 };
 
 // Fase 20: la categoría es un servicio de la portada, con su imagen representativa (opcional).

@@ -107,6 +107,22 @@ export function EditorItems({
           const unica = nuevo?.medidasFijas?.length === 1 ? nuevo.medidasFijas[0] : null;
           alCambiar(i, 'ancho', unica ? cm(unica.anchoMm) : '');
           alCambiar(i, 'alto', unica ? cm(unica.altoMm) : '');
+          alCambiar(i, 'unidadMedida', 'cm');
+        }
+        const unidad = item.unidadMedida === 'm' ? 'm' : 'cm';
+        function cambiarUnidad(e) {
+          const nueva = e.target.value === 'm' ? 'm' : 'cm';
+          if (nueva === unidad) return;
+          const convertir = (texto) => {
+            const limpio = String(texto ?? '').trim().replace(',', '.');
+            if (!limpio || !/^\d+(\.\d+)?$/.test(limpio)) return '';
+            const num = Number(limpio);
+            const res = nueva === 'm' ? num / 100 : num * 100;
+            return String(Number(res.toFixed(nueva === 'm' ? 2 : 1))).replace('.', ',').slice(0, 4);
+          };
+          alCambiar(i, 'unidadMedida', nueva);
+          alCambiar(i, 'ancho', convertir(item.ancho));
+          alCambiar(i, 'alto', convertir(item.alto));
         }
         return (
           <fieldset key={item.clave} className={estilos.item}>
@@ -150,11 +166,18 @@ export function EditorItems({
             <div className={estilos.medidas}>
               {modo === 'variable' && (
                 <>
-                  <CampoNumerico decimales={1} enteros={4} etiqueta="Ancho (cm)" {...propiedades('ancho')} />
-                  <CampoNumerico decimales={1} enteros={4} etiqueta="Alto (cm)" {...propiedades('alto')} />
+                  <Campo etiqueta="Unidad" como="select" name={nombre('unidadMedida')} value={unidad} disabled={deshabilitado}
+                    onChange={cambiarUnidad}>
+                    <option value="cm">Centímetros (cm)</option>
+                    <option value="m">Metros (m)</option>
+                  </Campo>
+                  <CampoNumerico decimales={unidad === 'm' ? 2 : 1} enteros={unidad === 'm' ? 2 : 4} maxLength={4}
+                    etiqueta={`Ancho (${unidad})`} {...propiedades('ancho')} />
+                  <CampoNumerico decimales={unidad === 'm' ? 2 : 1} enteros={unidad === 'm' ? 2 : 4} maxLength={4}
+                    etiqueta={`Alto (${unidad})`} {...propiedades('alto')} />
                 </>
               )}
-              <CampoNumerico etiqueta="Cantidad" requerido {...propiedades('cantidad')} />
+              <CampoNumerico etiqueta="Cantidad" enteros={3} maxLength={3} requerido {...propiedades('cantidad')} />
             </div>
             {grupos.map(({ grupo, valores }) => {
               const esDiseno = grupo === GRUPO_DISENO;

@@ -134,13 +134,13 @@ public static class ValidacionMantenedores
 
     public static bool MismoNombre(string? a, string? b) => NombreComparable(a) == NombreComparable(b);
 
-    public const int LargoNombreCategoria = 80;
+    public const int LargoNombreCategoria = 40;
     public const int LargoDescripcionCategoria = 300;
-    public const int LargoNombreProducto = 100;
+    public const int LargoNombreProducto = 40;
     public const int LargoDescripcionProducto = 500;
-    public const int LargoNombreMaterial = 100;
+    public const int LargoNombreMaterial = 50;
     public const int LargoUnidad = 20;
-    public const int LargoCorreoEmpleado = 100;
+    public const int LargoCorreoEmpleado = 50;
     public const int LargoMensajeCartel = 200;
     public const int LargoRegresoCartel = 100;
 

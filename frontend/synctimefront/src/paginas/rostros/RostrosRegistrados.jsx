@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Gauge, ScanFace, Trash2 } from 'lucide-react';
+import { Gauge, Trash2 } from 'lucide-react';
 import { Aviso, Boton, Dialogo, Enlace, Insignia, TablaAdaptable, Tarjeta } from '../../componentes/ui';
 import authService from '../../api/authService';
 import { rostros } from '../../api/rostros';
@@ -98,12 +98,6 @@ export default function RostrosRegistrados() {
       <div className={estilos.acciones}>
         {puedeRegistrar(fila) && esPropio && (
           <Enlace como={Link} to="/panel/perfil">Registrar tu rostro en Mi perfil</Enlace>
-        )}
-        {puedeRegistrar(fila) && !esPropio && (
-          <Boton variante="secundario" tamano="compacto" iconoInicio={ScanFace} aria-label={`Registrar rostro de ${fila.nombre}`}
-            onClick={() => setRegistrando(fila)} disabled={Boolean(registrando)}>
-            Registrar rostro
-          </Boton>
         )}
         {puedeDesactivar(fila) && (
           <Boton variante="peligro" tamano="compacto" iconoInicio={Trash2} aria-label={`Desactivar el rostro de ${fila.nombre}`}

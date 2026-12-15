@@ -941,7 +941,7 @@ public sealed class RostroFacialTests(ApiFixture api)
     }
 
     [Fact]
-    public async Task Gestion_RegistraElRostroDeOtro_ConLaContraseñaDelTitular()
+    public async Task Gestion_NoPuedeRegistrarElRostroDeOtroEmpleado()
     {
         var admin = api.Cliente(await api.TokenAdminAsync());
         var titular = await api.CrearEmpleadoAsync(Roles.Administrador);
@@ -949,44 +949,9 @@ public sealed class RostroFacialTests(ApiFixture api)
         await CambiarPasswordAsync(titular.Id, passwordTitular);
         var persona = Sintetica(54);
 
-        // Con la contraseña de quien registra (no la del titular) no sirve.
-        var error = await admin.PutAsJsonAsync($"/api/v1/rostros/{titular.Id}", RegistroTitular(persona, ApiFixture.AdminPassword))
-            .EsperarAsync(HttpStatusCode.BadRequest);
-        Assert.Equal("datos_invalidos", error.GetProperty("codigo").GetString());
-        Assert.True(error.GetProperty("errores").TryGetProperty("passwordTitular", out _));
-        Assert.Equal(0, await FilasAsync(titular.Id));
-
-        var registrado = await admin.PutAsJsonAsync($"/api/v1/rostros/{titular.Id}", RegistroTitular(persona, passwordTitular)).EsperarAsync(HttpStatusCode.OK);
-
-        // No entrega token de equipo: el titular autoriza su equipo desde su perfil.
-        Assert.Equal(JsonValueKind.Null, registrado.GetProperty("tokenEquipo").ValueKind);
-        var fila = await FilaVigenteAsync(titular.Id);
-        Assert.Equal(await api.IdAdminAsync(), fila.IdEmpleadoRegistra);
-        Assert.True(fila.TieneTresMuestras);
-        Assert.Null(fila.TokenEquipoHash);
-
-        var sesionTitular = await api.LoginEmpleadoAsync(titular.Email, passwordTitular);
-        var token = (await api.Cliente(sesionTitular).PostAsJsonAsync("/api/v1/auth/rostro/equipo", new { password = passwordTitular }).EsperarAsync(HttpStatusCode.OK))
-            .GetProperty("tokenEquipo").GetString()!;
-        await IngresarAsync(new ConRostro(titular.Id, titular.Email, sesionTitular, token, persona)).EsperarAsync(HttpStatusCode.OK);
-
-        var filaLista = (await admin.GetAsync("/api/v1/rostros").EsperarAsync(HttpStatusCode.OK)).EnumerateArray().Single(f => f.GetProperty("idEmpleado").GetInt32() == titular.Id);
-        Assert.Equal("Admin Pruebas", filaLista.GetProperty("registradoPor").GetString());
-    }
-
-    [Fact]
-    public async Task LaContraseñaDelTitular_TieneSuPropioLimite_YNoBloqueaSuIngreso()
-    {
-        var titular = await api.CrearEmpleadoAsync(Roles.Administrador);
-        await using var limitada = api.ConVariable("RateLimiting__PorCuenta", "2");
-        var admin = limitada.Cliente(await api.TokenAdminAsync());
-
-        for (var i = 0; i < 2; i++)
-            await admin.PutAsJsonAsync($"/api/v1/rostros/{titular.Id}", RegistroTitular(Sintetica(70), "no-es-su-password")).EsperarAsync(HttpStatusCode.BadRequest);
-        await admin.PutAsJsonAsync($"/api/v1/rostros/{titular.Id}", RegistroTitular(Sintetica(70), ApiFixture.AdminPassword)).EsperarAsync(HttpStatusCode.TooManyRequests);
-
-        // Otra cuenta de gestion no puede dejar al titular sin entrar con su contraseña.
-        await limitada.Cliente().PostAsJsonAsync("/api/v1/auth/login", new { email = titular.Email, password = ApiFixture.AdminPassword }).EsperarAsync(HttpStatusCode.OK);
+        var error = await admin.PutAsJsonAsync($"/api/v1/rostros/{titular.Id}", RegistroTitular(persona, passwordTitular))
+            .EsperarAsync(HttpStatusCode.Forbidden);
+        Assert.Contains("Mi perfil", error.GetProperty("error").GetString());
         Assert.Equal(0, await FilasAsync(titular.Id));
     }
 
@@ -998,14 +963,14 @@ public sealed class RostroFacialTests(ApiFixture api)
 
         var error = await admin.PutAsJsonAsync($"/api/v1/rostros/{operario.Id}", RegistroTitular(Sintetica(55), ApiFixture.AdminPassword))
             .EsperarAsync(HttpStatusCode.Forbidden);
-        Assert.Equal("solo_gestion", error.GetProperty("codigo").GetString());
+        Assert.Contains("Mi perfil", error.GetProperty("error").GetString());
 
         await admin.PutAsJsonAsync($"/api/v1/rostros/{await api.IdAdminAsync()}", RegistroTitular(Sintetica(55), ApiFixture.AdminPassword))
             .EsperarAsync(HttpStatusCode.BadRequest);
-        await admin.PutAsJsonAsync("/api/v1/rostros/999999", RegistroTitular(Sintetica(55), ApiFixture.AdminPassword)).EsperarAsync(HttpStatusCode.NotFound);
+        await admin.PutAsJsonAsync("/api/v1/rostros/999999", RegistroTitular(Sintetica(55), ApiFixture.AdminPassword)).EsperarAsync(HttpStatusCode.Forbidden);
         Assert.Equal(0, await FilasAsync(operario.Id));
 
-        // Y quien no es de gestion no puede registrar a nadie.
+        // Y quien no es de gestion tampoco puede registrar a nadie.
         var otro = await api.CrearEmpleadoAsync(Roles.Administrador);
         await api.Cliente(operario.Token).PutAsJsonAsync($"/api/v1/rostros/{otro.Id}", RegistroTitular(Sintetica(55), ApiFixture.AdminPassword))
             .EsperarAsync(HttpStatusCode.Forbidden);

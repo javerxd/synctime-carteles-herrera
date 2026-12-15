@@ -82,10 +82,10 @@ public class Fase20TallerYCorreosTests
     // ── Pedido: monto bloqueado y entrega con todo pagado ──
 
     [Fact]
-    public void ElMontoDelTrabajo_SeBloqueaSiNaceDeUnaCotizacion()
+    public void ElMontoDelTrabajo_SeBloqueaEnTodoPedidoExistente()
     {
         Assert.True(ReglasPedido.MontoBaseBloqueado(OrigenesPedido.Cotizacion));
-        Assert.False(ReglasPedido.MontoBaseBloqueado(OrigenesPedido.Directo));
+        Assert.True(ReglasPedido.MontoBaseBloqueado(OrigenesPedido.Directo));
     }
 
     [Theory]

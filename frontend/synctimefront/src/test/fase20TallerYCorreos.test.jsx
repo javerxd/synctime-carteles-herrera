@@ -87,9 +87,9 @@ describe('Costos de la cotización', () => {
 });
 
 describe('Pedido: monto bloqueado, entrega pagada y abonos', () => {
-  it('el monto del trabajo se bloquea si el pedido nace de una cotización', () => {
+  it('el monto del trabajo se bloquea en todo pedido existente (de cotización o presencial)', () => {
     expect(montoBaseBloqueado({ origen: 'cotizacion' })).toBe(true);
-    expect(montoBaseBloqueado({ origen: 'directo' })).toBe(false);
+    expect(montoBaseBloqueado({ origen: 'directo' })).toBe(true);
   });
 
   it('no se entrega con saldo', () => {

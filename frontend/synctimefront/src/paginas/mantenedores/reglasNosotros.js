@@ -7,11 +7,11 @@ export const LIMITES_NOSOTROS = {
   tituloTarjeta: 28, // se ve en una línea, grande, aun con la tarjeta cerrada (la API valida lo mismo)
   textoTarjeta: 400,
   formacion: 400,
-  tituloHito: 80,
+  tituloHito: 40,
   fraseHito: 200,
   maximoHitos: 5,
   anioMinimo: 1950,
-  autor: 80,
+  autor: 40,
   testimonio: 600,
 };
 

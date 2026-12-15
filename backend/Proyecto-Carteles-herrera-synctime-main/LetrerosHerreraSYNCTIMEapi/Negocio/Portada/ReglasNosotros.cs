@@ -22,11 +22,13 @@ public static class ReglasNosotros
     public const int LargoTextoTarjeta = 400;
     public const int LargoFormacion = 400;
     public const int LargoTituloHito = 80;
+    public const int LargoTituloHitoVisible = 40;
     public const int LargoFraseHito = 200;
     public const int MaximoHitos = 5;
     public const int AnioMinimo = 1950;
 
     public const int LargoAutor = 80;
+    public const int LargoAutorVisible = 40;
     public const int LargoTestimonio = 600;
     public const int MaximoTestimoniosPublicos = 6;
 
@@ -70,7 +72,7 @@ public static class ReglasNosotros
             errores["anio"] = ["Indica el año."];
         else if (!AnioValido(anio, anioActual))
             errores["anio"] = [MensajeAnio(anioActual)];
-        Texto(errores, "titulo", e.Titulo, LargoTituloHito, "El título");
+        Texto(errores, "titulo", e.Titulo, LargoTituloHitoVisible, "El título");
         Texto(errores, "frase", e.Frase, LargoFraseHito, "La frase");
         return errores;
     }
@@ -79,7 +81,7 @@ public static class ReglasNosotros
     public static Dictionary<string, string[]> ResenaGoogle(EntradaResenaGoogle e, DateOnly hoy)
     {
         var errores = new Dictionary<string, string[]>();
-        Texto(errores, "autor", e.Autor, LargoAutor, "El nombre");
+        Texto(errores, "autor", e.Autor, LargoAutorVisible, "El nombre");
         if (e.Fecha is null)
             errores["fecha"] = ["Indica la fecha de la reseña."];
         else if (e.Fecha > hoy)

@@ -133,32 +133,11 @@ describe('Rostros registrados (S16)', () => {
     expect(screen.getByRole('link', { name: /calibrar el rostro/i })).toHaveAttribute('href', '/panel/rostros/calibrar');
   });
 
-  it('registra el rostro de otro empleado de gestión con su contraseña y su consentimiento', async () => {
-    rostros.registrar.mockResolvedValue({ activo: true });
+  it('no permite registrar el rostro de otro empleado desde Rostros registrados (solo desde Mi perfil)', async () => {
     renderCon(<RostrosRegistrados />);
     await avanzar(10);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Registrar rostro de Marta Fuentes' }));
-    await avanzar(10);
-    const seccion = screen.getByRole('region', { name: 'Registrar el rostro de Marta Fuentes' });
-    expect(within(seccion).getByRole('heading', { name: 'Registrar el rostro de Marta Fuentes' })).toHaveFocus();
-    expect(within(seccion).getByText('Sistema biométrico: prueba.')).toBeInTheDocument();
-
-    detectarCuadro.mockImplementation(personaQueSigue(['izquierda', 'derecha']));
-    fireEvent.click(within(seccion).getByRole('checkbox', { name: /marta fuentes leyó/i }));
-    fireEvent.change(within(seccion).getByLabelText(/contraseña de marta fuentes/i), { target: { value: 'clave-de-marta' } });
-    fireEvent.click(within(seccion).getByRole('button', { name: /registrar el rostro/i }));
-    await avanzar(6000);
-    fireEvent.click(within(seccion).getByRole('button', { name: /guardar el rostro/i }));
-    await avanzar(10);
-
-    expect(rostros.registrar).toHaveBeenCalledTimes(1);
-    const [id, datos] = rostros.registrar.mock.calls[0];
-    expect(id).toBe(2);
-    expect(datos.passwordTitular).toBe('clave-de-marta');
-    expect(datos.versionConsentimiento).toBe('v-prueba');
-    expect(Object.keys(datos.muestras).sort()).toEqual(['derecha', 'frente', 'izquierda']);
-    expect(rostros.listar).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole('button', { name: /registrar rostro/i })).not.toBeInTheDocument();
   });
 
   it('el propio rostro se registra desde Mi perfil', async () => {

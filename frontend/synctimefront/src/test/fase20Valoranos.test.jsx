@@ -94,7 +94,7 @@ describe('panel: reseñas de Google', () => {
     expect(await screen.findByText('Todavía no hay reseñas')).toBeInTheDocument();
 
     fireEvent.change(await screen.findByRole('textbox', { name: /Nota en Google/ }), { target: { value: '4,8' } });
-    fireEvent.change(screen.getByRole('spinbutton', { name: /Total de reseñas/ }), { target: { value: '37' } });
+    fireEvent.change(screen.getByRole('textbox', { name: /Total de reseñas/ }), { target: { value: '37' } });
     fireEvent.click(screen.getByRole('button', { name: 'Guardar nota' }));
     await waitFor(() => expect(testimonios.guardarResumen).toHaveBeenCalledWith({ notaPromedio: 4.8, totalResenas: 37 }, 'AAA='));
 

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { limpiarNumero } from '../../componentes/ui/reglasNumero';
 import {
-  campoLinea, decimalesDeTipo, erroresCotizacionDesdeApi, esPorMedidas, lineaVacia, ordenCamposCotizacion, validarCotizacion, tipoDeMaterial,
+  buscarMaterialParaDetalle, campoLinea, decimalesDeTipo, erroresCotizacionDesdeApi, esPorMedidas, lineaVacia, ordenCamposCotizacion, validarCotizacion, tipoDeMaterial,
 } from './reglasCotizacion';
 
 const CAMPO_LINEA = /^materiales\.(\d+)\.(\w+)$/;
@@ -31,6 +31,30 @@ export function useCotizacionEditable({ inicial = VACIO, materiales = [] } = {})
   const [erroresApi, setErroresApi] = useState({});
   const refFormulario = useRef(null);
   const focoPendiente = useRef(null);
+
+  useEffect(() => {
+    if (!materiales.length) return;
+    setLineas((lista) => {
+      let cambio = false;
+      const siguiente = lista.map((linea) => {
+        if (linea.idMaterial || !linea._detalleOrigen) return linea;
+        const mat = buscarMaterialParaDetalle(linea._detalleOrigen, materiales);
+        if (!mat) return { ...linea, _detalleOrigen: null };
+        cambio = true;
+        const sugerido = String(Math.round(Number(mat.costoUnitarioAprox ?? 0)));
+        const tipo = tipoDeMaterial(mat.unidadMedida);
+        return {
+          ...linea,
+          idMaterial: String(mat.idMaterial),
+          sugerido,
+          tipo,
+          costoUnitario: linea.costoUnitario === '' ? sugerido : linea.costoUnitario,
+          _detalleOrigen: null,
+        };
+      });
+      return cambio ? siguiente : lista;
+    });
+  }, [materiales]);
 
   useEffect(() => {
     const campo = focoPendiente.current;
