@@ -404,8 +404,8 @@ public sealed class ServicioSolicitudes(
     public async Task<ComprobanteSolicitud?> ComprobanteAsync(int id, int? idClienteDueno, CancellationToken ct) =>
         (await LeerAsync(id, idClienteDueno, ct))?.Comprobante;
 
-    public async Task<FichaSolicitud?> FichaAsync(int id, CancellationToken ct) =>
-        await LeerAsync(id, idClienteDueno: null, ct) is { } leida ? await FichaAsync(leida, ct) : null;
+    public async Task<FichaSolicitud?> FichaAsync(int id, CancellationToken ct, bool incluirEliminados = false) =>
+        await LeerAsync(id, idClienteDueno: null, ct) is { } leida ? await FichaAsync(leida, ct, incluirEliminados) : null;
 
     private sealed record Leida(ComprobanteSolicitud Comprobante, int IdCliente, string? RegistradaPor, SolicitanteDeclarado? Solicitante);
 
@@ -435,9 +435,9 @@ public sealed class ServicioSolicitudes(
                     .Select(d => new { d.IdProducto, Producto = d.Producto!.Nombre, d.Descripcion, d.AnchoMm, d.AltoMm, d.Cantidad, d.Opciones })
                     .ToList(),
                 // Fase 20: al cliente no se le muestran los archivos del formulario sin cuenta (ver ServicioAdjuntos.AbrirAsync).
-                Adjuntos = s.Adjuntos.Where(a => idClienteDueno == null || a.IdEmpleado != null || s.SolicitanteCorreo == null)
+                Adjuntos = s.Adjuntos.Where(a => !a.EliminadoLogico && (idClienteDueno == null || a.IdEmpleado != null || s.SolicitanteCorreo == null))
                     .OrderBy(a => a.IdAdjunto)
-                    .Select(a => new { a.IdAdjunto, a.Tipo, a.NombreOriginal, a.Bytes, a.Ancho, a.Alto, a.NumeroLetrero })
+                    .Select(a => new { a.IdAdjunto, a.Tipo, a.NombreOriginal, a.Bytes, a.Ancho, a.Alto, a.NumeroLetrero, EsDelCliente = a.IdEmpleado == null })
                     .ToList()
             })
             .AsSplitQuery()
@@ -449,7 +449,7 @@ public sealed class ServicioSolicitudes(
             d.AnchoMm, d.AltoMm, d.Cantidad, MedidasSolicitud.AreaM2(d.AnchoMm, d.AltoMm, d.Cantidad), ReglasCatalogo.Leer(d.Opciones))).ToList();
         var adjuntos = fila.Adjuntos.Select(a => new AdjuntoComprobante(a.IdAdjunto, a.Tipo, a.NombreOriginal, a.Bytes, a.Ancho, a.Alto,
             a.Tipo == AdjuntoSolicitud.TipoImagen ? Adjuntos.UrlMiniatura(a.IdAdjunto) : null, Adjuntos.UrlArchivo(a.IdAdjunto),
-            a.NumeroLetrero is { } n && n <= detalles.Count ? n : null)).ToList();
+            a.NumeroLetrero is { } n && n <= detalles.Count ? n : null, a.EsDelCliente)).ToList();
 
         var solicitante = fila.SolicitanteCorreo is null ? null
             : new SolicitanteDeclarado(fila.SolicitanteNombre ?? "", fila.SolicitanteCorreo, fila.SolicitanteTelefono ?? "", fila.CorreoDistinto, fila.TelefonoDistinto);
@@ -459,7 +459,7 @@ public sealed class ServicioSolicitudes(
         return new Leida(comprobante, fila.IdCliente, fila.RegistradaPor, solicitante);
     }
 
-    private async Task<FichaSolicitud> FichaAsync(Leida leida, CancellationToken ct)
+    private async Task<FichaSolicitud> FichaAsync(Leida leida, CancellationToken ct, bool incluirEliminados = false)
     {
         var historial = await db.SolicitudesHistorial.AsNoTracking()
             .Where(h => h.IdSolicitud == leida.Comprobante.IdSolicitud)
@@ -496,7 +496,33 @@ public sealed class ServicioSolicitudes(
             .Select(c => new CotizacionDeLaSolicitud(c.IdCotizacion, ValidacionCotizacion.Numero(c.IdCotizacion), c.FechaCotizacion, c.TotalCotizacion,
                 c.Estado, c.Pedido?.IdPedido, c.Pedido?.EliminadoLogico == true))
             .ToList();
-        return FichaSolicitud.Desde(leida.Comprobante, leida.IdCliente, leida.RegistradaPor, cambios, cotizaciones) with { Solicitante = leida.Solicitante };
+        IReadOnlyList<AdjuntoEliminadoComprobante>? eliminados = null;
+        if (incluirEliminados)
+        {
+            var diasRetencion = Math.Max(1, configuracion.GetValue("Adjuntos:DiasRetencionEliminados", 30));
+            var limite = reloj.GetUtcNow().AddDays(-diasRetencion);
+            var filasElim = await db.AdjuntosSolicitud.AsNoTracking()
+                .Where(a => a.IdSolicitud == leida.Comprobante.IdSolicitud && a.EliminadoLogico
+                    && a.FechaEliminacionLogica != null && a.FechaEliminacionLogica >= limite)
+                .OrderByDescending(a => a.FechaEliminacionLogica)
+                .Select(a => new
+                {
+                    a.IdAdjunto,
+                    a.Tipo,
+                    a.NombreOriginal,
+                    a.Bytes,
+                    EsDelCliente = a.IdEmpleado == null,
+                    Fecha = a.FechaEliminacionLogica!.Value,
+                    EliminadoPor = a.EmpleadoElimina == null ? null : a.EmpleadoElimina.Nombre + " " + a.EmpleadoElimina.Apellido,
+                    a.MotivoEliminacion
+                })
+                .ToListAsync(ct);
+            eliminados = filasElim.Select(a => new AdjuntoEliminadoComprobante(
+                a.IdAdjunto, a.Tipo, a.NombreOriginal, a.Bytes, a.EsDelCliente,
+                HoraChile.Convertir(a.Fecha), a.EliminadoPor, a.MotivoEliminacion)).ToList();
+        }
+        return FichaSolicitud.Desde(leida.Comprobante, leida.IdCliente, leida.RegistradaPor, cambios, cotizaciones)
+            with { Solicitante = leida.Solicitante, AdjuntosEliminados = eliminados };
     }
 
     // Bandeja del personal: filtros por estado, origen y fecha (de Chile), busqueda por numero, nombre,
@@ -546,7 +572,7 @@ public sealed class ServicioSolicitudes(
                 s.Origen,
                 s.Estado,
                 s.Detalles.Count(),
-                s.Adjuntos.Count(),
+                s.Adjuntos.Count(a => !a.EliminadoLogico),
                 s.EmpleadoRegistra == null ? null : s.EmpleadoRegistra.Nombre + " " + s.EmpleadoRegistra.Apellido,
                 // Fase 12D: el primer letrero (para las filas cortas de «Solicitudes por atender»).
                 s.Detalles.OrderBy(d => d.IdSolicitudDetalle).Select(d => d.Producto!.Nombre).FirstOrDefault()))
@@ -569,7 +595,7 @@ public sealed class ServicioSolicitudes(
                 s.MotivoRechazo,
                 Resumen = s.DescripcionGeneral == null ? null : s.DescripcionGeneral.Substring(0, 160),
                 Items = s.Detalles.Count(),
-                Adjuntos = s.Adjuntos.Count(),
+                Adjuntos = s.Adjuntos.Count(a => !a.EliminadoLogico),
                 // Fase 20, fase 7: la numeración propia del cliente (1 = su primera solicitud); cuenta también las eliminadas, así no cambia.
                 Propio = db.Solicitudes.Count(o => o.IdCliente == idCliente && !o.CorreoDistinto
                     && (o.FechaSolicitud < s.FechaSolicitud || (o.FechaSolicitud == s.FechaSolicitud && o.IdSolicitud <= s.IdSolicitud))),
@@ -670,7 +696,7 @@ public sealed class ServicioSolicitudes(
             foreach (var detalle in Detalles(detalles))
                 solicitud.Detalles.Add(detalle);
             if (!mismosLetreros)
-                foreach (var adjunto in await db.AdjuntosSolicitud.Where(a => a.IdSolicitud == id && a.NumeroLetrero != null).ToListAsync(ct))
+                foreach (var adjunto in await db.AdjuntosSolicitud.Where(a => a.IdSolicitud == id && !a.EliminadoLogico && a.NumeroLetrero != null).ToListAsync(ct))
                     adjunto.NumeroLetrero = null;
         }
 
@@ -912,17 +938,21 @@ public abstract record ResultadoAdjunto
 {
     public sealed record Subido(AdjuntoSubido Adjunto) : ResultadoAdjunto;
     public sealed record Invalido(string Codigo, string Mensaje) : ResultadoAdjunto;
+    public sealed record SinVersion : ResultadoAdjunto;
+    public sealed record VersionObsoleta : ResultadoAdjunto;
+    public sealed record SoloGestion(string Mensaje) : ResultadoAdjunto;
     public sealed record Tope : ResultadoAdjunto;
     public sealed record NoEncontrado : ResultadoAdjunto;
     public sealed record Conflicto(string Mensaje) : ResultadoAdjunto;
-    public sealed record Borrado : ResultadoAdjunto;
+    public sealed record Borrado(byte[]? RowVersion = null) : ResultadoAdjunto;
+    public sealed record Restaurado(byte[]? RowVersion = null) : ResultadoAdjunto;
 }
 
-// Quien pide un adjunto: un cliente (solo ve los suyos) o el personal (ve todos).
-public sealed record LectorAdjunto(int? IdCliente)
+// Quien pide un adjunto: un cliente (solo ve los suyos) o el personal (gestion puede ver papelera).
+public sealed record LectorAdjunto(int? IdCliente, bool EsGestion = false)
 {
-    public static LectorAdjunto Personal => new((int?)null);
-    public static LectorAdjunto DeCliente(int id) => new(id);
+    public static LectorAdjunto Personal => new((int?)null, false);
+    public static LectorAdjunto DeCliente(int id) => new(id, false);
 }
 
 public sealed class ServicioAdjuntos(LetrerosHerreradbContext db, AlmacenAdjuntos almacen, IAuditoria auditoria, IConfiguration configuracion, TimeProvider reloj)
@@ -1052,11 +1082,11 @@ public sealed class ServicioAdjuntos(LetrerosHerreradbContext db, AlmacenAdjunto
             return new ResultadoAdjunto.NoEncontrado();
         if (!EstadosSolicitud.EsEditable(estado))
             return new ResultadoAdjunto.Conflicto("Solo se pueden adjuntar archivos a una solicitud «solicitado» o «cotizado».");
-        if (await db.AdjuntosSolicitud.CountAsync(a => a.IdSolicitud == idSolicitud, ct) >= ReglasAdjunto.MaxPorSolicitud)
+        if (await db.AdjuntosSolicitud.CountAsync(a => a.IdSolicitud == idSolicitud && !a.EliminadoLogico, ct) >= ReglasAdjunto.MaxPorSolicitud)
             return new ResultadoAdjunto.Tope();
 
         return await SubirAsync(datos, nombre, $"synctime_adjuntos_solicitud_{idSolicitud}",
-            () => db.AdjuntosSolicitud.CountAsync(a => a.IdSolicitud == idSolicitud, ct),
+            () => db.AdjuntosSolicitud.CountAsync(a => a.IdSolicitud == idSolicitud && !a.EliminadoLogico, ct),
             (adjunto, ahora) =>
             {
                 adjunto.IdEmpleado = idEmpleado;
@@ -1188,36 +1218,110 @@ public sealed class ServicioAdjuntos(LetrerosHerreradbContext db, AlmacenAdjunto
         return true;
     }
 
-    // El personal quita un adjunto: queda anotado en el historial (sin cambio de estado) y la version de
-    // la solicitud cambia, todo en una transaccion. El archivo se borra despues del COMMIT.
-    public async Task<ResultadoAdjunto> BorrarDeSolicitudAsync(int idSolicitud, int idAdjunto, int idEmpleado, CancellationToken ct)
+    // El personal envía un adjunto a la papelera de 30 días (borrado lógico). Nunca borra físicamente
+    // ni la fila ni el archivo en almacenamiento. Si fue subido por el cliente (IdEmpleado == null), solo
+    // Dueño / Administrador puede eliminarlo y se exige motivo obligatorio.
+    public async Task<ResultadoAdjunto> BorrarDeSolicitudAsync(int idSolicitud, int idAdjunto, int idEmpleado, bool esGestion,
+        string? motivo, byte[]? version, CancellationToken ct)
     {
+        if (version is null or { Length: 0 })
+            return new ResultadoAdjunto.SinVersion();
         var adjunto = await db.AdjuntosSolicitud.Include(a => a.Solicitud)
-            .FirstOrDefaultAsync(a => a.IdAdjunto == idAdjunto && a.IdSolicitud == idSolicitud && !a.Solicitud!.EliminadoLogico, ct);
+            .FirstOrDefaultAsync(a => a.IdAdjunto == idAdjunto && a.IdSolicitud == idSolicitud
+                && !a.EliminadoLogico && !a.Solicitud!.EliminadoLogico, ct);
         if (adjunto is null)
             return new ResultadoAdjunto.NoEncontrado();
-        var estado = adjunto.Solicitud!.Estado;
+        if (!adjunto.Solicitud!.RowVersion.AsSpan().SequenceEqual(version))
+            return new ResultadoAdjunto.VersionObsoleta();
+        var estado = adjunto.Solicitud.Estado;
         if (!EstadosSolicitud.EsEditable(estado))
             return new ResultadoAdjunto.Conflicto("Solo se pueden quitar archivos de una solicitud «solicitado» o «cotizado».");
 
+        var esDelCliente = adjunto.IdEmpleado is null;
+        var motivoLimpio = string.IsNullOrWhiteSpace(motivo) ? null : motivo.Trim();
+        if (motivoLimpio is { Length: > 500 })
+            return new ResultadoAdjunto.Invalido("motivo_invalido", "El motivo no puede superar los 500 caracteres.");
+        if (esDelCliente)
+        {
+            if (!esGestion)
+                return new ResultadoAdjunto.SoloGestion("Solo el dueño o un administrador puede eliminar un archivo enviado por el cliente.");
+            if (motivoLimpio is null)
+                return new ResultadoAdjunto.Invalido("motivo_requerido", "Debes indicar el motivo para eliminar un archivo enviado por el cliente.");
+        }
+
+        byte[] nuevaVersion;
         await using (var transaccion = await db.Database.BeginTransactionAsync(ct))
         {
-            db.AdjuntosSolicitud.Remove(adjunto);
+            adjunto.EliminadoLogico = true;
+            adjunto.FechaEliminacionLogica = reloj.GetUtcNow();
+            adjunto.IdEmpleadoElimina = idEmpleado;
+            adjunto.MotivoEliminacion = motivoLimpio;
+            var textoMotivo = motivoLimpio is null
+                ? $"Se envió a papelera el adjunto {adjunto.NombreOriginal}"
+                : $"Se envió a papelera el adjunto {adjunto.NombreOriginal}. Motivo: {motivoLimpio}";
+            if (textoMotivo.Length > 500)
+                textoMotivo = textoMotivo[..500];
             db.SolicitudesHistorial.Add(new SolicitudHistorial
             {
                 IdSolicitud = idSolicitud,
                 EstadoAnterior = estado,
                 EstadoNuevo = estado,
-                Motivo = $"Se quitó el adjunto {adjunto.NombreOriginal}",
+                Motivo = textoMotivo,
                 IdEmpleado = idEmpleado,
                 Fecha = reloj.GetUtcNow()
             });
             await db.SaveChangesAsync(ct);
             await CambiarVersionAsync(idSolicitud, ct);
+            nuevaVersion = await db.Solicitudes.AsNoTracking().Where(s => s.IdSolicitud == idSolicitud).Select(s => s.RowVersion).SingleAsync(ct);
             await transaccion.CommitAsync(CancellationToken.None);
         }
-        await almacen.BorrarAsync(adjunto.Clave);
-        return new ResultadoAdjunto.Borrado();
+        return new ResultadoAdjunto.Borrado(nuevaVersion);
+    }
+
+    // Restaura un adjunto dentro del plazo de retención (solo Dueño / Administrador).
+    public async Task<ResultadoAdjunto> RestaurarDeSolicitudAsync(int idSolicitud, int idAdjunto, int idEmpleado, byte[]? version, CancellationToken ct)
+    {
+        if (version is null or { Length: 0 })
+            return new ResultadoAdjunto.SinVersion();
+        var adjunto = await db.AdjuntosSolicitud.Include(a => a.Solicitud)
+            .FirstOrDefaultAsync(a => a.IdAdjunto == idAdjunto && a.IdSolicitud == idSolicitud
+                && a.EliminadoLogico && !a.Solicitud!.EliminadoLogico, ct);
+        if (adjunto is null)
+            return new ResultadoAdjunto.NoEncontrado();
+        if (!adjunto.Solicitud!.RowVersion.AsSpan().SequenceEqual(version))
+            return new ResultadoAdjunto.VersionObsoleta();
+        var diasRetencion = Math.Max(1, configuracion.GetValue("Adjuntos:DiasRetencionEliminados", 30));
+        if (adjunto.FechaEliminacionLogica is null || reloj.GetUtcNow() - adjunto.FechaEliminacionLogica.Value > TimeSpan.FromDays(diasRetencion))
+            return new ResultadoAdjunto.Conflicto("El plazo de retención de este archivo ya venció y no puede restaurarse.");
+        if (await db.AdjuntosSolicitud.CountAsync(a => a.IdSolicitud == idSolicitud && !a.EliminadoLogico, ct) >= ReglasAdjunto.MaxPorSolicitud)
+            return new ResultadoAdjunto.Tope();
+
+        var estado = adjunto.Solicitud.Estado;
+        byte[] nuevaVersion;
+        await using (var transaccion = await db.Database.BeginTransactionAsync(ct))
+        {
+            adjunto.EliminadoLogico = false;
+            adjunto.FechaEliminacionLogica = null;
+            adjunto.IdEmpleadoElimina = null;
+            adjunto.MotivoEliminacion = null;
+            var textoMotivo = $"Se restauró el adjunto {adjunto.NombreOriginal}";
+            if (textoMotivo.Length > 500)
+                textoMotivo = textoMotivo[..500];
+            db.SolicitudesHistorial.Add(new SolicitudHistorial
+            {
+                IdSolicitud = idSolicitud,
+                EstadoAnterior = estado,
+                EstadoNuevo = estado,
+                Motivo = textoMotivo,
+                IdEmpleado = idEmpleado,
+                Fecha = reloj.GetUtcNow()
+            });
+            await db.SaveChangesAsync(ct);
+            await CambiarVersionAsync(idSolicitud, ct);
+            nuevaVersion = await db.Solicitudes.AsNoTracking().Where(s => s.IdSolicitud == idSolicitud).Select(s => s.RowVersion).SingleAsync(ct);
+            await transaccion.CommitAsync(CancellationToken.None);
+        }
+        return new ResultadoAdjunto.Restaurado(nuevaVersion);
     }
 
     // Un UPDATE sin cambios de datos: SQL Server renueva igual el row_version de la solicitud. Fase 11: queda en la
@@ -1242,6 +1346,7 @@ public sealed class ServicioAdjuntos(LetrerosHerreradbContext db, AlmacenAdjunto
                 a.Tipo,
                 a.NombreOriginal,
                 a.IdCliente,
+                a.EliminadoLogico,
                 DuenoSolicitud = a.Solicitud == null ? (int?)null : a.Solicitud.IdCliente,
                 SolicitudEliminada = a.Solicitud != null && a.Solicitud.EliminadoLogico,
                 SolicitudAjena = a.Solicitud != null && a.Solicitud.CorreoDistinto,
@@ -1250,6 +1355,8 @@ public sealed class ServicioAdjuntos(LetrerosHerreradbContext db, AlmacenAdjunto
             })
             .FirstOrDefaultAsync(ct);
         if (adjunto is null)
+            return null;
+        if (adjunto.EliminadoLogico && !lector.EsGestion)
             return null;
         // El cliente ve lo suyo mientras la solicitud no este eliminada; el personal lo ve siempre. Fase 20: lo de una solicitud con
         // «datos distintos» (la envió otra persona con su teléfono) nunca, y tampoco lo que se adjuntó en el formulario sin cuenta:

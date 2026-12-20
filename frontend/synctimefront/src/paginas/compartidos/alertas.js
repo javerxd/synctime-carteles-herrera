@@ -60,6 +60,37 @@ export async function confirmarEliminar(nombre) {
   return Boolean(resultado?.isConfirmed);
 }
 
+/**
+ * Confirmación obligatoria para enviar un archivo adjunto a la papelera de 30 días.
+ * Siempre deja el foco en «Cancelar». Si el archivo lo envió el cliente, exige motivo obligatorio.
+ * Devuelve { confirmado: boolean, motivo: string | null }.
+ */
+export async function confirmarEliminarAdjunto({ nombre, esDelCliente = false } = {}) {
+  const resultado = await conBase({
+    icon: 'warning',
+    titleText: nombre ? `¿Eliminar «${nombre}»?` : '¿Eliminar este archivo?',
+    text: esDelCliente
+      ? 'Este archivo fue enviado por el cliente. Se enviará a la papelera por 30 días y podrás restaurarlo dentro de ese plazo.'
+      : 'El archivo se enviará a la papelera por 30 días antes de borrarse definitivamente.',
+    ...(esDelCliente ? {
+      input: 'textarea',
+      inputLabel: 'Motivo *',
+      inputPlaceholder: 'Escribe el motivo (obligatorio para archivos del cliente).',
+      inputAttributes: { maxlength: String(LARGO_MAXIMO_MOTIVO), 'aria-required': 'true' },
+      inputValidator: (valor) => problemaMotivo(valor),
+    } : {}),
+    showCancelButton: true,
+    confirmButtonText: 'Eliminar archivo',
+    confirmButtonColor: ROJO,
+    focusCancel: true,
+  });
+  if (!resultado?.isConfirmed) return { confirmado: false, motivo: null };
+  return {
+    confirmado: true,
+    motivo: esDelCliente ? String(resultado.value ?? '').trim() : null,
+  };
+}
+
 /** Problema del motivo, o null si sirve (lo usa el validador del diálogo; la API aplica la misma regla). */
 export function problemaMotivo(motivo) {
   const limpio = String(motivo ?? '').trim();

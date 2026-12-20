@@ -434,7 +434,7 @@ public sealed record ResultadoPurga(int Consultas, int Consentimientos, int Adju
 //   El trigger de la bitacora admite exactamente ese cambio (ip = NULL en filas de mas de 90 dias) y ningun otro.
 // La bitacora (auditoria) no se borra: se conserva al menos 24 meses.
 public sealed class PurgaDatosPersonales(LetrerosHerreradbContext db, AlmacenAdjuntos almacenAdjuntos,
-    Microsoft.Extensions.Options.IOptions<Infraestructura.Correo.OpcionesCorreo> opcionesCorreo, TimeProvider reloj)
+    Microsoft.Extensions.Options.IOptions<Infraestructura.Correo.OpcionesCorreo> opcionesCorreo, IConfiguration configuracion, TimeProvider reloj)
 {
     public const int MesesConsultas = 12;
     public const int MesesConsentimientos = 24;
@@ -541,6 +541,22 @@ public sealed class PurgaDatosPersonales(LetrerosHerreradbContext db, AlmacenAdj
             borrados = await db.AdjuntosSolicitud.Where(a => ids.Contains(a.IdAdjunto) && a.IdSolicitud == null).ExecuteDeleteAsync(ct);
             var siguen = await db.AdjuntosSolicitud.AsNoTracking().Where(a => ids.Contains(a.IdAdjunto)).Select(a => a.IdAdjunto).ToListAsync(ct);
             foreach (var vencido in vencidos.Where(v => !siguen.Contains(v.IdAdjunto)))
+                await almacenAdjuntos.BorrarAsync(vencido.Clave);
+        }
+
+        // Adjuntos en papelera de borrado lógico con más de N días (default 30): se purgan de BD y del almacén.
+        var diasRetencion = Math.Max(1, configuracion.GetValue("Adjuntos:DiasRetencionEliminados", 30));
+        var limiteEliminados = ahora.AddDays(-diasRetencion);
+        var eliminadosVencidos = await db.AdjuntosSolicitud.AsNoTracking()
+            .Where(a => a.EliminadoLogico && a.FechaEliminacionLogica != null && a.FechaEliminacionLogica < limiteEliminados)
+            .Select(a => new { a.IdAdjunto, a.Clave })
+            .ToListAsync(ct);
+        if (eliminadosVencidos.Count > 0)
+        {
+            var idsElim = eliminadosVencidos.Select(v => v.IdAdjunto).ToList();
+            borrados += await db.AdjuntosSolicitud.Where(a => idsElim.Contains(a.IdAdjunto) && a.EliminadoLogico).ExecuteDeleteAsync(ct);
+            var siguenElim = await db.AdjuntosSolicitud.AsNoTracking().Where(a => idsElim.Contains(a.IdAdjunto)).Select(a => a.IdAdjunto).ToListAsync(ct);
+            foreach (var vencido in eliminadosVencidos.Where(v => !siguenElim.Contains(v.IdAdjunto)))
                 await almacenAdjuntos.BorrarAsync(vencido.Clave);
         }
 

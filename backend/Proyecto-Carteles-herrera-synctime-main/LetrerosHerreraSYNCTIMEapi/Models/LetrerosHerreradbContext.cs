@@ -1063,6 +1063,8 @@ public class LetrerosHerreradbContext : DbContext
                     "(tipo = 'imagen' AND ancho > 0 AND alto > 0) OR (tipo <> 'imagen' AND ancho IS NULL AND alto IS NULL)");
                 // Fase 20, fase 7: el letrero va de 1 al máximo de letreros por solicitud (ValidacionSolicitud.MaxDetalles).
                 t.HasCheckConstraint("ck_adjuntos_solicitud_letrero", "numero_letrero IS NULL OR numero_letrero BETWEEN 1 AND 10");
+                t.HasCheckConstraint("ck_adjuntos_solicitud_eliminacion",
+                    "(eliminado_logico = 0 AND fecha_eliminacion_logica IS NULL AND id_empleado_elimina IS NULL AND motivo_eliminacion IS NULL) OR (eliminado_logico = 1 AND fecha_eliminacion_logica IS NOT NULL)");
             });
             entity.HasKey(e => e.IdAdjunto).HasName("pk_adjuntos_solicitud");
             entity.Property(e => e.IdAdjunto).HasColumnName("id_adjunto");
@@ -1078,11 +1080,16 @@ public class LetrerosHerreradbContext : DbContext
             entity.Property(e => e.FechaSubida).HasColumnName("fecha_subida").HasColumnType("datetimeoffset(0)");
             entity.Property(e => e.FechaVinculo).HasColumnName("fecha_vinculo").HasColumnType("datetimeoffset(0)");
             entity.Property(e => e.NumeroLetrero).HasColumnName("numero_letrero");
+            entity.Property(e => e.EliminadoLogico).HasColumnName("eliminado_logico").HasDefaultValue(false);
+            entity.Property(e => e.FechaEliminacionLogica).HasColumnName("fecha_eliminacion_logica").HasColumnType("datetimeoffset(0)");
+            entity.Property(e => e.IdEmpleadoElimina).HasColumnName("id_empleado_elimina");
+            entity.Property(e => e.MotivoEliminacion).HasColumnName("motivo_eliminacion").HasMaxLength(500);
 
             // La ficha lista los de una solicitud; el formulario y la purga, los borradores de cada cliente.
             entity.HasIndex(e => e.Clave).IsUnique().HasDatabaseName("uq_adjuntos_solicitud_clave");
             entity.HasIndex(e => e.IdSolicitud).HasFilter("[id_solicitud] IS NOT NULL").HasDatabaseName("ix_adjuntos_solicitud_solicitud");
             entity.HasIndex(e => new { e.IdCliente, e.FechaSubida }).HasFilter("[id_solicitud] IS NULL").HasDatabaseName("ix_adjuntos_solicitud_borrador");
+            entity.HasIndex(e => new { e.EliminadoLogico, e.FechaEliminacionLogica }).HasFilter("[eliminado_logico] = 1").HasDatabaseName("ix_adjuntos_solicitud_eliminados");
 
             // Si sp_depurar_solicitudes_no_concretadas borra una solicitud, sus adjuntos se van con ella (la
             // purga diaria borra despues los archivos que quedan sin registro).
@@ -1092,6 +1099,8 @@ public class LetrerosHerreradbContext : DbContext
                 .OnDelete(DeleteBehavior.NoAction).HasConstraintName("fk_adjuntos_solicitud_cliente");
             entity.HasOne(e => e.Empleado).WithMany().HasForeignKey(e => e.IdEmpleado)
                 .OnDelete(DeleteBehavior.NoAction).HasConstraintName("fk_adjuntos_solicitud_empleado");
+            entity.HasOne(e => e.EmpleadoElimina).WithMany().HasForeignKey(e => e.IdEmpleadoElimina)
+                .OnDelete(DeleteBehavior.NoAction).HasConstraintName("fk_adjuntos_solicitud_empleado_elimina");
         });
 
         // ── solicitudes_historial (fase 7) ──

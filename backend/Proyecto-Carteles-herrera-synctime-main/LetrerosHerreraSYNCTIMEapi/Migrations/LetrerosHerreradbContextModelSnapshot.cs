@@ -52,6 +52,16 @@ namespace LetrerosHerreraSYNCTIMEapi.Migrations
                         .HasColumnName("clave")
                         .IsFixedLength();
 
+                    b.Property<bool>("EliminadoLogico")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false)
+                        .HasColumnName("eliminado_logico");
+
+                    b.Property<DateTimeOffset?>("FechaEliminacionLogica")
+                        .HasColumnType("datetimeoffset(0)")
+                        .HasColumnName("fecha_eliminacion_logica");
+
                     b.Property<DateTimeOffset>("FechaSubida")
                         .HasColumnType("datetimeoffset(0)")
                         .HasColumnName("fecha_subida");
@@ -68,9 +78,18 @@ namespace LetrerosHerreraSYNCTIMEapi.Migrations
                         .HasColumnType("int")
                         .HasColumnName("id_empleado");
 
+                    b.Property<int?>("IdEmpleadoElimina")
+                        .HasColumnType("int")
+                        .HasColumnName("id_empleado_elimina");
+
                     b.Property<int?>("IdSolicitud")
                         .HasColumnType("int")
                         .HasColumnName("id_solicitud");
+
+                    b.Property<string>("MotivoEliminacion")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)")
+                        .HasColumnName("motivo_eliminacion");
 
                     b.Property<string>("NombreOriginal")
                         .IsRequired()
@@ -98,9 +117,15 @@ namespace LetrerosHerreraSYNCTIMEapi.Migrations
 
                     b.HasIndex("IdEmpleado");
 
+                    b.HasIndex("IdEmpleadoElimina");
+
                     b.HasIndex("IdSolicitud")
                         .HasDatabaseName("ix_adjuntos_solicitud_solicitud")
                         .HasFilter("[id_solicitud] IS NOT NULL");
+
+                    b.HasIndex("EliminadoLogico", "FechaEliminacionLogica")
+                        .HasDatabaseName("ix_adjuntos_solicitud_eliminados")
+                        .HasFilter("[eliminado_logico] = 1");
 
                     b.HasIndex("IdCliente", "FechaSubida")
                         .HasDatabaseName("ix_adjuntos_solicitud_borrador")
@@ -111,6 +136,8 @@ namespace LetrerosHerreraSYNCTIMEapi.Migrations
                             t.HasCheckConstraint("ck_adjuntos_solicitud_autor", "(CASE WHEN id_cliente IS NULL THEN 0 ELSE 1 END) + (CASE WHEN id_empleado IS NULL THEN 0 ELSE 1 END) = 1");
 
                             t.HasCheckConstraint("ck_adjuntos_solicitud_bytes", "bytes > 0");
+
+                            t.HasCheckConstraint("ck_adjuntos_solicitud_eliminacion", "(eliminado_logico = 0 AND fecha_eliminacion_logica IS NULL AND id_empleado_elimina IS NULL AND motivo_eliminacion IS NULL) OR (eliminado_logico = 1 AND fecha_eliminacion_logica IS NOT NULL)");
 
                             t.HasCheckConstraint("ck_adjuntos_solicitud_letrero", "numero_letrero IS NULL OR numero_letrero BETWEEN 1 AND 10");
 
@@ -4363,6 +4390,12 @@ namespace LetrerosHerreraSYNCTIMEapi.Migrations
                         .OnDelete(DeleteBehavior.NoAction)
                         .HasConstraintName("fk_adjuntos_solicitud_empleado");
 
+                    b.HasOne("LetrerosHerreraSYNCTIMEapi.Models.Empleado", "EmpleadoElimina")
+                        .WithMany()
+                        .HasForeignKey("IdEmpleadoElimina")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .HasConstraintName("fk_adjuntos_solicitud_empleado_elimina");
+
                     b.HasOne("LetrerosHerreraSYNCTIMEapi.Models.Solicitud", "Solicitud")
                         .WithMany("Adjuntos")
                         .HasForeignKey("IdSolicitud")
@@ -4372,6 +4405,8 @@ namespace LetrerosHerreraSYNCTIMEapi.Migrations
                     b.Navigation("Cliente");
 
                     b.Navigation("Empleado");
+
+                    b.Navigation("EmpleadoElimina");
 
                     b.Navigation("Solicitud");
                 });

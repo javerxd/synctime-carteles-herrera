@@ -34,7 +34,14 @@ public class AdjuntoSolicitud
     // personal, los antiguos, o el de un letrero que se quitó al editar).
     public int? NumeroLetrero { get; set; }
 
+    // Borrado lógico (papelera de 30 días): nunca se elimina físicamente al quitarlo desde la API.
+    public bool EliminadoLogico { get; set; }
+    public DateTimeOffset? FechaEliminacionLogica { get; set; }
+    public int? IdEmpleadoElimina { get; set; }
+    public string? MotivoEliminacion { get; set; }
+
     public virtual Solicitud? Solicitud { get; set; }
     public virtual Cliente? Cliente { get; set; }
     public virtual Empleado? Empleado { get; set; }
+    public virtual Empleado? EmpleadoElimina { get; set; }
 }

@@ -991,8 +991,17 @@
         "tags": [
           "Solicitudes"
         ],
-        "summary": "Quita un adjunto de la solicitud y borra su archivo",
+        "summary": "Envía un adjunto a la papelera de 30 días (exige If-Match; si es del cliente, solo gestión con motivo obligatorio)",
         "x-acceso": "personal"
+      }
+    },
+    "/api/v1/solicitudes/{id}/adjuntos/{idAdjunto}/restaurar": {
+      "post": {
+        "tags": [
+          "Solicitudes"
+        ],
+        "summary": "Restaura un adjunto eliminado lógicamente dentro del plazo de retención (exige If-Match, solo gestión)",
+        "x-acceso": "gestion"
       }
     },
     "/api/v1/mis/solicitudes/{id}": {

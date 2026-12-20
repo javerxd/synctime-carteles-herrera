@@ -77,7 +77,7 @@ public sealed class ServicioPrivacidad(
                 Detalles = s.Detalles.OrderBy(d => d.IdSolicitudDetalle)
                     .Select(d => new { Producto = d.Producto!.Nombre, d.Descripcion, d.AnchoMm, d.AltoMm, d.Cantidad }).ToList(),
                 // Fase 20: sin los archivos del formulario sin cuenta (los ve solo el personal).
-                Adjuntos = s.Adjuntos.Where(a => a.IdEmpleado != null || s.SolicitanteCorreo == null)
+                Adjuntos = s.Adjuntos.Where(a => !a.EliminadoLogico && (a.IdEmpleado != null || s.SolicitanteCorreo == null))
                     .OrderBy(a => a.IdAdjunto).Select(a => new { Nombre = a.NombreOriginal, a.Tipo, Tamano = a.Bytes }).ToList()
             })
             .AsSplitQuery()

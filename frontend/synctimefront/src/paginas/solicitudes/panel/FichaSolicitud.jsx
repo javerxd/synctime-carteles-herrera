@@ -9,7 +9,8 @@ import { adjuntos as apiAdjuntos, solicitudes } from '../../../api/solicitudes';
 import { useAvisos } from '../../../avisos/Avisos';
 import { unirClases } from '../../../componentes/ui/clases';
 import { formatearFechaHora } from '../../../utilidades/formato';
-import { avisoExito, confirmarEliminar, confirmarGuardar, mostrarError } from '../../compartidos/alertas';
+import { avisoExito, confirmarEliminar, confirmarEliminarAdjunto, confirmarGuardar, mostrarError } from '../../compartidos/alertas';
+import { useSesion } from '../../../sesion/sesion';
 import { useConsulta } from '../../../utilidades/useConsulta';
 import { SeccionCotizacion } from '../../cotizaciones/SeccionCotizacion';
 import { Comprobante } from '../Comprobante';
@@ -247,6 +248,8 @@ export default function FichaSolicitud() {
   const navegar = useNavigate();
   const { state } = useLocation();
   const { anunciar } = useAvisos();
+  const { tieneRol } = useSesion();
+  const esGestion = tieneRol('administrador', 'dueño');
   const consulta = useConsulta(`solicitud:${id}`, () => solicitudes.obtener(id));
   const [editando, setEditando] = useState(false);
   const [dialogo, setDialogo] = useState(null);
@@ -316,6 +319,31 @@ export default function FichaSolicitud() {
     }
     avisoExito(`${nombre} eliminada`);
     navegar('/panel/solicitudes', { replace: true });
+  }
+
+  async function quitarAdjuntoSeguro(idAdjunto, elemento) {
+    const esDelCliente = Boolean(elemento?.esDelCliente);
+    if (esDelCliente && !esGestion) {
+      await mostrarError('No permitido', 'Solo el dueño o un administrador puede eliminar un archivo enviado por el cliente.');
+      return { cancelado: true };
+    }
+    const { confirmado, motivo } = await confirmarEliminarAdjunto({ nombre: elemento?.nombre, esDelCliente });
+    if (!confirmado) return { cancelado: true };
+    await conRecargaEnConflicto(() => solicitudes.quitarAdjunto(solicitud.idSolicitud, idAdjunto, solicitud.rowVersion, motivo));
+    avisoExito('Archivo enviado a papelera', 'Podrá restaurarse durante 30 días.');
+    consulta.recargar();
+    return { cancelado: false };
+  }
+
+  async function restaurarAdjunto(adjunto) {
+    try {
+      await conRecargaEnConflicto(() => solicitudes.restaurarAdjunto(solicitud.idSolicitud, adjunto.idAdjunto, solicitud.rowVersion));
+    } catch (falla) {
+      await mostrarError('No pudimos restaurar el archivo', falla?.message || 'Inténtalo de nuevo.');
+      return;
+    }
+    avisoExito(`«${adjunto.nombre}» restaurado`);
+    consulta.recargar();
   }
 
   if (consulta.cargando) {
@@ -399,12 +427,17 @@ export default function FichaSolicitud() {
           <Tarjeta como="section" className={estilos.seccion}>
             {editable ? (
               <Adjuntos
-                key={solicitud.idSolicitud}
+                key={`${solicitud.idSolicitud}-${(solicitud.adjuntos ?? []).map((a) => a.idAdjunto).join(',')}`}
                 titulo="Archivos adjuntos"
-                descripcion="Toca una miniatura para verla en grande; el PDF y los TIFF, SVG, EPS, RAW y AVIF se descargan. Puedes agregar JPG, PNG, GIF, BMP, TIFF, SVG, EPS, RAW, WebP, AVIF o PDF."
+                descripcion={editando
+                  ? 'Toca una miniatura para verla en grande; el botón «Eliminar» envía el archivo a papelera por 30 días.'
+                  : 'Toca una miniatura para verla en grande; el PDF y los TIFF, SVG, EPS, RAW y AVIF se descargan. Para eliminar un archivo, pulsa «Editar solicitud».'}
                 iniciales={solicitud.adjuntos ?? []}
                 subir={(archivo, opciones) => solicitudes.subirAdjunto(solicitud.idSolicitud, archivo, opciones)}
-                quitar={(idAdjunto) => solicitudes.quitarAdjunto(solicitud.idSolicitud, idAdjunto)}
+                quitar={quitarAdjuntoSeguro}
+                mostrarQuitar={editando}
+                puedeQuitar={(a) => !a.esDelCliente || esGestion}
+                estiloQuitarSeguro
                 cargarMiniatura={apiAdjuntos.miniatura}
                 cargarArchivo={apiAdjuntos.archivo}
                 permitirVer
@@ -421,6 +454,28 @@ export default function FichaSolicitud() {
                 <h2 className={estilos.subtitulo}>Archivos adjuntos{solicitud.adjuntos?.length ? ` (${solicitud.adjuntos.length})` : ''}</h2>
                 <ListaAdjuntos adjuntos={solicitud.adjuntos ?? []} cargarMiniatura={apiAdjuntos.miniatura} cargarArchivo={apiAdjuntos.archivo} />
               </>
+            )}
+            {esGestion && (solicitud.adjuntosEliminados?.length ?? 0) > 0 && (
+              <details>
+                <summary className={estilos.nota}>Adjuntos eliminados ({solicitud.adjuntosEliminados.length}, retención 30 días)</summary>
+                <ul className={estilos.historial}>
+                  {solicitud.adjuntosEliminados.map((a) => (
+                    <li key={a.idAdjunto} className={estilos.paso}>
+                      <p className={estilos.pasoEstado}>
+                        <strong>{a.nombre}</strong>{a.esDelCliente ? ' (cliente)' : ' (taller)'}
+                      </p>
+                      <p className={estilos.pasoMeta}>
+                        <span className="cifras">{formatearFechaHora(a.fechaEliminacionChile)}</span>
+                        {a.eliminadoPor ? ` · ${a.eliminadoPor}` : ''}
+                      </p>
+                      {a.motivoEliminacion && <p className={estilos.pasoMotivo}>Motivo: {a.motivoEliminacion}</p>}
+                      <Boton variante="secundario" tamano="compacto" iconoInicio={RotateCcw} onClick={() => restaurarAdjunto(a)}>
+                        Restaurar
+                      </Boton>
+                    </li>
+                  ))}
+                </ul>
+              </details>
             )}
           </Tarjeta>
         </div>

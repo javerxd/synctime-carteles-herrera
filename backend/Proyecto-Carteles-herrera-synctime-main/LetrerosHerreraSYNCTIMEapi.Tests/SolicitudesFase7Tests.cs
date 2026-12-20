@@ -653,18 +653,63 @@ public sealed class SolicitudesFase7Tests(ApiFixture api)
         var v0 = await api.VersionAsync(id);
 
         var subido = await operario.PostAsync($"/api/v1/solicitudes/{id}/adjuntos", Formulario(Pdf, "plano.pdf")).EsperarAsync(HttpStatusCode.Created);
+        var idAdjunto = subido.GetProperty("idAdjunto").GetInt32();
         var v1 = await api.VersionAsync(id);
         Assert.NotEqual(v0, v1);
 
-        await operario.DeleteAsync($"/api/v1/solicitudes/{id}/adjuntos/{subido.GetProperty("idAdjunto").GetInt32()}").EsperarAsync(HttpStatusCode.NoContent);
+        // Sin If-Match falla con 400.
+        await operario.DeleteAsync($"/api/v1/solicitudes/{id}/adjuntos/{idAdjunto}").EsperarAsync(HttpStatusCode.BadRequest);
+        // Con version vieja falla con 409.
+        await operario.SendAsync(ApiFixture.ConVersion(HttpMethod.Delete, $"/api/v1/solicitudes/{id}/adjuntos/{idAdjunto}", v0)).EsperarAsync(HttpStatusCode.Conflict);
+
+        await operario.SendAsync(ApiFixture.ConVersion(HttpMethod.Delete, $"/api/v1/solicitudes/{id}/adjuntos/{idAdjunto}", v1)).EsperarAsync(HttpStatusCode.NoContent);
         var ficha = await operario.GetAsync($"/api/v1/solicitudes/{id}").EsperarAsync(HttpStatusCode.OK);
-        Assert.NotEqual(v1, ficha.GetProperty("rowVersion").GetString());
+        var v2 = ficha.GetProperty("rowVersion").GetString()!;
+        Assert.NotEqual(v1, v2);
         Assert.Equal(0, ficha.GetProperty("adjuntos").GetArrayLength());
         var ultimo = ficha.GetProperty("historial").EnumerateArray().Last();
         Assert.Equal("solicitado", ultimo.GetProperty("estadoAnterior").GetString());
         Assert.Equal("solicitado", ultimo.GetProperty("estadoNuevo").GetString());
-        Assert.Equal("Se quitó el adjunto plano.pdf", ultimo.GetProperty("motivo").GetString());
+        Assert.Equal("Se envió a papelera el adjunto plano.pdf", ultimo.GetProperty("motivo").GetString());
         Assert.Equal("personal", ultimo.GetProperty("actor").GetString());
+
+        // Borrado lógico: la fila sigue en BD y gestión puede restaurarla.
+        Assert.True(await api.ConsultarAsync(db => db.AdjuntosSolicitud.Where(a => a.IdAdjunto == idAdjunto).Select(a => a.EliminadoLogico).SingleAsync()));
+        var admin = api.Cliente(await api.TokenAdminAsync());
+        await admin.SendAsync(ApiFixture.ConVersion(HttpMethod.Post, $"/api/v1/solicitudes/{id}/adjuntos/{idAdjunto}/restaurar", v2)).EsperarAsync(HttpStatusCode.OK);
+        var restaurada = await admin.GetAsync($"/api/v1/solicitudes/{id}").EsperarAsync(HttpStatusCode.OK);
+        Assert.Equal(1, restaurada.GetProperty("adjuntos").GetArrayLength());
+    }
+
+    [Fact]
+    public async Task AdjuntoDelCliente_SoloGestionConMotivoObligatorio()
+    {
+        var (_, _, tokenCliente) = await api.CrearClienteConfirmadoAsync();
+        var cliente = api.Cliente(tokenCliente);
+        var borrador = await cliente.PostAsync("/api/v1/mis/adjuntos", Formulario(Pdf, "logo-cliente.pdf")).EsperarAsync(HttpStatusCode.Created);
+        var idAdjunto = borrador.GetProperty("idAdjunto").GetInt32();
+        var creada = await cliente.PostAsJsonAsync("/api/v1/mis/solicitudes", new
+        {
+            descripcionGeneral = "Solicitud con archivo del cliente",
+            detalles = new[] { new { idProducto = 1, cantidad = 1, opciones = ApiFixture.OpcionesDiseno(1), adjuntos = new[] { idAdjunto } } }
+        }).EsperarAsync(HttpStatusCode.Created);
+        var id = creada.GetProperty("idSolicitud").GetInt32();
+        var version = creada.GetProperty("rowVersion").GetString()!;
+
+        var operario = api.Cliente(await api.TokenEmpleadoAsync("operario"));
+        await operario.SendAsync(ApiFixture.ConVersion(HttpMethod.Delete, $"/api/v1/solicitudes/{id}/adjuntos/{idAdjunto}", version, new { motivo = "Prueba" }))
+            .EsperarAsync(HttpStatusCode.Forbidden);
+
+        var admin = api.Cliente(await api.TokenAdminAsync());
+        await admin.SendAsync(ApiFixture.ConVersion(HttpMethod.Delete, $"/api/v1/solicitudes/{id}/adjuntos/{idAdjunto}", version))
+            .EsperarAsync(HttpStatusCode.BadRequest);
+        await admin.SendAsync(ApiFixture.ConVersion(HttpMethod.Delete, $"/api/v1/solicitudes/{id}/adjuntos/{idAdjunto}", version, new { motivo = "Archivo repetido" }))
+            .EsperarAsync(HttpStatusCode.NoContent);
+
+        var ficha = await admin.GetAsync($"/api/v1/solicitudes/{id}").EsperarAsync(HttpStatusCode.OK);
+        Assert.Equal(0, ficha.GetProperty("adjuntos").GetArrayLength());
+        Assert.Equal(1, ficha.GetProperty("adjuntosEliminados").GetArrayLength());
+        Assert.Equal("Archivo repetido", ficha.GetProperty("adjuntosEliminados")[0].GetProperty("motivoEliminacion").GetString());
     }
 
     [Fact]
