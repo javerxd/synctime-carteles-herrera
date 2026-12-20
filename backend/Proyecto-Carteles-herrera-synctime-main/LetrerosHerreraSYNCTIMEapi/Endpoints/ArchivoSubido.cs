@@ -126,17 +126,28 @@ public static class ArchivoSubido
         return new(solicitud, leidos, null);
     }
 
-    // Respuesta comun a las subidas de adjuntos (cliente y personal).
-    public static IResult Responder(ResultadoAdjunto resultado) => resultado switch
+    // Respuesta comun a las subidas y borrados/restauraciones de adjuntos (cliente y personal).
+    public static IResult Responder(ResultadoAdjunto resultado, HttpContext? http = null) => resultado switch
     {
         ResultadoAdjunto.Subido { Adjunto: var a } => Results.Created(a.UrlMiniatura ?? Negocio.Solicitudes.Adjuntos.UrlArchivo(a.IdAdjunto),
             new { a.IdAdjunto, a.Tipo, a.Nombre, a.Bytes, a.Ancho, a.Alto, a.UrlMiniatura }),
         ResultadoAdjunto.Invalido { Codigo: var codigo, Mensaje: var mensaje } => ErrorApi.Crear(StatusCodes.Status400BadRequest, codigo, mensaje),
+        ResultadoAdjunto.SinVersion => ErrorApi.Invalido("La cabecera If-Match es obligatoria. Vuelve a cargar la solicitud."),
+        ResultadoAdjunto.VersionObsoleta => ErrorApi.Crear(StatusCodes.Status409Conflict, "version_obsoleta", ServicioSolicitudes.MensajeVersionObsoleta),
+        ResultadoAdjunto.SoloGestion { Mensaje: var mensaje } => ErrorApi.Crear(StatusCodes.Status403Forbidden, "solo_gestion", mensaje),
         ResultadoAdjunto.Tope => ErrorApi.Crear(StatusCodes.Status409Conflict, "tope_adjuntos", ReglasAdjunto.MensajeTope),
         ResultadoAdjunto.Conflicto { Mensaje: var mensaje } => ErrorApi.Conflicto(mensaje),
-        ResultadoAdjunto.Borrado => Results.NoContent(),
+        ResultadoAdjunto.Borrado { RowVersion: var rv } => ConETag(http, rv, Results.NoContent()),
+        ResultadoAdjunto.Restaurado { RowVersion: var rv } => ConETag(http, rv, Results.Ok(new { restaurado = true, rowVersion = rv })),
         _ => Results.NotFound()
     };
+
+    private static IResult ConETag(HttpContext? http, byte[]? rowVersion, IResult respuesta)
+    {
+        if (http is not null && rowVersion is { Length: > 0 })
+            http.Response.Headers.ETag = Concurrencia.ETag(rowVersion);
+        return respuesta;
+    }
 
     private static IResult SinArchivo() =>
         ErrorApi.Crear(StatusCodes.Status400BadRequest, "sin_archivo", ReglasAdjunto.MensajeSinArchivo);

@@ -72,8 +72,15 @@ export const solicitudes = {
   },
   /** Sube y vincula de inmediato (tope de 5). */
   subirAdjunto: (id, archivo, opciones) => api.subir(`/solicitudes/${id}/adjuntos`, archivo, opciones),
-  async quitarAdjunto(id, idAdjunto) {
-    await api.delete(`/solicitudes/${id}/adjuntos/${idAdjunto}`);
+  async quitarAdjunto(id, idAdjunto, rowVersion, motivo) {
+    const opciones = {
+      ...(siVersion(rowVersion) ?? {}),
+      ...(motivo ? { cuerpo: { motivo } } : {}),
+    };
+    await api.delete(`/solicitudes/${id}/adjuntos/${idAdjunto}`, opciones);
+  },
+  async restaurarAdjunto(id, idAdjunto, rowVersion) {
+    await api.post(`/solicitudes/${id}/adjuntos/${idAdjunto}/restaurar`, undefined, siVersion(rowVersion));
   },
 };
 

@@ -144,7 +144,9 @@ public static class AdjuntoApi
     private static async Task<IResult> ServirAsync(int id, Infraestructura.Adjuntos.VersionAdjunto version, ClaimsPrincipal user, HttpContext http,
         ServicioAdjuntos servicio, CancellationToken ct)
     {
-        var lector = user.IsInRole(Roles.Cliente) ? LectorAdjunto.DeCliente(user.IdUsuario()) : LectorAdjunto.Personal;
+        var lector = user.IsInRole(Roles.Cliente)
+            ? LectorAdjunto.DeCliente(user.IdUsuario())
+            : new LectorAdjunto(null, user.IsInRole(Roles.Dueno) || user.IsInRole(Roles.Administrador));
         var archivo = await servicio.AbrirAsync(id, lector, version, ct);
         http.Response.Headers.CacheControl = "private, no-store";
         http.Response.Headers.XContentTypeOptions = "nosniff";

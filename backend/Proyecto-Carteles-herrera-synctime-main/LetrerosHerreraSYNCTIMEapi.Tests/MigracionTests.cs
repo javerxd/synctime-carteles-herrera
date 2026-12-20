@@ -1,4 +1,4 @@
-﻿using System.Net;
+using System.Net;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
@@ -439,7 +439,8 @@ public sealed class MigracionTests(ApiFixture api)
     {
         var restricciones = await Valores("SELECT name AS Value FROM sys.check_constraints");
 
-        Assert.Equal(91, restricciones.Count);   // 69 + las 6 de trabajos_exportacion (fase 13A) + la del proveedor de identidades_externas (fase 14A) + la del destino (fase 14C) + ck_cot_mat_medidas (fase 19) + 3 de la portada (fase 20) + 3 de unidades y redondeo (fase 20, Fase 5) + ck_adjuntos_solicitud_letrero (fase 20, Fase 7) + 2 de descuento e instalación (fase 20, Fase 8) + 4 de las reseñas de Google (fase 20, Fase 10)
+        Assert.Equal(92, restricciones.Count);   // 91 + ck_adjuntos_solicitud_eliminacion (borrado seguro de adjuntos)
+        Assert.Contains("ck_adjuntos_solicitud_eliminacion", restricciones);
         // Fase 20 (Fase 10): estrellas de 1 a 5, y un solo resumen de Google con nota de 1,0 a 5,0 y total positivo.
         foreach (var nombre in new[] { "ck_testimonios_estrellas", "ck_resumen_resenas_google_unico", "ck_resumen_resenas_google_nota", "ck_resumen_resenas_google_total" })
             Assert.Contains(nombre, restricciones);

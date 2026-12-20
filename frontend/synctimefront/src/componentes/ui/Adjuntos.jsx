@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { CircleAlert, Download, FileImage, FileText, ImagePlus, LoaderCircle, Upload, X } from 'lucide-react';
+import { CircleAlert, Download, FileImage, FileText, ImagePlus, LoaderCircle, Trash2, Upload, X } from 'lucide-react';
 import { Boton } from './Boton';
 import { Dialogo } from './Dialogo';
 import { Esqueleto } from './Esqueleto';
@@ -156,7 +156,7 @@ const nuevaClave = () => `a${siguienteClave++}`;
 
 const desdeServidor = (adjunto) => ({
   clave: `s${adjunto.idAdjunto}`, idAdjunto: adjunto.idAdjunto, nombre: adjunto.nombre, tipo: adjunto.tipo,
-  bytes: adjunto.bytes, urlMiniatura: adjunto.urlMiniatura, estado: 'listo', progreso: 1,
+  bytes: adjunto.bytes, urlMiniatura: adjunto.urlMiniatura, esDelCliente: Boolean(adjunto.esDelCliente), estado: 'listo', progreso: 1,
 });
 
 /**
@@ -179,6 +179,9 @@ export function Adjuntos({
   cargarMiniatura,
   cargarArchivo,
   permitirVer = false,
+  mostrarQuitar = true,
+  puedeQuitar = null,
+  estiloQuitarSeguro = false,
   maximo = REGLAS_ADJUNTOS.maximo,
   deshabilitado = false,
   error,
@@ -248,7 +251,7 @@ export function Adjuntos({
     const visibles = activos.filter((e) => e.clave !== clave);
     const indice = activos.findIndex((e) => e.clave === clave);
     const vecino = visibles[Math.min(indice, visibles.length - 1)];
-    const destino = vecino && refLista.current?.querySelector(`[data-clave="${vecino.clave}"] button[aria-label^="Quitar"]`);
+    const destino = vecino && refLista.current?.querySelector(`[data-clave="${vecino.clave}"] button[aria-label^="Quitar"], [data-clave="${vecino.clave}"] button[aria-label^="Eliminar"]`);
     (destino ?? refElegir.current)?.focus();
   }
 
@@ -337,8 +340,14 @@ export function Adjuntos({
     }
     actualizar(elemento.clave, { quitando: true });
     try {
-      await quitar(elemento.idAdjunto);
+      const resultado = estiloQuitarSeguro
+        ? await quitar(elemento.idAdjunto, elemento)
+        : await quitar(elemento.idAdjunto);
       if (!refMontado.current) return;
+      if (resultado?.cancelado) {
+        actualizar(elemento.clave, { quitando: false });
+        return;
+      }
       // El botón que se pulsó desaparece: el foco pasa al archivo vecino o a «Elegir archivos».
       enfocarVecino(elemento.clave);
       retirar(elemento.clave);
@@ -428,7 +437,11 @@ export function Adjuntos({
             <li
               key={elemento.clave}
               data-clave={elemento.clave}
-              className={unirClases(estilos.elemento, elemento.estado === 'saliendo' && estilos.saliendo)}
+              className={unirClases(
+                estilos.elemento,
+                estiloQuitarSeguro && elemento.estado !== 'subiendo' && estilos.elementoSeguro,
+                elemento.estado === 'saliendo' && estilos.saliendo,
+              )}
               title={elemento.nombre}
               aria-hidden={elemento.estado === 'saliendo' ? 'true' : undefined}
             >
@@ -446,17 +459,32 @@ export function Adjuntos({
                   <progress max={100} value={Math.round((elemento.progreso ?? 0) * 100)} aria-label={`Subiendo ${elemento.nombre}`} />
                 </span>
               )}
-              {elemento.estado !== 'saliendo' && !deshabilitado && (
-                <button
-                  type="button"
-                  className={estilos.quitar}
-                  aria-label={`Quitar ${elemento.nombre}`}
-                  aria-busy={elemento.quitando ? 'true' : undefined}
-                  disabled={elemento.quitando}
-                  onClick={() => quitarElemento(elemento)}
-                >
-                  {elemento.quitando ? <LoaderCircle size={14} className={estilos.giro} aria-hidden="true" /> : <X size={16} strokeWidth={2.25} aria-hidden="true" />}
-                </button>
+              {elemento.estado !== 'saliendo' && !deshabilitado && (elemento.estado === 'subiendo' || (mostrarQuitar && (!puedeQuitar || puedeQuitar(elemento)))) && (
+                estiloQuitarSeguro && elemento.estado !== 'subiendo' ? (
+                  <button
+                    type="button"
+                    className={estilos.quitarSeguro}
+                    title="Eliminar archivo"
+                    aria-label={`Eliminar ${elemento.nombre}`}
+                    aria-busy={elemento.quitando ? 'true' : undefined}
+                    disabled={elemento.quitando}
+                    onClick={() => quitarElemento(elemento)}
+                  >
+                    {elemento.quitando ? <LoaderCircle size={14} className={estilos.giro} aria-hidden="true" /> : <Trash2 size={14} aria-hidden="true" />}
+                    <span>Eliminar</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className={estilos.quitar}
+                    aria-label={`Quitar ${elemento.nombre}`}
+                    aria-busy={elemento.quitando ? 'true' : undefined}
+                    disabled={elemento.quitando}
+                    onClick={() => quitarElemento(elemento)}
+                  >
+                    {elemento.quitando ? <LoaderCircle size={14} className={estilos.giro} aria-hidden="true" /> : <X size={16} strokeWidth={2.25} aria-hidden="true" />}
+                  </button>
+                )
               )}
             </li>
           ))}

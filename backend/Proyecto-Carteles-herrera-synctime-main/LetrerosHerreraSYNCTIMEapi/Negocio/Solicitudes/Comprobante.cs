@@ -23,7 +23,11 @@ public sealed record DetalleComprobante(int IdProducto, string Producto, string?
 
 // Fase 20, fase 7: Letrero es el número del letrero al que acompaña (1 = el primero), o null si es de la solicitud completa.
 public sealed record AdjuntoComprobante(int IdAdjunto, string Tipo, string Nombre, int Bytes, int? Ancho, int? Alto, string? UrlMiniatura, string UrlArchivo,
-    int? Letrero = null);
+    int? Letrero = null, bool EsDelCliente = false);
+
+// Adjunto enviado a la papelera de 30 días (visible solo para Dueño / Administrador).
+public sealed record AdjuntoEliminadoComprobante(int IdAdjunto, string Tipo, string Nombre, int Bytes, bool EsDelCliente,
+    DateTime FechaEliminacionChile, string? EliminadoPor, string? MotivoEliminacion);
 
 // La ficha que ve el personal: el comprobante, quien la registro y su historial de estados.
 public sealed record FichaSolicitud(
@@ -44,7 +48,9 @@ public sealed record FichaSolicitud(
     IReadOnlyList<CambioDeEstado> Historial,
     IReadOnlyList<Cotizaciones.CotizacionDeLaSolicitud> Cotizaciones,
     // Fase 20: lo que escribió quien la envió sin cuenta (null en las demás), con el aviso de datos distintos.
-    SolicitanteDeclarado? Solicitante = null)
+    SolicitanteDeclarado? Solicitante = null,
+    // Adjuntos en papelera de 30 días (solo Dueño / Administrador).
+    IReadOnlyList<AdjuntoEliminadoComprobante>? AdjuntosEliminados = null)
 {
     // Fase 8: con sus cotizaciones (sin las eliminadas), de la mas nueva a la mas antigua.
     public static FichaSolicitud Desde(ComprobanteSolicitud c, int idCliente, string? registradaPor, IReadOnlyList<CambioDeEstado> historial,

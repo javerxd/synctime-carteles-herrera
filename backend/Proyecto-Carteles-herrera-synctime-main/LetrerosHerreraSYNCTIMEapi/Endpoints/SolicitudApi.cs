@@ -28,9 +28,10 @@ public static class SolicitudApi
                 new ParametrosListado(pagina, tamano, orden, q), ct));
         });
 
-        group.MapGet("/{id}", async (int id, HttpContext http, ServicioSolicitudes servicio, CancellationToken ct) =>
+        group.MapGet("/{id}", async (int id, ClaimsPrincipal user, HttpContext http, ServicioSolicitudes servicio, CancellationToken ct) =>
         {
-            var ficha = await servicio.FichaAsync(id, ct);
+            var esGestion = user.IsInRole(Roles.Dueno) || user.IsInRole(Roles.Administrador);
+            var ficha = await servicio.FichaAsync(id, ct, incluirEliminados: esGestion);
             if (ficha is null)
                 return Results.NotFound();
             http.Response.Headers.ETag = Concurrencia.ETag(ficha.RowVersion);
@@ -96,8 +97,34 @@ public static class SolicitudApi
         .DisableAntiforgery()
         .RequireRateLimiting(ArchivoSubido.PoliticaDeLimite);
 
-        group.MapDelete("/{id}/adjuntos/{idAdjunto}", async (int id, int idAdjunto, ClaimsPrincipal user, ServicioAdjuntos adjuntos, CancellationToken ct) =>
-            ArchivoSubido.Responder(await adjuntos.BorrarDeSolicitudAsync(id, idAdjunto, user.IdUsuario(), ct)));
+        group.MapDelete("/{id}/adjuntos/{idAdjunto}", async (int id, int idAdjunto, HttpContext http, ClaimsPrincipal user, ServicioAdjuntos adjuntos, CancellationToken ct) =>
+        {
+            if (!Concurrencia.TryLeerIfMatch(http.Request, out var version) || version is null)
+                return ErrorApi.Invalido("La cabecera If-Match no es una versión válida. Vuelve a cargar la solicitud.");
+            string? motivo = null;
+            if (http.Request.ContentLength is > 0 || http.Request.Headers.TransferEncoding.Count > 0)
+            {
+                try
+                {
+                    var body = await http.Request.ReadFromJsonAsync<EliminarAdjuntoRequest>(ct);
+                    motivo = body?.Motivo;
+                }
+                catch (System.Text.Json.JsonException)
+                {
+                    return ErrorApi.Invalido("El cuerpo JSON no es válido.");
+                }
+            }
+            var esGestion = user.IsInRole(Roles.Dueno) || user.IsInRole(Roles.Administrador);
+            return ArchivoSubido.Responder(await adjuntos.BorrarDeSolicitudAsync(id, idAdjunto, user.IdUsuario(), esGestion, motivo, version, ct), http);
+        });
+
+        group.MapPost("/{id}/adjuntos/{idAdjunto}/restaurar", async (int id, int idAdjunto, HttpContext http, ClaimsPrincipal user, ServicioAdjuntos adjuntos, CancellationToken ct) =>
+        {
+            if (!Concurrencia.TryLeerIfMatch(http.Request, out var version) || version is null)
+                return ErrorApi.Invalido("La cabecera If-Match no es una versión válida. Vuelve a cargar la solicitud.");
+            return ArchivoSubido.Responder(await adjuntos.RestaurarDeSolicitudAsync(id, idAdjunto, user.IdUsuario(), version, ct), http);
+        })
+        .RequireAuthorization(Politicas.Gestion);
 
         // ── Metrica del Dashboard: conversion de solicitudes online en pedidos ──
         app.MapGet("/api/v1/metricas/conversion-online", async (ServicioSolicitudes servicio, CancellationToken ct) =>
@@ -145,6 +172,7 @@ public static class RespuestasSolicitud
         detalles?.Select(d => new EntradaDetalle(d.IdProducto, d.Descripcion, d.AnchoMm, d.AltoMm, d.Cantidad, d.Opciones, d.Adjuntos)).ToList();
 }
 
+public record EliminarAdjuntoRequest(string? Motivo);
 public record CrearSolicitudRequest(int IdCliente, string? DescripcionGeneral, List<CrearSolicitudDetalleRequest>? Detalles);
 // Fase 20, fase 7: Adjuntos son los borradores de la cuenta que acompañan a este letrero.
 public record CrearSolicitudDetalleRequest(int IdProducto, string? Descripcion, int? AnchoMm, int? AltoMm, int Cantidad = 1, Dictionary<string, string>? Opciones = null,
